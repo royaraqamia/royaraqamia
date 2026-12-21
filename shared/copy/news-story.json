@@ -6,21 +6,14 @@
     "export": "NEWS_STORY_COPY"
   },
   "notes": {
-    "source": "One story card's own words (#926): the source link's label and the sentence a screen reader hears for it. The site renders them in `StoryCard.tsx`, so the app draws the same link from the same source rather than retyping «المصدر».",
+    "source": "One story card's own words (#926): the source link's label, the accessible name of the card's source link, and the expand/collapse toggle of the summary. The site renders them in `StoryCard.tsx`, so the card uses one source rather than retyping «المصدر».",
     "placeholders": "`sourceAria` carries `{sourceName}`: the publisher's name the card already holds.",
     "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key `StoryCard.tsx` does not render."
   },
   "strings": {
     "source": "المصدر",
     "sourceAria": "فتح المصدر الأصلي: {sourceName}",
-    "categoryTech": "تقنية",
-    "categoryPolitics": "سياسة",
-    "categoryReligion": "دين",
-    "categoryEconomy": "اقتصاد",
-    "categoryWorld": "العالم",
-    "categoryOther": "منوّع",
-    "regionArab": "العالم العربي",
-    "regionIslamic": "العالم الإسلامي",
-    "regionWorld": "العالم"
+    "expand": "عرض المزيد",
+    "collapse": "عرض أقل"
   }
 }

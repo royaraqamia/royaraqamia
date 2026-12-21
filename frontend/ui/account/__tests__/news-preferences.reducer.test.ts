@@ -6,8 +6,8 @@ import {
 } from '@/frontend/ui/account/news-preferences.reducer';
 
 const SOURCES: NewsSource[] = [
-  { id: 'a', name: 'أ', category: 'tech', region: 'arab', tier: 1 },
-  { id: 'b', name: 'ب', category: 'world', region: 'world', tier: 2 },
+  { id: 'a', name: 'أ', tier: 1 },
+  { id: 'b', name: 'ب', tier: 2 },
 ];
 
 describe('newsPreferencesReducer', () => {

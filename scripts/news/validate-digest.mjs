@@ -22,14 +22,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import {
-  CATEGORIES,
-  REGIONS,
-  canonicalUrl,
-  isPublishableUrl,
-  normalizeTitle,
-  titleSimilarity,
-} from './lib.mjs';
+import { canonicalUrl, isPublishableUrl, normalizeTitle, titleSimilarity } from './lib.mjs';
 
 const MIN_STORIES = 8;
 const MAX_STORIES = 12;
@@ -39,7 +32,6 @@ const ARABIC_LETTER = /[\u0621-\u064A\u0671-\u06D3]/;
 const MIN_ARABIC_SHARE = 0.6;
 /** Four Latin words in a row is a sentence that was never translated. */
 const MAX_LATIN_RUN = 4;
-const PRIORITY_CATEGORIES = ['religion', 'politics', 'tech'];
 const NON_ASCII_DIGITS = /[\u0660-\u0669\u06F0-\u06F9]/;
 const TANWEEN_YA = /\u062C\u0627\u0631\u064B/;
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g;
@@ -176,32 +168,8 @@ function arabicTextProblems(label, value, maxLength, { required = true } = {}) {
 }
 
 /**
- * The editorial priorities live in the prompt, which the model can ignore without
- * anything noticing. These are reported as annotations rather than failures: a
- * quiet religion day must not cost the whole digest.
- */
-function priorityWarnings(stories) {
-  if (stories.length === 0) return [];
-
-  const warnings = [];
-  const lead = stories[0];
-  if (lead.region === 'world') {
-    warnings.push('the lead story is from the rest of the world, not the Arab or Islamic world');
-  }
-  if (!stories.some((story) => story.region === 'arab' || story.region === 'islamic')) {
-    warnings.push('no story comes from the Arab or Islamic world');
-  }
-  if (!stories.some((story) => PRIORITY_CATEGORIES.includes(story.category))) {
-    warnings.push('no religion, politics or tech story, though those are the priority categories');
-  }
-  return warnings;
-}
-
-/**
  * Checks the digest against the candidates and returns
- * `{ problems, digest, warnings }` where `digest` is the resolved, publish-ready
- * shape and `warnings` are editorial annotations (a lead story outside the Arab
- * world, no priority category) that never block publishing.
+ * `{ problems, digest }` where `digest` is the resolved, publish-ready shape.
  */
 export function validateDigest({
   digest,
@@ -215,7 +183,7 @@ export function validateDigest({
   const problems = [];
 
   if (!digest || typeof digest !== 'object') {
-    return { problems: ['the model output is not an object'], digest: null, warnings: [] };
+    return { problems: ['the model output is not an object'], digest: null };
   }
 
   if (digest.digest_date !== date) {
@@ -282,11 +250,6 @@ export function validateDigest({
       );
     }
 
-    const category = CATEGORIES.includes(story.category) ? story.category : null;
-    const region = REGIONS.includes(story.region) ? story.region : null;
-    if (!category) problems.push(`${label}: invalid category ${JSON.stringify(story.category)}`);
-    if (!region) problems.push(`${label}: invalid region ${JSON.stringify(story.region)}`);
-
     if (headline) {
       // Only long headlines are compared. Short ones ("مقتل 3 في غزة") overlap
       // heavily while describing different events, and rejecting a whole day over
@@ -303,12 +266,10 @@ export function validateDigest({
       keptTitles.push({ headline, words });
     }
 
-    if (candidate && category && region) {
+    if (candidate) {
       seenUrls.add(candidate.url);
       resolved.push({
         position: resolved.length + 1,
-        category,
-        region,
         headline_ar: headline,
         summary_ar: summary,
         why_it_matters_ar: why,
@@ -320,7 +281,7 @@ export function validateDigest({
     }
   });
 
-  if (problems.length > 0) return { problems, digest: null, warnings: [] };
+  if (problems.length > 0) return { problems, digest: null };
 
   return {
     problems,
@@ -333,7 +294,6 @@ export function validateDigest({
       run_url: runUrl || null,
       stories: resolved,
     },
-    warnings: priorityWarnings(resolved),
   };
 }
 
@@ -368,9 +328,6 @@ async function main() {
   }
 
   await writeFile(options.out, `${JSON.stringify(result.digest, null, 2)}\n`, 'utf8');
-
-  // Annotations, not failures: the run page shows them without costing the day.
-  for (const warning of result.warnings) console.log(`::warning::${warning}`);
 
   console.log(
     `Digest accepted: ${result.digest.story_count} stories, ${normalizeTitle(result.digest.title)}`

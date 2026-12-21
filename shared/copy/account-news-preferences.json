@@ -7,7 +7,7 @@
   },
   "notes": {
     "source": "The account news checklist's words, in both clients (#950). The page's view (`frontend/ui/account/news-preferences.tsx`) is the reference: every string here was written there first, and moving them into one source is what stops the app retyping them (ADR-0098).",
-    "placeholders": "No sentence here carries a value; the categories and regions are the server's own keys, labelled here once for both clients.",
+    "placeholders": "No sentence here carries a value.",
     "gate": "`npm run check:copy` fails a stale output, and `npm run check:parity` fails a key the reference view does not render or a state the app declares but does not draw."
   },
   "strings": {
@@ -22,15 +22,6 @@
     "selectAll": "اختيار كل المصادر",
     "saveFailed": "تعذّر حفظ اختيارك. أعد المحاولة.",
     "savedAll": "سترى كل المصادر من الآن.",
-    "savedSelected": "حفظنا اختيارك. ستعرض الأخبار هذه المصادر.",
-    "categoryTech": "تقنية",
-    "categoryPolitics": "سياسة",
-    "categoryReligion": "دين",
-    "categoryEconomy": "اقتصاد",
-    "categoryWorld": "العالم",
-    "categoryOther": "منوّع",
-    "regionArab": "العالم العربي",
-    "regionIslamic": "العالم الإسلامي",
-    "regionWorld": "العالم"
+    "savedSelected": "حفظنا اختيارك. ستعرض الأخبار هذه المصادر."
   }
 }

@@ -16,7 +16,7 @@ function repository(overrides: Partial<NewsPreferencesRepository> = {}): NewsPre
 /** The repo list plus one approved source, the way the catalogue merges them. */
 const CATALOGUE: NewsSource[] = [
   ...listFileSources(),
-  { id: 'example-com', name: 'مثال', category: 'world', region: 'world', tier: 2 },
+  { id: 'example-com', name: 'مثال', tier: 2 },
 ];
 
 const catalogue = { list: vi.fn(async () => CATALOGUE) };

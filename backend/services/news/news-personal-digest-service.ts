@@ -30,15 +30,7 @@ export function createNewsPersonalDigestService(
 ): NewsPersonalDigestService {
   return {
     async get(userId: string, query: NewsQuery): Promise<NewsDay | null> {
-      const day = query.date
-        ? await repository.getByDate(userId, query.date)
-        : await repository.getLatest(userId);
-      if (!day || !query.category) return day;
-
-      return {
-        digest: day.digest,
-        stories: day.stories.filter((story) => story.category === query.category),
-      };
+      return query.date ? repository.getByDate(userId, query.date) : repository.getLatest(userId);
     },
 
     async ownSourceIds(userId: string): Promise<string[]> {

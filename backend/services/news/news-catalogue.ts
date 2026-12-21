@@ -2,13 +2,7 @@ import 'server-only';
 
 import rawSources from '@/data/news/sources.json';
 import { logger } from '@/backend/shared/logger';
-import {
-  canonicalNewsFeedUrl,
-  isNewsCategory,
-  isNewsRegion,
-  type NewsRegion,
-  type NewsSource,
-} from '@/shared/contracts/news';
+import { canonicalNewsFeedUrl, type NewsSource } from '@/shared/contracts/news';
 
 /**
  * The catalogue a reader's source selection is drawn from.
@@ -31,24 +25,18 @@ interface RawSource {
   id?: unknown;
   name?: unknown;
   url?: unknown;
-  category?: unknown;
-  region?: unknown;
   tier?: unknown;
 }
 
 function toNewsSource(value: RawSource): NewsSource | null {
   const id = typeof value.id === 'string' ? value.id.trim() : '';
   const name = typeof value.name === 'string' ? value.name.trim() : '';
-  const category = typeof value.category === 'string' ? value.category : '';
-  const region = typeof value.region === 'string' ? value.region : '';
 
-  if (!id || !name || !isNewsCategory(category) || !isNewsRegion(region)) return null;
+  if (!id || !name) return null;
 
   return {
     id,
     name,
-    category,
-    region: region as NewsRegion,
     tier: value.tier === 2 ? 2 : 1,
   };
 }

@@ -140,8 +140,6 @@ const NEWS_FIXTURE_STORIES = [
   {
     id: '00000000-0000-4000-8000-000000000202',
     position: 1,
-    category: 'tech',
-    region: 'world',
     headline_ar: 'منصة تجريبية تطلق تقريرها التقني الأول',
     summary_ar:
       'أعلنت فرق تطوير تجريبية عن إصدار أول تقرير لها يشرح كيف تبني منتجاتها وتختبر تحديثاتها قبل النشر.',
@@ -153,8 +151,6 @@ const NEWS_FIXTURE_STORIES = [
   {
     id: '00000000-0000-4000-8000-000000000203',
     position: 2,
-    category: 'economy',
-    region: 'arab',
     headline_ar: 'دراسة: الواجهات الواضحة تختصر وقت المهام اليومية',
     summary_ar:
       'خلصت دراسة تجريبية إلى أن تبسيط الخطوات في التطبيقات يقلل الأخطاء ويزيد رضا المستخدمين.',
@@ -280,9 +276,24 @@ async function ensureNewsFixture() {
     digest_id: NEWS_FIXTURE_DIGEST_ID,
     source_published_at: stamp,
   }));
-  const { error: storiesError } = await supabase
+  let { error: storiesError } = await supabase
     .from('news_stories')
     .upsert(stories, { onConflict: 'id' });
+  // A dev project that has not applied the drop-column migration yet still
+  // requires the retired taxonomy columns; the fallback keeps this fixture
+  // usable on both sides of the migration.
+  if (storiesError?.code === '23502' && /category|region/.test(storiesError.message)) {
+    const legacy = NEWS_FIXTURE_STORIES.map((story, index) => ({
+      ...story,
+      digest_id: NEWS_FIXTURE_DIGEST_ID,
+      source_published_at: stamp,
+      category: index === 0 ? 'tech' : 'economy',
+      region: index === 0 ? 'world' : 'arab',
+    }));
+    ({ error: storiesError } = await supabase
+      .from('news_stories')
+      .upsert(legacy, { onConflict: 'id' }));
+  }
   if (storiesError) {
     console.error(
       `Failed to seed the news stories fixture: ${storiesError.message} (${storiesError.code})`

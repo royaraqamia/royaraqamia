@@ -43,9 +43,7 @@ const BOARD: NewsBoardData = {
       {
         id: 's-1',
         position: 1,
-        category: 'tech',
-        region: 'world',
-        headline: 'خبر اليوم',
+        headline: 'ملخّص الخبر',
         summary: 'ملخّص الخبر',
         whyItMatters: null,
         sourceId: 'example',
@@ -121,7 +119,7 @@ describe('NewsBoard snapshots', () => {
 
     render(<NewsBoard />);
 
-    await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص الخبر')).resolves.toBeTruthy();
     await waitFor(() => expect(listSnapshotKeys()).toContain('royaraqamia:snapshot:public:/news'));
   });
 
@@ -130,7 +128,7 @@ describe('NewsBoard snapshots', () => {
 
     render(<NewsBoard />);
 
-    await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص الخبر')).resolves.toBeTruthy();
     // Give the recorder effect a turn: the assertion is that it does nothing.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(listSnapshotKeys()).toEqual([]);
@@ -177,10 +175,8 @@ describe('NewsBoard snapshots', () => {
               {
                 id: 's-0',
                 position: 1,
-                category: 'tech',
-                region: 'world',
                 headline: 'خبر الأمس',
-                summary: 'ملخّص الخبر',
+                summary: 'ملخّص الأمس',
                 whyItMatters: null,
                 sourceId: 'example',
                 sourceName: 'Example',
@@ -192,7 +188,6 @@ describe('NewsBoard snapshots', () => {
           dates: ['2026-10-25'],
           search: null,
           hasAnyDigest: true,
-          categories: ['tech'],
         },
       })
     );
@@ -202,10 +197,10 @@ describe('NewsBoard snapshots', () => {
 
     // The rows are there before the failed read settles, and stay after it —
     // with no offline banner over them.
-    expect(screen.getByText('خبر الأمس')).toBeTruthy();
+    expect(screen.getByText('ملخّص الأمس')).toBeTruthy();
     expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).toBeNull();
     expect(screen.queryByText(/نسخة محفوظة/)).toBeNull();
-    await waitFor(() => expect(screen.getByText('خبر الأمس')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('ملخّص الأمس')).toBeTruthy());
   });
 
   it('keeps the filters usable on a saved digest', async () => {
@@ -230,8 +225,6 @@ describe('NewsBoard snapshots', () => {
               {
                 id: 's-0',
                 position: 1,
-                category: 'tech',
-                region: 'world',
                 headline: 'خبر الأمس',
                 summary: 'ملخّص الخبر',
                 whyItMatters: null,
@@ -245,7 +238,6 @@ describe('NewsBoard snapshots', () => {
           dates: ['2026-10-25'],
           search: null,
           hasAnyDigest: true,
-          categories: ['tech'],
         },
       })
     );
@@ -281,10 +273,8 @@ describe('NewsBoard snapshots', () => {
               {
                 id: 's-tech',
                 position: 1,
-                category: 'tech',
-                region: 'world',
                 headline: 'خبر تقني',
-                summary: 'ملخّص الخبر',
+                summary: 'ملخّص تقني',
                 whyItMatters: null,
                 sourceId: 'example',
                 sourceName: 'Example',
@@ -294,10 +284,8 @@ describe('NewsBoard snapshots', () => {
               {
                 id: 's-politics',
                 position: 2,
-                category: 'politics',
-                region: 'arab',
                 headline: 'خبر سياسي',
-                summary: 'ملخّص آخر',
+                summary: 'ملخّص سياسي',
                 whyItMatters: null,
                 sourceId: 'example',
                 sourceName: 'Example',
@@ -309,7 +297,6 @@ describe('NewsBoard snapshots', () => {
           dates: ['2026-10-25'],
           search: null,
           hasAnyDigest: true,
-          categories: ['tech', 'politics'],
         },
       })
     );
@@ -318,14 +305,14 @@ describe('NewsBoard snapshots', () => {
     navigation.search = `q=${encodeURIComponent('سياسي')}`;
     const { rerender } = render(<NewsBoard />);
 
-    await expect(screen.findByText('خبر سياسي')).resolves.toBeTruthy();
-    expect(screen.queryByText('خبر تقني')).toBeNull();
+    await expect(screen.findByText('ملخّص سياسي')).resolves.toBeTruthy();
+    expect(screen.queryByText('ملخّص تقني')).toBeNull();
     expect(screen.queryByText('يتطلَّب الاتصال بالإنترنت')).toBeNull();
 
     navigation.search = 'category=tech';
     rerender(<NewsBoard />);
-    await expect(screen.findByText('خبر تقني')).resolves.toBeTruthy();
-    expect(screen.queryByText('خبر سياسي')).toBeNull();
+    await expect(screen.findByText('ملخّص تقني')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص سياسي')).resolves.toBeTruthy();
   });
 
   it('leaves the stored digest in place when the server cannot read the board', async () => {
@@ -339,7 +326,7 @@ describe('NewsBoard snapshots', () => {
 
     render(<NewsBoard />);
 
-    expect(screen.getByText('خبر اليوم')).toBeTruthy();
+    expect(screen.getByText('ملخّص الخبر')).toBeTruthy();
     // A cached board stays the screen; no stale banner or retry block is drawn.
     expect(screen.queryByRole('button', { name: 'إعادة المحاولة' })).toBeNull();
     await waitFor(() => expect(readPublicSnapshot<NewsDigestSnapshot>('/news')).toEqual(stored));
@@ -389,6 +376,7 @@ describe('NewsBoard merged list', () => {
         ...PUBLIC_STORY,
         id: 'personal-1',
         headline: 'خبر خاص',
+        summary: 'ملخّص خاص',
         sourceUrl: 'https://example.com/private',
       },
       PUBLIC_STORY,
@@ -409,8 +397,8 @@ describe('NewsBoard merged list', () => {
 
     render(<NewsBoard />);
 
-    await expect(screen.findByText('خبر خاص')).resolves.toBeTruthy();
-    await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص خاص')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص الخبر')).resolves.toBeTruthy();
     expect(screen.queryByText('مُلخَّصك الخاص')).toBeNull();
     expect(screen.queryByRole('link', { name: 'عرض المُلخَّص العام' })).toBeNull();
   });
@@ -458,7 +446,7 @@ describe('NewsBoard merged list', () => {
 
     render(<NewsBoard />);
 
-    await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص الخبر')).resolves.toBeTruthy();
     expect(readPublicSnapshot<NewsDigestSnapshot>('/news')).toBeNull();
   });
 });
@@ -489,14 +477,14 @@ describe('NewsBoard and the URL a read answers', () => {
 
     const { rerender } = render(<NewsBoard />);
 
-    await expect(screen.findByText('خبر اليوم')).resolves.toBeTruthy();
+    await expect(screen.findByText('ملخّص الخبر')).resolves.toBeTruthy();
 
     // The reader picks another day: same component, new URL, no answer yet.
     navigation.search = 'date=2026-10-27';
     rerender(<NewsBoard />);
 
     // A's stories are not painted under B's filters while B loads…
-    expect(screen.queryByText('خبر اليوم')).toBeNull();
+    expect(screen.queryByText('ملخّص الخبر')).toBeNull();
 
     await act(async () => {
       failSecondRead(new TypeError('Failed to fetch'));
@@ -506,6 +494,6 @@ describe('NewsBoard and the URL a read answers', () => {
     // (here: nothing, so the loading frame) rather than A's digest.
     await expect(screen.findAllByText(/تعذّر تحميل/)).resolves.not.toHaveLength(0);
     expect(screen.getAllByRole('button', { name: 'إعادة المحاولة' }).length).toBeGreaterThan(0);
-    expect(screen.queryByText('خبر اليوم')).toBeNull();
+    expect(screen.queryByText('ملخّص الخبر')).toBeNull();
   });
 });

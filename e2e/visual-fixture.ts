@@ -163,8 +163,6 @@ export const VISUAL_NEWS = {
   title: 'ملخّص تجريبي للبوابة',
   lede: 'مقدّمة تجريبية للبوابة.',
   model: 'e2e-visual-gate',
-  category: 'tech',
-  region: 'arab',
   headline: 'خبر تجريبي لبوابة القياس',
   summary: 'ملخّص الخبر التجريبي الذي تقيسه البوابة على الشاشتين.',
   sourceId: 'e2e-visual-news',
@@ -201,8 +199,6 @@ export async function seedVisualPrivateSource(
     name: VISUAL_NEWS_SOURCE.name,
     url: VISUAL_NEWS_SOURCE.url,
     kind: 'feed',
-    category: 'other',
-    region: 'world',
     tier: 2,
     status: 'ready',
   });
@@ -264,12 +260,10 @@ export async function seedVisualNews(): Promise<void> {
     throw new Error(`could not seed the visual gate news digest: ${digestError.message}`);
   }
 
-  const { error: storyError } = await client.from('news_stories').insert({
+  const story = {
     id: VISUAL_NEWS.storyId,
     digest_id: VISUAL_NEWS.digestId,
     position: 1,
-    category: VISUAL_NEWS.category,
-    region: VISUAL_NEWS.region,
     headline_ar: VISUAL_NEWS.headline,
     summary_ar: VISUAL_NEWS.summary,
     why_it_matters_ar: null,
@@ -277,7 +271,16 @@ export async function seedVisualNews(): Promise<void> {
     source_name: VISUAL_NEWS.sourceName,
     source_url: VISUAL_NEWS.sourceUrl,
     source_published_at: null,
-  });
+  };
+  let { error: storyError } = await client.from('news_stories').insert(story);
+  // A dev project that has not applied the drop-column migration yet still
+  // requires the retired taxonomy columns; the fallback keeps this fixture
+  // usable on both sides of the migration.
+  if (storyError?.code === '23502' && /category|region/.test(storyError.message)) {
+    ({ error: storyError } = await client
+      .from('news_stories')
+      .insert({ ...story, category: 'tech', region: 'arab' }));
+  }
   if (storyError) {
     throw new Error(`could not seed the visual gate news story: ${storyError.message}`);
   }

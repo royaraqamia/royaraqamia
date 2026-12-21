@@ -1,5 +1,3 @@
-import type { NewsCategory } from '@/shared/contracts/news';
-
 /**
  * A `/news` URL for a query.
  *
@@ -11,13 +9,11 @@ export function newsHref(
   pathname: string,
   state: {
     q?: string;
-    category?: NewsCategory | null;
     date?: string | null;
   }
 ): string {
   const params = new URLSearchParams();
   if (state.q) params.set('q', state.q);
-  if (state.category) params.set('category', state.category);
   if (state.date) params.set('date', state.date);
 
   const search = params.toString();

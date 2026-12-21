@@ -7,8 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi, afterEach } from 'vitest';
 
 import {
-  CATEGORIES,
-  REGIONS,
   canonicalUrl,
   mergeSources,
   normalizeTitle,
@@ -106,8 +104,6 @@ function stories(count = 8) {
     headline: `${TOPICS[index] ?? 'خبر متابعة'} في تغطية اليوم`,
     summary: 'ملخص قصير للخبر يشرح ما حدث ومن يتأثر به دون تفاصيل زائدة عن الحاجة.',
     why_it_matters: null,
-    category: 'politics',
-    region: 'arab',
   }));
 }
 
@@ -222,21 +218,6 @@ function createTurnBackend({ preferences, start = '2026-11-01T00:00:00.000Z' }) 
 }
 
 describe('news digest contract parity', () => {
-  it('mirrors the category and region lists in shared/contracts/news-constants.ts', () => {
-    const contract = readFileSync(
-      resolve(ROOT, 'shared', 'contracts', 'news-constants.ts'),
-      'utf8'
-    );
-
-    const categories = /NEWS_CATEGORIES = \[([\s\S]*?)\] as const/.exec(contract);
-    const regions = /NEWS_REGIONS = \[([\s\S]*?)\] as const/.exec(contract);
-
-    const listed = (block) => [...block.matchAll(/'([a-z]+)'/g)].map((match) => match[1]);
-
-    expect(listed(categories[1])).toEqual(CATEGORIES);
-    expect(listed(regions[1])).toEqual(REGIONS);
-  });
-
   /**
    * The window is one number in three places — the page's copy, the shared sweep
    * and the personal sweep — and a reader must not see a day the database has
@@ -279,8 +260,8 @@ describe('news sources', () => {
     for (const source of video) {
       expect(source.url).toMatch(/channel_id=UC[\w-]{22}$/);
     }
-    // Religion channels publish a few times a week, like the scholarly feeds.
-    for (const source of video.filter((entry) => entry.category === 'religion')) {
+    // The weekly channels publish a few times a week, like the scholarly feeds.
+    for (const source of video.filter((entry) => ['yt-azhar', 'yt-elkamali'].includes(entry.id))) {
       expect(source.freshHours).toBe(168);
     }
   });
@@ -437,8 +418,6 @@ describe('digest validation', () => {
       headline: story.headline,
       summary: story.summary,
       why_it_matters: null,
-      category: 'politics',
-      region: 'arab',
     }));
 
     const result = validateDigest({
@@ -462,8 +441,6 @@ describe('digest validation', () => {
       headline: story.headline,
       summary: story.summary,
       why_it_matters: null,
-      category: 'politics',
-      region: 'arab',
     }));
 
     const result = validateDigest({
@@ -566,28 +543,7 @@ describe('digest validation', () => {
     expect(arabicShare('The minister said the meeting was productive')).toBe(0);
   });
 
-  it('warns, without failing, when the digest ignores the editorial priorities', () => {
-    const list = stories(8).map((story) => ({ ...story, category: 'other', region: 'world' }));
-    const result = validateDigest({
-      digest: {
-        digest_date: date,
-        title: 'ملخص أخبار اليوم',
-        lede: 'أهم ما حدث اليوم.',
-        stories: list,
-      },
-      candidates: candidates(),
-      date,
-    });
-
-    const warnings = result.warnings.join('\n');
-    expect(result.problems).toEqual([]);
-    expect(result.digest.story_count).toBe(8);
-    expect(warnings).toContain('lead story is from the rest of the world');
-    expect(warnings).toContain('Arab or Islamic world');
-    expect(warnings).toContain('religion, politics or tech');
-  });
-
-  it('warns about nothing when the priorities are respected', () => {
+  it('resolves stories without category or region fields', () => {
     const result = validateDigest({
       digest: {
         digest_date: date,
@@ -600,7 +556,8 @@ describe('digest validation', () => {
     });
 
     expect(result.problems).toEqual([]);
-    expect(result.warnings).toEqual([]);
+    expect(result.digest.stories[0]).not.toHaveProperty('category');
+    expect(result.digest.stories[0]).not.toHaveProperty('region');
   });
 });
 
@@ -610,8 +567,6 @@ describe('approved sources', () => {
       id: 'aljazeera-ar',
       name: 'الجزيرة نت',
       url: 'https://www.aljazeera.net/rss',
-      category: 'politics',
-      region: 'arab',
       tier: 1,
       freshHours: null,
     },
@@ -622,8 +577,6 @@ describe('approved sources', () => {
       id: 'example-com',
       name: 'مثال',
       url: 'https://example.com/rss',
-      category: 'world',
-      region: 'world',
       tier: 2,
       freshHours: null,
     };
@@ -647,8 +600,6 @@ describe('approved sources', () => {
         id: 'example-com',
         name: 'مثال',
         url: 'https://example.com/rss/',
-        category: 'tech',
-        region: 'world',
         tier: 1,
         fresh_hours: 72,
       })
@@ -657,13 +608,10 @@ describe('approved sources', () => {
       name: 'مثال',
       url: 'https://example.com/rss',
       kind: 'feed',
-      category: 'tech',
-      region: 'world',
       tier: 1,
       freshHours: 72,
     });
 
-    expect(toApprovedSource({ ...base[0], category: 'sport' })).toBeNull();
     expect(toApprovedSource({ ...base[0], url: 'javascript:alert(1)' })).toBeNull();
   });
 });
@@ -675,8 +623,6 @@ describe('private sources', () => {
     name: 'مدونة',
     url: 'https://example.com/rss',
     kind: 'feed',
-    category: 'tech',
-    region: 'world',
     tier: 2,
     freshHours: null,
     failureCount: 0,
@@ -869,8 +815,6 @@ describe('personal digests', () => {
         publishedAt: '2026-10-22T10:00:00.000Z',
         sourceId: 'own-1',
         sourceName: 'قناة القارئ',
-        category: 'other',
-        region: 'world',
         tier: 2,
         userId: 'u-own',
       },
@@ -882,8 +826,6 @@ describe('personal digests', () => {
         publishedAt: '2026-10-22T11:00:00.000Z',
         sourceId: 'own-2',
         sourceName: 'قناة ثانية',
-        category: 'other',
-        region: 'world',
         tier: 2,
         userId: 'u-own',
       },
@@ -894,8 +836,6 @@ describe('personal digests', () => {
         url: 'https://t.me/other-reader/1',
         sourceId: 'own-3',
         sourceName: 'قناة غيره',
-        category: 'other',
-        region: 'world',
         tier: 2,
         userId: 'u-someone-else',
       },
@@ -1220,8 +1160,6 @@ describe('publishing a digest', () => {
     run_url: 'https://github.com/royaraqamia/royaraqamia/actions/runs/123',
     stories: stories(8).map((story, index) => ({
       position: index + 1,
-      category: story.category,
-      region: story.region,
       headline_ar: story.headline,
       summary_ar: story.summary,
       why_it_matters_ar: story.why_it_matters,
@@ -1331,8 +1269,6 @@ describe('publishing a personal digest', () => {
     run_url: 'https://github.com/royaraqamia/royaraqamia/actions/runs/123',
     stories: stories(3).map((story, index) => ({
       position: index + 1,
-      category: story.category,
-      region: story.region,
       headline_ar: story.headline,
       summary_ar: story.summary,
       why_it_matters_ar: story.why_it_matters,

@@ -50,7 +50,6 @@ function firstValue(value: string | string[] | undefined): string | undefined {
 export function parseNewsQuery(params: NewsSearchParams): NewsQuery {
   const parsed = newsQuerySchema.safeParse({
     q: firstValue(params.q),
-    category: firstValue(params.category),
     date: firstValue(params.date),
   });
   if (!parsed.success) return {};
@@ -234,7 +233,6 @@ function toSuggestion(hit: NewsSearchHit): NewsSearchSuggestion {
   return {
     id: hit.id,
     headline: hit.headline,
-    category: hit.category,
     sourceName: hit.sourceName,
     digestDate: hit.digestDate,
   };

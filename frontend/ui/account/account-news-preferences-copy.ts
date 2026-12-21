@@ -22,15 +22,6 @@ export const ACCOUNT_NEWS_PREFERENCES_COPY = {
   saveFailed: 'تعذّر حفظ اختيارك. أعد المحاولة.',
   savedAll: 'سترى كل المصادر من الآن.',
   savedSelected: 'حفظنا اختيارك. ستعرض الأخبار هذه المصادر.',
-  categoryTech: 'تقنية',
-  categoryPolitics: 'سياسة',
-  categoryReligion: 'دين',
-  categoryEconomy: 'اقتصاد',
-  categoryWorld: 'العالم',
-  categoryOther: 'منوّع',
-  regionArab: 'العالم العربي',
-  regionIslamic: 'العالم الإسلامي',
-  regionWorld: 'العالم',
 } as const;
 
 export type AccountNewsPreferencesCopyStrings = typeof ACCOUNT_NEWS_PREFERENCES_COPY;

@@ -14,8 +14,6 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
-import { CATEGORIES, REGIONS } from './lib.mjs';
-
 function parseArgs(argv) {
   const options = {
     candidates: resolve('.news', 'candidates.json'),
@@ -43,8 +41,6 @@ function compact(item, own = false) {
     title: item.title,
     excerpt: item.excerpt,
     source: item.sourceName,
-    category: item.category,
-    region: item.region,
     tier: item.tier,
     publishedAt: item.publishedAt,
     ...(own ? { own: true } : {}),
@@ -62,8 +58,8 @@ function compact(item, own = false) {
  * excluded would make their selection a lie.
  *
  * A reader's own feeds (ADR-0106) are the one thing the shared priorities do not
- * cover: they are `other`/`world`/tier 2 by default and lose every tie against a
- * front page, which is why a personal digest used to contain none of them. Their
+ * cover: they are tier 2 by default and lose every tie against a front page,
+ * which is why a personal digest used to contain none of them. Their
  * candidates carry `"own": true`, they are listed first, and the rule reserves a
  * slot for each one before the window is filled from the general list.
  */
@@ -123,11 +119,9 @@ HARD RULES
 WHAT TO SELECT
 - ${targetStories} stories. ${minStories} is acceptable when the candidate list is thin; never more than
   ${maxStories}.
-- Priority order: region "arab" first, then "islamic", then "world"; and within a region, "religion",
-  "politics" and "tech" before "economy", "world" and "other"; tier 1 before tier 2.
+- Priority order: tier 1 before tier 2.
 - Prefer stories with real consequence and reach over curiosities. Never include two stories about the
   same event: pick the strongest one.
-- Vary categories when the day allows it, but coverage priorities matter more than even distribution.
 - A candidate may be an article or a video. A video arrives as a title and a short description only;
   that is everything known about it, so never imply the footage itself was watched or summarised.
 - This is a briefing about information, not only events. A decision, a rule, an explainer or a piece of
@@ -142,9 +136,6 @@ WHAT TO WRITE
   - "summary": 2-3 sentences, at most 320 characters. What happened, and who or what it affects. Base it
     strictly on the candidate's title and excerpt.
   - "why_it_matters": one sentence, at most 140 characters, or null when it adds nothing.
-  - "category": one of ${CATEGORIES.join(' | ')} - you may correct the feed's default when the story is
-    clearly something else.
-  - "region": one of ${REGIONS.join(' | ')}.
   - "candidate_id": copied from the candidate's "id".
 
 OUTPUT SHAPE (exactly these keys)
@@ -157,9 +148,7 @@ OUTPUT SHAPE (exactly these keys)
       "candidate_id": "...",
       "headline": "...",
       "summary": "...",
-      "why_it_matters": "..." or null,
-      "category": "${CATEGORIES[0]}",
-      "region": "${REGIONS[0]}"
+      "why_it_matters": "..." or null
     }
   ]
 }

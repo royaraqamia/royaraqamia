@@ -22,8 +22,6 @@ const DIGEST: StoredDigest = {
 const STORY: StoredStory = {
   id: 'story-1',
   position: 1,
-  category: 'politics',
-  region: 'arab',
   headline: 'عنوان الخبر',
   summary: 'ملخص الخبر.',
   whyItMatters: null,
@@ -59,12 +57,12 @@ describe('news service', () => {
     expect(board.hasAnyDigest).toBe(true);
   });
 
-  it('reads the requested day and passes the category filter to the stories read', async () => {
+  it('reads the requested day', async () => {
     const repo = repository();
-    await createNewsService(repo).getBoard({ date: '2026-10-20', category: 'tech' });
+    await createNewsService(repo).getBoard({ date: '2026-10-20' });
 
     expect(repo.getDigestByDate).toHaveBeenCalledWith('2026-10-20');
-    expect(repo.listStories).toHaveBeenCalledWith('digest-1', 'tech');
+    expect(repo.listStories).toHaveBeenCalledWith('digest-1');
   });
 
   it('searches the retained month when a query is typed, dropping the day', async () => {
@@ -83,7 +81,6 @@ describe('news service', () => {
     // One extra row is requested so "more than a page" needs no count query.
     expect(repo.searchStories).toHaveBeenCalledWith({
       query: 'أسعار الصرف',
-      category: null,
       limit: NEWS_SEARCH_LIMIT + 1,
     });
   });

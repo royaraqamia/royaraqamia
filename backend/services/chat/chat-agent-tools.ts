@@ -70,13 +70,7 @@ import { getProfileHandler, updateProfileHandler } from '@/backend/services/mcp/
 import type { ToolResult } from '@/backend/services/mcp/tools/tool-utils';
 import type { McpUserContext } from '@/backend/services/mcp/session';
 import { COURSE_SLUGS, trainingCohortSeatsLeft } from '@/shared/contracts/training';
-import {
-  NEWS_CATEGORIES,
-  NEWS_CATEGORY_LABELS,
-  NEWS_REGION_LABELS,
-  type NewsCategory,
-  type NewsStory,
-} from '@/shared/contracts/news';
+import type { NewsStory } from '@/shared/contracts/news';
 import {
   DISPLAY_CURRENCY_CODES,
   DISPLAY_CURRENCY_SET,
@@ -372,9 +366,7 @@ const ProjectRequestArgs = z.strictObject({
 
 const ChangeNameArgs = z.strictObject({ name: ProfileNameSchema });
 
-const LatestNewsArgs = z.strictObject({
-  category: z.enum(NEWS_CATEGORIES, 'التصنيف غير صالح').optional(),
-});
+const LatestNewsArgs = z.strictObject({});
 
 const NewsItemArgs = z.strictObject({
   id: z.string().trim().uuid('معرِّف الخبر غير صالح'),
@@ -740,7 +732,7 @@ function unknownCategory(name: string, categories: Map<string, string>): { error
  * would hide. A failed preference read is the full digest, which is never
  * wrong — the same answer the loader gives (#620).
  */
-async function newsBoardFor(context: ChatAgentToolContext, category?: NewsCategory) {
+async function newsBoardFor(context: ChatAgentToolContext) {
   const preferences = await depsOf(context)
     .news.createPreferencesServiceFor(context.supabase)
     .get(context.userId)
@@ -748,7 +740,7 @@ async function newsBoardFor(context: ChatAgentToolContext, category?: NewsCatego
 
   const board = await depsOf(context)
     .news.createServiceFor(context.supabase)
-    .getBoard(category ? { category } : {}, { sourceIds: preferences?.sourceIds ?? null });
+    .getBoard({}, { sourceIds: preferences?.sourceIds ?? null });
 
   const cap = await resolveNewsCardCap(context.userId);
   return applyNewsCardLimit(board, cap, false);
@@ -758,7 +750,6 @@ async function newsBoardFor(context: ChatAgentToolContext, category?: NewsCatego
 function newsStoryCard(story: NewsStory): Record<string, unknown> {
   return {
     id: story.id,
-    category: NEWS_CATEGORY_LABELS[story.category],
     headline: story.headline,
     summary: story.summary,
     why_it_matters: story.whyItMatters,
@@ -1292,22 +1283,22 @@ const tools: ChatAgentTool[] = [
     product: 'news',
     tier: 0,
     description:
-      'ملخّص أخبار اليوم من صفحة الأخبار: تاريخ الملخّص وعنوانه ومقدّمته وأخباره كما تظهر للعضو، وبوسيط category أخبار تصنيف واحد فقط. عدد الأخبار يتبع خطة العضو، فما حُجب عنها لا يظهر هنا.',
+      'ملخّص أخبار اليوم من صفحة الأخبار: تاريخ الملخّص وعنوانه ومقدّمته وأخباره كما تظهر للعضو. عدد الأخبار يتبع خطة العضو، فما حُجب عنها لا يظهر هنا.',
     schema: LatestNewsArgs,
     // A digest is at most twelve stories of a 420-character summary plus their
     // headline and the one line of why it matters; this bound carries the widest
     // day the workflow may publish without cutting the JSON a turn reads.
     maxResultChars: 12_000,
     async run(args, context) {
-      const { category } = LatestNewsArgs.parse(args);
-      const board = await newsBoardFor(context, category);
+      LatestNewsArgs.parse(args);
+      const board = await newsBoardFor(context);
 
       if (!board.day) {
         return {
           has_any_digest: board.hasAnyDigest,
           date: null,
           stories: [],
-          note: board.hasAnyDigest ? 'لا خبر في هذا التصنيف اليوم.' : 'لم يُنشر ملخّص أخبار بعد.',
+          note: board.hasAnyDigest ? 'لا أخبار اليوم.' : 'لم يُنشر ملخّص أخبار بعد.',
         };
       }
 
@@ -1344,8 +1335,6 @@ const tools: ChatAgentTool[] = [
         found: true,
         id: story.id,
         date: story.digestDate,
-        category: NEWS_CATEGORY_LABELS[story.category],
-        region: NEWS_REGION_LABELS[story.region],
         headline: story.headline,
         summary: story.summary,
         why_it_matters: story.whyItMatters,

@@ -48,7 +48,7 @@ export async function approveNewsSourceRequest(
     async () => {
       const parsed = newsSourceApprovalSchema.safeParse(body);
       if (!parsed.success) {
-        return jsonResult(400, { success: false, error: 'تحقَّق من التصنيف والمنطقة.' });
+        return jsonResult(400, { success: false, error: 'تحقَّق من بيانات المصدر.' });
       }
 
       const request = await createDefaultNewsAdminService().approve(

@@ -9,8 +9,6 @@ import {
   type RejectNewsSourceRequest,
 } from '@/backend/repositories/news/news-source-requests-repository';
 import type {
-  NewsCategory,
-  NewsRegion,
   NewsSourceKind,
   NewsSourceRequest,
   NewsSourceRequestFailure,
@@ -32,8 +30,6 @@ type RequestSelectRow = Pick<
   | 'failure_detail'
   | 'attempts'
   | 'resolved_at'
-  | 'category'
-  | 'region'
   | 'tier'
   | 'note'
   | 'created_at'
@@ -43,7 +39,7 @@ type RequestSelectRow = Pick<
 >;
 
 const REQUEST_COLUMNS =
-  'id, url, name, status, kind, resolved_url, failure, failure_detail, attempts, resolved_at, category, region, tier, note, created_at, reviewed_at, source_id, user_source_id';
+  'id, url, name, status, kind, resolved_url, failure, failure_detail, attempts, resolved_at, tier, note, created_at, reviewed_at, source_id, user_source_id';
 
 /** The three states that mean "the system or an Admin still owes this reader an answer". */
 const OPEN_REQUEST_STATUSES = ['resolving', 'ready', 'needs_review'] as const;
@@ -77,8 +73,6 @@ function mapRequest(row: RequestSelectRow): NewsSourceRequest {
     failureDetail: row.failure_detail,
     attempts: row.attempts,
     resolvedAt: row.resolved_at,
-    category: (row.category ?? null) as NewsCategory | null,
-    region: (row.region ?? null) as NewsRegion | null,
     tier: row.tier === 1 ? 1 : row.tier === 2 ? 2 : null,
     note: row.note,
     createdAt: row.created_at,
@@ -212,8 +206,6 @@ export function createNewsSourceRequestsRepository(
         p_source_id: input.sourceId,
         p_source_name: input.sourceName,
         p_source_url: input.sourceUrl,
-        p_category: input.category,
-        p_region: input.region,
         p_tier: input.tier,
         p_note: input.note,
         p_reviewed_by: input.reviewedBy,

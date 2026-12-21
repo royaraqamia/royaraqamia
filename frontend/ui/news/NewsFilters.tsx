@@ -7,14 +7,11 @@ import { cn } from '@/frontend/shared/cn';
 import { NEWS_ARCHIVE_COPY } from './news-archive-copy';
 import { formatDigestDayShort } from './news-format';
 import { newsHref } from './news-url';
-import { type NewsCategory } from '@/shared/contracts/news';
 
 interface NewsFiltersProps {
   /** The selected day, or null for "latest". */
   date: string | null;
-  /** Read from the URL only: the chips that set it are gone, a shared link still carries it. */
-  category: NewsCategory | null;
-  /** The committed search term, kept across a chip or day change. */
+  /** The committed search term, kept across a day change. */
   query: string;
   /** Every retained day, newest first, for the archive strip. */
   dates: string[];
@@ -36,15 +33,9 @@ interface NewsFiltersProps {
  * long archive walk out of the history stack; the search box (`NewsSearch`) owns
  * the query itself and pushes, because a query is a destination a reader
  * returns to.
- *
- * The categories strip is gone: the digest is read top to bottom, and a row of
- * chips above it read as a second navigation. `?category=` is still honoured, so
- * a shared link from before the strip keeps filtering, and the day strip keeps
- * carrying it across a day change.
  */
 export function NewsFilters({
   date,
-  category,
   query,
   dates,
   isSearching,
@@ -60,7 +51,6 @@ export function NewsFilters({
     // A search spans every retained day, so it supersedes the selected one.
     const href = newsHref(pathname, {
       q: query,
-      category,
       date: query ? null : nextDate,
     });
 

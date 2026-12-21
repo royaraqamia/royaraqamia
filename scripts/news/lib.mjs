@@ -5,8 +5,8 @@
  *
  * The workflow runs these on a bare `ubuntu-latest` before the app's
  * dependencies are installed, so they are plain ESM with no third-party imports
- * and no imports from `shared/contracts` (a TypeScript module). The category and
- * region lists are mirrored in `shared/contracts/news.ts` and pinned by
+ * and no imports from `shared/contracts` (a TypeScript module). The source-kind
+ * list is mirrored in `shared/contracts/news.ts` and pinned by
  * `scripts/__tests__/news-digest.test.mjs`.
  *
  * The feed reader is deliberately small: the digest needs a title, a link, a
@@ -18,10 +18,6 @@
  */
 
 import { readFileSync } from 'node:fs';
-
-/** The feed's category/region fallbacks, as `data/news/sources.json` writes them. */
-export const CATEGORIES = ['tech', 'politics', 'religion', 'economy', 'world', 'other'];
-export const REGIONS = ['arab', 'islamic', 'world'];
 
 export const USER_AGENT = 'royaraqamia-news-digest/1.0 (+https://royaraqamia.com)';
 
@@ -183,13 +179,6 @@ export function readSources(path) {
     if (seen.has(id)) throw new Error(`${path}: duplicate source id "${id}"`);
     seen.add(id);
 
-    if (!CATEGORIES.includes(source.category)) {
-      throw new Error(`${path}: ${id} has unknown category "${source.category}"`);
-    }
-    if (!REGIONS.includes(source.region)) {
-      throw new Error(`${path}: ${id} has unknown region "${source.region}"`);
-    }
-
     // A feed that publishes a few times a week (the scholarly religion feeds)
     // cannot fill a slot inside 48 hours; each source may widen its own window.
     const freshHours = source.freshHours === undefined ? null : Number(source.freshHours);
@@ -210,8 +199,6 @@ export function readSources(path) {
       name,
       url,
       kind,
-      category: source.category,
-      region: source.region,
       tier: source.tier === 2 ? 2 : 1,
       freshHours,
     };
@@ -359,18 +346,16 @@ export function mergeSources(base, additions) {
 /**
  * The approved sources, shaped like `readSources` returns them.
  *
- * A row that is disabled, malformed or not a known category/region is dropped
- * rather than thrown on: a bad row in an operator's table must not cost the
- * day's digest, which is the same reason the file's expander skips nothing but
- * the fetch's failures are tolerated.
+ * A row that is disabled or malformed is dropped rather than thrown on: a bad
+ * row in an operator's table must not cost the day's digest, which is the same
+ * reason the file's expander skips nothing but the fetch's failures are
+ * tolerated.
  */
 export function toApprovedSource(row) {
   const id = String(row?.id ?? '').trim();
   const name = String(row?.name ?? '').trim();
   const url = canonicalUrl(String(row?.url ?? ''));
   if (!id || !name || !url) return null;
-  if (!CATEGORIES.includes(row?.category)) return null;
-  if (!REGIONS.includes(row?.region)) return null;
 
   const freshHours =
     row?.fresh_hours === undefined || row?.fresh_hours === null ? null : Number(row.fresh_hours);
@@ -386,8 +371,6 @@ export function toApprovedSource(row) {
     name,
     url,
     kind,
-    category: row.category,
-    region: row.region,
     tier: row.tier === 1 ? 1 : 2,
     freshHours,
   };

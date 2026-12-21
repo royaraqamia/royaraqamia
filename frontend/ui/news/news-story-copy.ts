@@ -12,15 +12,8 @@
 export const NEWS_STORY_COPY = {
   source: 'المصدر',
   sourceAria: 'فتح المصدر الأصلي: {sourceName}',
-  categoryTech: 'تقنية',
-  categoryPolitics: 'سياسة',
-  categoryReligion: 'دين',
-  categoryEconomy: 'اقتصاد',
-  categoryWorld: 'العالم',
-  categoryOther: 'منوّع',
-  regionArab: 'العالم العربي',
-  regionIslamic: 'العالم الإسلامي',
-  regionWorld: 'العالم',
+  expand: 'عرض المزيد',
+  collapse: 'عرض أقل',
 } as const;
 
 export type NewsStoryCopyStrings = typeof NEWS_STORY_COPY;

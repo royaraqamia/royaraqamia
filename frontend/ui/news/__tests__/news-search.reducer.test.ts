@@ -10,7 +10,6 @@ import type { NewsSearchSuggestion } from '@/shared/contracts/news';
 
 const HIT = {
   id: 's-1',
-  category: 'politics',
   headline: 'اتفاق جديد في الشرق',
   sourceName: 'مصدر تجريبي',
   digestDate: '2026-10-24',

@@ -96,8 +96,6 @@ function story(id: string, sourceUrl: string): NewsStory {
   return {
     id,
     position: 1,
-    category: 'other',
-    region: 'world',
     headline: `خبر ${id}`,
     summary: 'ملخص الخبر.',
     whyItMatters: null,
@@ -226,7 +224,6 @@ describe('loadNewsBoard merged list', () => {
   it('does not merge a search, and does not read the personal digest', async () => {
     const search = {
       query: 'خبر',
-      category: null,
       hits: [{ ...story('hit', 'https://example.com/hit'), digestDate: '2026-10-26' }],
       truncated: false,
     };
@@ -298,8 +295,6 @@ function storyHit(index: number): NewsSearchHit {
   return {
     id: `story-${index}`,
     position: index,
-    category: 'tech',
-    region: 'world',
     headline: `خبر ${index}`,
     summary: 'ملخص الخبر.',
     whyItMatters: 'لماذا يهم.',
@@ -332,7 +327,6 @@ describe('loadNewsSearch', () => {
     expect(hit).toEqual({
       id: 'story-1',
       headline: 'خبر 1',
-      category: 'tech',
       sourceName: 'Example',
       digestDate: '2026-10-24',
     });

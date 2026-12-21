@@ -1,14 +1,10 @@
 'use client';
 
 import {
-  NEWS_CATEGORY_LABELS,
-  NEWS_REGION_LABELS,
-  NEWS_REGIONS,
   NEWS_SOURCE_REQUEST_FAILURE_LABELS,
   NEWS_SOURCE_REQUEST_STATUSES,
   NEWS_SOURCE_REQUEST_STATUS_LABELS,
   NEWS_SOURCE_URL_MAX,
-  NEWS_CATEGORIES,
 } from '@/shared/contracts/news-constants';
 import { useCallback, useEffect, useReducer } from 'react';
 import { Plus } from 'lucide-react';
@@ -28,12 +24,7 @@ import {
   SelectValue,
 } from '@/frontend/ui/primitives/select';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
-import type {
-  NewsCategory,
-  NewsRegion,
-  NewsSourceDestination,
-  NewsSourceRequest,
-} from '@/shared/contracts/news';
+import type { NewsSourceDestination, NewsSourceRequest } from '@/shared/contracts/news';
 import {
   defaultNewsDraft,
   newsReviewInitialState,
@@ -62,7 +53,7 @@ const FILTERS: readonly { value: NewsStatusFilter; label: string }[] = [
  *
  * The reader pastes any link, so the queue is where the system's answer meets a
  * person's decision: `ready` rows carry the feed the resolver found and only need
- * the three facts the prompt uses, while `needs_review` rows carry the reason the
+ * the priority and destination, while `needs_review` rows carry the reason the
  * resolver could not convert them and are answered by pasting the feed the source
  * really publishes (Facebook, X and Instagram have none).
  *
@@ -110,8 +101,6 @@ export default function AdminNewsSourcesPage() {
         action === 'approve'
           ? {
               action,
-              category: draft.category,
-              region: draft.region,
               tier: draft.tier,
               note: draft.note.trim() || undefined,
               feedUrl: draft.feedUrl.trim() || undefined,
@@ -167,11 +156,7 @@ export default function AdminNewsSourcesPage() {
           ))}
         </div>
       ) : requests.length === 0 ? (
-        <EmptyState
-          icon={Plus}
-          title="لا طلبات"
-          description="لم يُرسل أحد مصدرًا في هذا التصنيف بعد."
-        />
+        <EmptyState icon={Plus} title="لا طلبات" description="لم يُرسل أحد مصدرًا بعد." />
       ) : (
         <ul className="space-y-3">
           {requests.map((request) => {
@@ -233,49 +218,7 @@ export default function AdminNewsSourcesPage() {
                 ) : null}
 
                 {isDecidable ? (
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                    <label className="flex flex-col gap-1.5">
-                      <span className="text-[11px] font-bold text-muted-foreground">التصنيف</span>
-                      <Select
-                        value={draft.category}
-                        onValueChange={(value) =>
-                          patchDraft(request, { category: value as NewsCategory })
-                        }
-                      >
-                        <SelectTrigger aria-label={`تصنيف ${request.name}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {NEWS_CATEGORIES.map((category) => (
-                            <SelectItem key={category} value={category}>
-                              {NEWS_CATEGORY_LABELS[category]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </label>
-
-                    <label className="flex flex-col gap-1.5">
-                      <span className="text-[11px] font-bold text-muted-foreground">المنطقة</span>
-                      <Select
-                        value={draft.region}
-                        onValueChange={(value) =>
-                          patchDraft(request, { region: value as NewsRegion })
-                        }
-                      >
-                        <SelectTrigger aria-label={`منطقة ${request.name}`}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {NEWS_REGIONS.map((region) => (
-                            <SelectItem key={region} value={region}>
-                              {NEWS_REGION_LABELS[region]}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </label>
-
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <label className="flex flex-col gap-1.5">
                       <span className="text-[11px] font-bold text-muted-foreground">الأولوية</span>
                       <Select

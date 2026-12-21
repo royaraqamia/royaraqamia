@@ -1,19 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import {
-  toNewsDigestSnapshot,
-  trimNewsSnapshot,
-  uniqueCategories,
-} from '@/frontend/ui/news/news-snapshot';
+import { toNewsDigestSnapshot, trimNewsSnapshot } from '@/frontend/ui/news/news-snapshot';
 import type { NewsBoard, NewsStory } from '@/shared/contracts/news';
 
 const CAPTURED_AT = '2026-10-26T09:15:00.000Z';
 
-function story(id: string, category: NewsStory['category'], pad = ''): NewsStory {
+function story(id: string, pad = ''): NewsStory {
   return {
     id,
     position: 1,
-    category,
-    region: 'world',
     headline: `headline ${id}`,
     summary: `summary ${id} ${pad}`,
     whyItMatters: null,
@@ -35,7 +29,7 @@ const BOARD: NewsBoard = {
       model: 'model',
       publishedAt: CAPTURED_AT,
     },
-    stories: [story('s-1', 'tech'), story('s-2', 'politics'), story('s-3', 'tech')],
+    stories: [story('s-1'), story('s-2'), story('s-3')],
   },
   dates: ['2026-10-26', '2026-10-25'],
   search: null,
@@ -55,13 +49,12 @@ const BOARD: NewsBoard = {
  * and there is no way to render a personal row into it (ADR-0253).
  */
 describe('toNewsDigestSnapshot', () => {
-  it('keeps the digest, the archive and the chips the day contains', () => {
+  it('keeps the digest and the archive', () => {
     const snapshot = toNewsDigestSnapshot(BOARD, CAPTURED_AT);
 
     expect(snapshot.capturedAt).toBe(CAPTURED_AT);
     expect(snapshot.day?.stories.map((entry) => entry.id)).toEqual(['s-1', 's-2', 's-3']);
     expect(snapshot.dates).toEqual(['2026-10-26', '2026-10-25']);
-    expect(snapshot.categories).toEqual(['tech', 'politics']);
     expect(snapshot.hasAnyDigest).toBe(true);
   });
 
@@ -77,24 +70,6 @@ describe('toNewsDigestSnapshot', () => {
     expect(serialised).not.toContain('"preferences"');
     expect(serialised).not.toContain('selectedSources');
   });
-
-  it('takes the categories from the search hits while searching', () => {
-    const snapshot = toNewsDigestSnapshot(
-      {
-        ...BOARD,
-        day: null,
-        search: {
-          query: 'اتفاق',
-          category: null,
-          hits: [{ ...story('h-1', 'economy'), digestDate: '2026-10-24' }],
-          truncated: false,
-        },
-      },
-      CAPTURED_AT
-    );
-
-    expect(snapshot.categories).toEqual(['economy']);
-  });
 });
 
 describe('trimNewsSnapshot', () => {
@@ -104,7 +79,7 @@ describe('trimNewsSnapshot', () => {
         ...BOARD,
         day: {
           ...BOARD.day!,
-          stories: Array.from({ length: 40 }, (_, i) => story(`s-${i}`, 'tech')),
+          stories: Array.from({ length: 40 }, (_, i) => story(`s-${i}`)),
         },
       },
       CAPTURED_AT
@@ -123,9 +98,8 @@ describe('trimNewsSnapshot', () => {
         day: null,
         search: {
           query: 'اتفاق',
-          category: null,
           hits: Array.from({ length: 40 }, (_, i) => ({
-            ...story(`h-${i}`, 'tech'),
+            ...story(`h-${i}`),
             digestDate: '2026-10-26',
           })),
           truncated: true,
@@ -148,11 +122,5 @@ describe('trimNewsSnapshot', () => {
     );
 
     expect(trimNewsSnapshot(snapshot)).toBeNull();
-  });
-});
-
-describe('uniqueCategories', () => {
-  it('keeps the page’s own order rather than first appearance', () => {
-    expect(uniqueCategories(['politics', 'tech', 'politics'])).toEqual(['tech', 'politics']);
   });
 });

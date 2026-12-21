@@ -4,9 +4,7 @@ import {
 } from '@/frontend/transport/supabase/realtime';
 import { request } from '@/frontend/transport/http';
 import type {
-  NewsCategory,
   NewsOwnedSourcesSummary,
-  NewsRegion,
   NewsSource,
   NewsSourceDestination,
   NewsSourceRequest,
@@ -128,8 +126,6 @@ export async function decideNewsSourceRequest(
   decision:
     | {
         action: 'approve';
-        category: NewsCategory;
-        region: NewsRegion;
         tier: 1 | 2;
         note?: string;
         /** The feed an Admin pastes for a `needs_review` row. */
