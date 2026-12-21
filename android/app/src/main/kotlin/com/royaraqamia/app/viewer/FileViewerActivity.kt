@@ -317,6 +317,7 @@ class FileViewerActivity : ComponentActivity() {
     override fun onDestroy() {
         cleanupApkStaging()
         cleanupRemoteSession()
+        ViewerBridge.cleanupAll(cacheDir)
         super.onDestroy()
     }
 

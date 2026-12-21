@@ -51,6 +51,10 @@ import { PendingMessageRow } from '@/frontend/ui/chats/pending-message-row';
 import { createPendingTurn, type PendingTurn } from '@/frontend/state/chats/pending-turn';
 import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
+import {
+  nativeFileViewerDoorsEnabled,
+  openInNativeFileViewer,
+} from '@/frontend/shared/file-viewer/native-viewer';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
@@ -345,9 +349,21 @@ export function AssistantPanel({
     );
   }
 
+  function openViewerAt(index: number) {
+    if (index < 0) return;
+    const item = viewerItems[index];
+    if (!item || !nativeFileViewerDoorsEnabled()) {
+      setViewerIndex(index);
+      return;
+    }
+    void openInNativeFileViewer(item).then((opened) => {
+      if (!opened) setViewerIndex(index);
+    });
+  }
+
   function openMedia(media: ChatMedia) {
     const index = viewerItems.findIndex((item) => item.id === `media:${media.url}`);
-    if (index >= 0) setViewerIndex(index);
+    openViewerAt(index);
   }
 
   async function forwardTo(peer: ChatPeer) {
@@ -990,7 +1006,7 @@ export function AssistantPanel({
             onDownload={(attachment) => void download(attachment)}
             onOpen={(attachment) => {
               const index = viewerItems.findIndex((item) => item.id === attachment.id);
-              if (index >= 0) setViewerIndex(index);
+              openViewerAt(index);
             }}
             onOpenMedia={openMedia}
             resolveAttachmentUrl={attachmentUrl}

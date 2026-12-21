@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "notes": "One classification and capability table for the React viewer door and the Android native viewer bridge (ADR-0297 Phase 6). Both suites read this file: the web suite asserts `fileViewerKind`, the Kotlin suite asserts `ViewerFormat.classify` (using headerHex when present), the limits are asserted against the bridge constants, and the capability rows are the door's allow-list. `nativeDoors` stays false until the owner's device parity pass in docs/mobile/file-viewer-phase-6.md; the React viewer remains the browser and fallback renderer.",
+  "nativeDoors": false,
+  "limits": {
+    "urlBytes": 268435456,
+    "dataUrlChars": 16777216,
+    "dataBytes": 8388608,
+    "textBytes": 2097152
+  },
+  "capabilities": {
+    "image": {
+      "door": true,
+      "nativeKinds": ["IMAGE"]
+    },
+    "audio": {
+      "door": true,
+      "nativeKinds": ["AUDIO"]
+    },
+    "video": {
+      "door": true,
+      "nativeKinds": ["VIDEO"]
+    },
+    "pdf": {
+      "door": true,
+      "nativeKinds": ["PDF"]
+    },
+    "document": {
+      "door": true,
+      "nativeKinds": ["OFFICE"]
+    },
+    "code": {
+      "door": true,
+      "nativeKinds": ["TEXT", "ENV", "DOCUMENT"]
+    },
+    "file": {
+      "door": false,
+      "nativeKinds": ["UNKNOWN", "DOCUMENT", "APK", "IMAGE"]
+    }
+  },
+  "cases": [
+    {
+      "name": "png-photo",
+      "fileName": "photo.png",
+      "mimeType": "image/png",
+      "headerHex": "89504e470d0a1a0a",
+      "webKind": "image",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "jpeg-photo",
+      "fileName": "photo.jpg",
+      "mimeType": "image/jpeg",
+      "headerHex": "ffd8ffe0",
+      "webKind": "image",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "gif-animation",
+      "fileName": "anim.gif",
+      "mimeType": "image/gif",
+      "headerHex": "474946383961",
+      "webKind": "image",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "webp-photo",
+      "fileName": "photo.webp",
+      "mimeType": "image/webp",
+      "headerHex": "524946461234000057454250",
+      "webKind": "image",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "bmp-photo",
+      "fileName": "photo.bmp",
+      "mimeType": "image/bmp",
+      "headerHex": "424d0000",
+      "webKind": "image",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "tiff-scan",
+      "fileName": "scan.tiff",
+      "mimeType": "image/tiff",
+      "headerHex": "49492a00",
+      "webKind": "file",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "heic-photo",
+      "fileName": "photo.heic",
+      "mimeType": "image/heic",
+      "headerHex": "000000186674797068656963",
+      "webKind": "file",
+      "nativeKind": "IMAGE"
+    },
+    {
+      "name": "pdf-document",
+      "fileName": "paper.pdf",
+      "mimeType": "application/pdf",
+      "headerHex": "255044462d312e37",
+      "webKind": "pdf",
+      "nativeKind": "PDF"
+    },
+    {
+      "name": "docx-document",
+      "fileName": "report.docx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "headerHex": "504b0304",
+      "webKind": "document",
+      "nativeKind": "OFFICE"
+    },
+    {
+      "name": "xlsx-document",
+      "fileName": "sheet.xlsx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "headerHex": "504b0304",
+      "webKind": "document",
+      "nativeKind": "OFFICE"
+    },
+    {
+      "name": "pptx-document",
+      "fileName": "slides.pptx",
+      "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+      "headerHex": "504b0304",
+      "webKind": "document",
+      "nativeKind": "OFFICE"
+    },
+    {
+      "name": "ods-document",
+      "fileName": "sheet.ods",
+      "mimeType": "application/vnd.oasis.opendocument.spreadsheet",
+      "headerHex": "504b0304",
+      "webKind": "document",
+      "nativeKind": "OFFICE"
+    },
+    {
+      "name": "markdown-reader",
+      "fileName": "README.md",
+      "mimeType": "text/markdown",
+      "webKind": "code",
+      "nativeKind": "DOCUMENT"
+    },
+    {
+      "name": "html-safe",
+      "fileName": "page.html",
+      "mimeType": "text/html",
+      "webKind": "code",
+      "nativeKind": "DOCUMENT"
+    },
+    {
+      "name": "svg-document",
+      "fileName": "icon.svg",
+      "mimeType": "image/svg+xml",
+      "webKind": "file",
+      "nativeKind": "DOCUMENT"
+    },
+    {
+      "name": "typescript-code",
+      "fileName": "app.ts",
+      "mimeType": "text/plain",
+      "webKind": "code",
+      "nativeKind": "TEXT"
+    },
+    {
+      "name": "csv-export",
+      "fileName": "spendtrack.csv",
+      "mimeType": "text/csv;charset=utf-8",
+      "webKind": "code",
+      "nativeKind": "TEXT"
+    },
+    {
+      "name": "env-hidden",
+      "fileName": ".env.local",
+      "mimeType": "text/plain",
+      "webKind": "code",
+      "nativeKind": "ENV"
+    },
+    {
+      "name": "mp3-audio",
+      "fileName": "voice.mp3",
+      "mimeType": "audio/mpeg",
+      "headerHex": "4944330400",
+      "webKind": "audio",
+      "nativeKind": "AUDIO"
+    },
+    {
+      "name": "mp4-video",
+      "fileName": "clip.mp4",
+      "mimeType": "video/mp4",
+      "headerHex": "000000186674797069736f6d",
+      "webKind": "video",
+      "nativeKind": "VIDEO"
+    },
+    {
+      "name": "apk-package",
+      "fileName": "app.apk",
+      "mimeType": "application/vnd.android.package-archive",
+      "headerHex": "504b0304",
+      "webKind": "file",
+      "nativeKind": "APK"
+    },
+    {
+      "name": "unknown-binary",
+      "fileName": "blob.bin",
+      "mimeType": "application/octet-stream",
+      "headerHex": "00010203",
+      "webKind": "file",
+      "nativeKind": "UNKNOWN"
+    },
+    {
+      "name": "png-poisoned-with-text",
+      "fileName": "photo.png",
+      "mimeType": "image/png",
+      "headerHex": "6e6f7420616e20696d616765",
+      "webKind": "image",
+      "nativeKind": "UNKNOWN"
+    }
+  ]
+}
