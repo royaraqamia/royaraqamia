@@ -31,4 +31,5 @@ enum class UpdateHomeServicesServicesItem {
     @SerialName("/spendtrack") SPENDTRACK,
     @SerialName("/notes") NOTES,
     @SerialName("/cards") CARDS,
+    @SerialName("/calculator") CALCULATOR,
 }
