@@ -41,8 +41,10 @@ class RoyApplication : FlorisApplication() {
     private fun armFailures() {
         // The outbox has one owner. `:ime` shares this Application and the same
         // app-private queue, so letting it arm the same timer would risk two
-        // drains of one report (ADR-0221).
-        if (processName().endsWith(":ime")) return
+        // drains of one report (ADR-0221). The document host is its own
+        // isolated process and needs no background workers or update gate.
+        val process = processName()
+        if (process.endsWith(":ime") || process.endsWith(":fileviewer")) return
         try {
             FailureReporter.recordExitHistory(this)
             FailureDelivery.ensurePeriodic(this)

@@ -5,7 +5,8 @@
 [ADR-0246](../adr/0246-one-viewer-draws-every-file-inside-the-app.md). Phase 0 desk findings:
 [file-viewer-phase-0.md](file-viewer-phase-0.md); Phase 1:
 [file-viewer-phase-1.md](file-viewer-phase-1.md); Phase 2:
-[file-viewer-phase-2.md](file-viewer-phase-2.md).
+[file-viewer-phase-2.md](file-viewer-phase-2.md); Phase 3:
+[file-viewer-phase-3.md](file-viewer-phase-3.md).
 This is the work order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
@@ -371,7 +372,8 @@ user-facing release note under `## Release note`.
 - Exit: security tests for navigation/redirect/file/network/bridge/cookie isolation; hostile and
   oversized fixtures; offline HTML/Markdown/Office; WebView floor; API 26-27 reduced-isolation
   evidence or owner decision; rendering, accessibility and content-truncation checks; no server
-  upload.
+  upload. Implementation landed 2026-12-21: [file-viewer-phase-3.md](file-viewer-phase-3.md);
+  device, WebView-isolation and renderer-fidelity gates remain open.
 
 ### Phase 4 — APK installation and details
 

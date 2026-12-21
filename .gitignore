@@ -114,6 +114,7 @@ public/pdf.worker.min.mjs
 !/capacitor-web/needs-connection.html
 /android/app/release/
 /android/app/src/main/assets/public/
+/android/fileviewer/src/main/assets/document/
 /android/capacitor-cordova-android-plugins/
 # Firebase config for com.royaraqamia.app is *committed*: it holds the project id and the
 # Android API key every APK ships inside itself anyway, and a build that lacked it shipped a

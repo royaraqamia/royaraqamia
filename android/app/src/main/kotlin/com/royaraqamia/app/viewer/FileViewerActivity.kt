@@ -31,11 +31,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.lifecycleScope
 import com.royaraqamia.app.R
+import com.royaraqamia.app.fileviewer.DocumentSchemeColors
+import com.royaraqamia.app.fileviewer.DocumentViewerContract
 import com.royaraqamia.app.theme.RoyaraqamiaViewerTheme
+import com.royaraqamia.app.theme.royColorScheme
+import com.royaraqamia.app.theme.royLightColorScheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -182,6 +187,7 @@ class FileViewerActivity : ComponentActivity() {
                                     onVideoAspect = ::handleVideoAspect,
                                     resumeFor = ::resumeFor,
                                     saveResume = ::saveResume,
+                                    onOpenDocument = ::openDocument,
                                 )
                         }
                     }
@@ -382,6 +388,58 @@ class FileViewerActivity : ComponentActivity() {
                 .setAction(ViewerIntents.ACTION_SETTINGS)
         )
     }
+
+    private fun openDocument(file: ViewerFile) {
+        if (file.kind != ViewerKind.DOCUMENT && file.kind != ViewerKind.OFFICE) return
+        val dark = currentDarkTheme()
+        val scheme = if (dark) royColorScheme() else royLightColorScheme()
+        val colors =
+            DocumentSchemeColors(
+                primary = scheme.primary.toArgb(),
+                onPrimary = scheme.onPrimary.toArgb(),
+                primaryContainer = scheme.primaryContainer.toArgb(),
+                onPrimaryContainer = scheme.onPrimaryContainer.toArgb(),
+                background = scheme.background.toArgb(),
+                onBackground = scheme.onBackground.toArgb(),
+                surface = scheme.surface.toArgb(),
+                onSurface = scheme.onSurface.toArgb(),
+                surfaceVariant = scheme.surfaceVariant.toArgb(),
+                onSurfaceVariant = scheme.onSurfaceVariant.toArgb(),
+                error = scheme.error.toArgb(),
+                onError = scheme.onError.toArgb(),
+                outline = scheme.outline.toArgb(),
+            )
+        val english =
+            ViewerLocale.resolve(settings.language, resources.configuration.locales[0]) ==
+                ResolvedViewerLanguage.ENGLISH
+        val intent =
+            DocumentViewerContract.intent(
+                this,
+                file.uri,
+                file.displayName,
+                file.mimeType,
+                file.kind.name,
+                dark,
+                english,
+                colors,
+            ).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            notice = localizedString(R.string.viewer_document_failed)
+        } catch (_: SecurityException) {
+            notice = localizedString(R.string.viewer_document_failed)
+        }
+    }
+
+    private fun currentDarkTheme(): Boolean =
+        when (settings.theme) {
+            ViewerThemeMode.SYSTEM ->
+                (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                    Configuration.UI_MODE_NIGHT_YES
+            ViewerThemeMode.LIGHT -> false
+            ViewerThemeMode.DARK -> true
+        }
 
     private fun setSensitive(sensitive: Boolean) {
         if (sensitive) {

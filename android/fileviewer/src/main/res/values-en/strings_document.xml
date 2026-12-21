@@ -1,0 +1,29 @@
+<resources>
+    <string name="document_title">Document</string>
+    <string name="document_back">Back</string>
+    <string name="document_more">More options</string>
+    <string name="document_close">Close</string>
+    <string name="document_open_other">Open in another app</string>
+    <string name="document_retry">Try again</string>
+    <string name="document_loading">Opening document…</string>
+    <string name="document_badge_safe">Safe mode</string>
+    <string name="document_badge_web">Web page</string>
+    <string name="document_badge_preview">Preview</string>
+    <string name="document_open_as_web">Open as web page</string>
+    <string name="document_return_safe">Return to safe mode</string>
+    <string name="document_web_dialog_title">Open as a web page?</string>
+    <string name="document_web_dialog_body">This document will be allowed to run scripts and load resources from the internet. It still gets no access to the app session, cookies or your other files.</string>
+    <string name="document_web_remember">Remember this choice for this file</string>
+    <string name="document_web_confirm">Open as web page</string>
+    <string name="document_cancel">Cancel</string>
+    <string name="document_external_dialog_title">Open external link?</string>
+    <string name="document_external_dialog_body">%1$s will open in another app.</string>
+    <string name="document_external_open">Open</string>
+    <string name="document_error_title">Couldn’t open the document</string>
+    <string name="document_error_body">The document couldn’t be loaded in the viewer. Try again or open it in another app.</string>
+    <string name="document_outdated_title">WebView is out of date</string>
+    <string name="document_outdated_body">The document viewer needs WebView 111 or newer. Update Android System WebView, then try again, or open the file in another app.</string>
+    <string name="document_unavailable_title">WebView isn’t available</string>
+    <string name="document_unavailable_body">No WebView was found on this device. Open the file in another app.</string>
+    <string name="document_external_fallback">an external link</string>
+</resources>

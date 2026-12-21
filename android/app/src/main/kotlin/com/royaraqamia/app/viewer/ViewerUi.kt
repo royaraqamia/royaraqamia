@@ -82,6 +82,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -403,6 +404,7 @@ fun ViewerContentScreen(
     onVideoAspect: (Float) -> Unit = {},
     resumeFor: suspend (String) -> Long = { 0L },
     saveResume: (String, Long, Long) -> Unit = { _, _, _ -> },
+    onOpenDocument: (ViewerFile) -> Unit = {},
 ) {
     if (files.isEmpty()) return
     val context = LocalContext.current
@@ -652,6 +654,8 @@ fun ViewerContentScreen(
                         saveResume = saveResume,
                     )
                     ViewerKind.PDF -> ViewerPdfPage(file = current, onRetry = onRetry)
+                    ViewerKind.DOCUMENT, ViewerKind.OFFICE ->
+                        DocumentPage(file = current, onOpen = { onOpenDocument(current) })
                     else -> UnsupportedPage(file = current, onRetry = onRetry)
                 }
             }
@@ -1055,6 +1059,36 @@ private fun EnvPage(
                 modifier = Modifier.padding(top = 10.dp),
             )
         }
+    }
+}
+
+@Composable
+private fun DocumentPage(file: ViewerFile, onOpen: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = file.displayName,
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = vstr(viewerKindLabelRes(file.kind)),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            text = vstr(R.string.viewer_document_preview_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onOpen) { Text(vstr(R.string.viewer_document_open)) }
     }
 }
 
