@@ -1,0 +1,29 @@
+<resources>
+    <string name="document_title">المستند</string>
+    <string name="document_back">رجوع</string>
+    <string name="document_more">خيارات</string>
+    <string name="document_close">إغلاق</string>
+    <string name="document_open_other">فتح في تطبيق آخر</string>
+    <string name="document_retry">إعادة المحاولة</string>
+    <string name="document_loading">جاري فتح المستند…</string>
+    <string name="document_badge_safe">الوضع الآمن</string>
+    <string name="document_badge_web">صفحة ويب</string>
+    <string name="document_badge_preview">معاينة</string>
+    <string name="document_open_as_web">فتح كصفحة ويب</string>
+    <string name="document_return_safe">العودة إلى الوضع الآمن</string>
+    <string name="document_web_dialog_title">فتح المستند كصفحة ويب؟</string>
+    <string name="document_web_dialog_body">سيُسمح لهذا المستند بتشغيل النصوص البرمجية وتحميل الموارد من الإنترنت. لا يصل إلى جلسة التطبيق أو ملفات تعريف الارتباط أو ملفاتك الأخرى.</string>
+    <string name="document_web_remember">تذكّر هذا الاختيار لهذا الملف</string>
+    <string name="document_web_confirm">فتح كصفحة ويب</string>
+    <string name="document_cancel">إلغاء</string>
+    <string name="document_external_dialog_title">فتح رابط خارجي؟</string>
+    <string name="document_external_dialog_body">سيُفتح %1$s في تطبيق آخر.</string>
+    <string name="document_external_open">فتح</string>
+    <string name="document_error_title">تعذّر فتح المستند</string>
+    <string name="document_error_body">تعذّر تحميل المستند في العارض. يمكنك إعادة المحاولة أو فتحه في تطبيق آخر.</string>
+    <string name="document_outdated_title">محرّك عرض الويب قديم</string>
+    <string name="document_outdated_body">يحتاج عارض المستندات إلى WebView 111 أو أحدث. حدّث «عرض نظام Android» ثم أعد المحاولة، أو افتح الملف في تطبيق آخر.</string>
+    <string name="document_unavailable_title">لا يتوفّر محرّك عرض الويب</string>
+    <string name="document_unavailable_body">تعذّر العثور على WebView على هذا الجهاز. افتح الملف في تطبيق آخر.</string>
+    <string name="document_external_fallback">الرابط الخارجي</string>
+</resources>

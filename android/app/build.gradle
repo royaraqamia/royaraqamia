@@ -343,6 +343,9 @@ dependencies {
     implementation "androidx.compose.material:material-icons-core:$materialIconsCoreVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    // The isolated document host (ADR-0297 Phase 3): its own process, WebView
+    // data suffix and no Capacitor/session dependency.
+    implementation project(':fileviewer')
     // The IME lives in its own library module but ships in this APK (ADR-0219).
     implementation project(':keyboard')
 }

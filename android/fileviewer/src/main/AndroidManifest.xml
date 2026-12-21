@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!--
+          The isolated document host (ADR-0297 Phase 3). Unexported: only the
+          viewer's FileViewerActivity starts it with a validated content URI and
+          read grant. Its own :fileviewer process creates its own WebView data
+          directory suffix and never hosts the Capacitor bridge, the app session
+          or app cookies.
+        -->
+        <activity
+            android:name=".DocumentViewerActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale|layoutDirection"
+            android:exported="false"
+            android:process=":fileviewer"
+            android:theme="@style/Theme.DocumentViewer"
+            android:windowSoftInputMode="adjustResize" />
+    </application>
+</manifest>
