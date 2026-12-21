@@ -25,8 +25,8 @@ STATUS=$?
 set -e
 
 adb logcat -d > "$ARTIFACTS/logcat.txt" 2>&1 || true
-for f in $(adb shell run-as com.royaraqamia.app ls cache/device-screenshots 2>/dev/null | tr -d '\r' | grep '\.png$' || true); do
-  adb exec-out run-as com.royaraqamia.app cat "cache/device-screenshots/$f" > "$ARTIFACTS/screenshots/$f" || true
+for f in $(adb shell ls /data/local/tmp/roya-device-tests 2>/dev/null | tr -d '\r' | grep '\.png$' || true); do
+  adb exec-out cat "/data/local/tmp/roya-device-tests/$f" > "$ARTIFACTS/screenshots/$f" || true
 done
 adb exec-out screencap -p > "$ARTIFACTS/screenshots/final-state.png" || true
 

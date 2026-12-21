@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ActivityScenario
@@ -37,11 +38,9 @@ class ViewerDeviceTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val device = UiDevice.getInstance(instrumentation)
-    private val screenshots = File(context.cacheDir, "device-screenshots")
 
     @Before
     fun setUp() {
-        screenshots.mkdirs()
         runCatching { device.wakeUp() }
     }
 
@@ -216,10 +215,13 @@ class ViewerDeviceTest {
 
     private fun screenshot(name: String) {
         runCatching {
-            val bitmap = instrumentation.uiAutomation.takeScreenshot() ?: return
-            FileOutputStream(File(screenshots, "$name.png")).use { output ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-            }
+            // The shell command writes outside the app sandbox, so the artifact
+            // survives Gradle uninstalling the APK after connectedAndroidTest.
+            val command =
+                "mkdir -p /data/local/tmp/roya-device-tests && " +
+                    "screencap -p /data/local/tmp/roya-device-tests/$name.png"
+            val output = instrumentation.uiAutomation.executeShellCommand(command)
+            ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
         }
     }
 }
