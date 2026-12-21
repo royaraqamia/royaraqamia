@@ -38,6 +38,7 @@ import { OWNED_ITEMS, USAGE_COUNTERS } from '@/shared/contracts/plans';
 import { ASSISTANT_EVENTS } from '@/shared/contracts/plans.constants';
 import {
   ChatAddParticipantsSchema,
+  ChatForwardSchema,
   ChatMessageEditSchema,
   ChatMessageSendSchema,
   ChatReadSchema,
@@ -497,6 +498,64 @@ export async function sendChatMessage(
       );
     },
     { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.sendFailed) }
+  );
+}
+
+/**
+ * Forward one or more settled messages to one or more conversations or agent
+ * roles. The server owns the copy and its live link; the surface only picks
+ * the targets, so a client cannot forge the original sender or source row.
+ */
+export async function forwardChatMessages(
+  identity: SessionIdentity,
+  body: Record<string, unknown>,
+  headers: Headers
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
+      if (!isSameOrigin(headers)) {
+        return forbidden();
+      }
+
+      const parsed = ChatForwardSchema.safeParse(body);
+      if (!parsed.success) {
+        return jsonResult(
+          400,
+          { success: false, error: firstIssue(parsed.error) },
+          { headers: NO_STORE }
+        );
+      }
+
+      const results = await createSupabaseChatService(supabase).forwardMessages(
+        userId,
+        parsed.data
+      );
+      return jsonResult(200, { success: true, results }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure('تعذّر تحويل الرسائل') }
+  );
+}
+
+/**
+ * The forward picker's directory search. A row carries the active direct
+ * conversation when one exists, so a member with no accepted chat is drawn
+ * disabled instead of failing after a pick.
+ */
+export async function searchForwardMembers(
+  identity: SessionIdentity,
+  query: string | null
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
+      const members = await createSupabaseChatService(supabase).searchForwardMembers(
+        userId,
+        query ?? ''
+      );
+      return jsonResult(200, { success: true, members }, { headers: NO_STORE });
+    },
+    { mapError: chatFailure('تعذّر البحث عن الأعضاء') }
   );
 }
 

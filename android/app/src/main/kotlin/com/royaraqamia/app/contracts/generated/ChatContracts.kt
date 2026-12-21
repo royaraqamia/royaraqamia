@@ -411,6 +411,7 @@ data class ChatMessagePageResponseMessagesItem(
     val visualSize: ChatMessagePageResponseMessagesItemVisualSize? = null,
     val media: List<ChatMessagePageResponseMessagesItemMediaItem>? = null,
     val location: ChatMessagePageResponseMessagesItemLocation? = null,
+    val forwarded: ChatMessagePageResponseMessagesItemForwarded? = null,
 )
 
 @Serializable
@@ -476,6 +477,31 @@ data class ChatMessagePageResponseMessagesItemLocation(
 )
 
 @Serializable
+data class ChatMessagePageResponseMessagesItemForwarded(
+    val messageId: String,
+    val senderKind: ChatMessagePageResponseMessagesItemForwardedSenderKind,
+    val sender: ChatMessagePageResponseMessagesItemForwardedSender?,
+    val specialistKey: String?,
+    val specialistRole: String?,
+)
+
+@Serializable
+enum class ChatMessagePageResponseMessagesItemForwardedSenderKind {
+    @SerialName("user") USER,
+    @SerialName("agent") AGENT,
+}
+
+@Serializable
+data class ChatMessagePageResponseMessagesItemForwardedSender(
+    val id: String,
+    val username: String,
+    val name: String?,
+    val avatarUrl: String?,
+    val verified: Boolean,
+    val lastSeenAt: String? = null,
+)
+
+@Serializable
 data class ChatMessagePageResponseActionsItem(
     val id: String,
     val conversationId: String,
@@ -536,6 +562,7 @@ data class ChatMessageResponseMessage(
     val visualSize: ChatMessageResponseMessageVisualSize? = null,
     val media: List<ChatMessageResponseMessageMediaItem>? = null,
     val location: ChatMessageResponseMessageLocation? = null,
+    val forwarded: ChatMessageResponseMessageForwarded? = null,
 )
 
 @Serializable
@@ -598,6 +625,31 @@ data class ChatMessageResponseMessageLocation(
     val longitude: Double,
     val accuracy: Double? = null,
     val label: String? = null,
+)
+
+@Serializable
+data class ChatMessageResponseMessageForwarded(
+    val messageId: String,
+    val senderKind: ChatMessageResponseMessageForwardedSenderKind,
+    val sender: ChatMessageResponseMessageForwardedSender?,
+    val specialistKey: String?,
+    val specialistRole: String?,
+)
+
+@Serializable
+enum class ChatMessageResponseMessageForwardedSenderKind {
+    @SerialName("user") USER,
+    @SerialName("agent") AGENT,
+}
+
+@Serializable
+data class ChatMessageResponseMessageForwardedSender(
+    val id: String,
+    val username: String,
+    val name: String?,
+    val avatarUrl: String?,
+    val verified: Boolean,
+    val lastSeenAt: String? = null,
 )
 
 @Serializable

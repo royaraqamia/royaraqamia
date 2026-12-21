@@ -1,6 +1,7 @@
 'use client';
 
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import {
   memo,
   useCallback,
@@ -9,10 +10,11 @@ import {
   useMemo,
   useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ArrowDown, Check, CircleAlert, Copy, Pencil, Trash } from 'lucide-react';
+import { ArrowDown, Check, CircleAlert, Copy, Forward, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { pendingIsStored } from '@/frontend/state/chats/pending-turn';
@@ -43,6 +45,8 @@ import { AssistantMedia } from './assistant-media';
 import type { InlineTransferState } from './chat-inline-actions';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
+import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navigate';
+import { CHAT_FORWARD_COPY } from './chat-forward-copy';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
 import { canEditChatMessage, chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
@@ -125,8 +129,14 @@ export interface ChatMessageListProps {
   resolveAttachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
   /** Optional empty-state slot kept for surfaces that choose to draw one. */
   intro?: ReactNode;
-  /** Open the shared forward dialog for a gallery item id (attachment or media). */
-  onForwardItem?: (itemId: string) => void;
+  /** Open the forward dialog for one whole message (single-message fast path). */
+  onForwardMessage?: (message: ChatMessage) => void;
+  /** Multi-select state: long-press or the footer's forward control enters it. */
+  selectionMode?: boolean;
+  selectedIds?: ReadonlySet<string>;
+  onToggleSelect?: (id: string) => void;
+  /** Enter selection mode from a long-press on one message. */
+  onSelectMessage?: (id: string) => void;
   /** Scroll/highlight the line a card belongs to. */
   onJumpToMessage?: (messageId: string) => void;
   /** Resolve generated media through the private device media cache first. */
@@ -183,7 +193,11 @@ export function ChatMessageList({
   onOpenMedia,
   resolveAttachmentUrl,
   intro,
-  onForwardItem,
+  onForwardMessage,
+  selectionMode = false,
+  selectedIds,
+  onToggleSelect,
+  onSelectMessage,
   onJumpToMessage,
   resolveMediaUrl,
   onDownloadMedia,
@@ -419,7 +433,11 @@ export function ChatMessageList({
                       onDownload={onDownload}
                       onOpen={onOpen}
                       onOpenMedia={onOpenMedia}
-                      onForwardItem={onForwardItem}
+                      onForwardMessage={onForwardMessage}
+                      selectionMode={selectionMode}
+                      selected={selectedIds?.has(message.id) ?? false}
+                      onToggleSelect={onToggleSelect}
+                      onSelectMessage={onSelectMessage}
                       onJumpToMessage={onJumpToMessage}
                       resolveMediaUrl={resolveMediaUrl}
                       onDownloadMedia={onDownloadMedia}
@@ -453,7 +471,6 @@ export function ChatMessageList({
                 onDownload={onDownload}
                 onOpen={onOpen}
                 onOpenMedia={onOpenMedia}
-                onForwardItem={onForwardItem}
                 onJumpToMessage={onJumpToMessage}
                 resolveMediaUrl={resolveMediaUrl}
                 onDownloadMedia={onDownloadMedia}
@@ -523,9 +540,6 @@ export function ChatMessageList({
                 onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
                 resolveMedia={resolveMediaUrl}
                 onDownloadMedia={onDownloadMedia}
-                onForward={
-                  onForwardItem ? (media) => onForwardItem(`media:${media.url}`) : undefined
-                }
                 onJump={onJumpToMessage ? () => onJumpToMessage('stream') : undefined}
               />
             </div>
@@ -601,7 +615,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onDownload,
   onOpen,
   onOpenMedia,
-  onForwardItem,
+  onForwardMessage,
+  selectionMode = false,
+  selected = false,
+  onToggleSelect,
+  onSelectMessage,
   onJumpToMessage,
   resolveMediaUrl,
   onDownloadMedia,
@@ -634,7 +652,11 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   onOpen?: (attachment: ChatAttachment) => void;
   /** The surface's viewer opens this generated file at its gallery index (#2227). */
   onOpenMedia?: (media: ChatMedia) => void;
-  onForwardItem?: (itemId: string) => void;
+  onForwardMessage?: (message: ChatMessage) => void;
+  selectionMode?: boolean;
+  selected?: boolean;
+  onToggleSelect?: (id: string) => void;
+  onSelectMessage?: (id: string) => void;
   onJumpToMessage?: (messageId: string) => void;
   resolveMediaUrl?: (media: ChatMedia) => Promise<string | null>;
   onDownloadMedia?: (media: ChatMedia) => void;
@@ -661,8 +683,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const albumImages = collage ? imageAttachments.slice(0, 4) : [];
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
   const settled = state === undefined;
+  const forwarded = message.forwarded ?? null;
+  const agentContent = message.senderKind === 'agent' || forwarded?.senderKind === 'agent';
+  const selectable = !readOnly && !deleted && settled && !action && message.senderKind !== 'system';
   const editable =
-    !readOnly && mine && !deleted && settled && !action && canEditChatMessage(message.createdAt);
+    !readOnly &&
+    mine &&
+    !deleted &&
+    settled &&
+    !action &&
+    !forwarded &&
+    canEditChatMessage(message.createdAt);
   /** A one-to-one thread lets either side remove any settled line (ADR-0113). */
   const deletable = !readOnly && !deleted && settled && !action && (mine || canDeleteOthers);
   /**
@@ -674,12 +705,46 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const pressStart = useRef<{ x: number; y: number } | null>(null);
+  const suppressClick = useRef(false);
   useEffect(
     () => () => {
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      if (pressTimer.current) clearTimeout(pressTimer.current);
     },
     []
   );
+
+  function clearPress() {
+    if (pressTimer.current) {
+      clearTimeout(pressTimer.current);
+      pressTimer.current = null;
+    }
+    pressStart.current = null;
+  }
+
+  function handlePointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (selectionMode || !selectable || !onSelectMessage || event.button !== 0) return;
+    pressStart.current = { x: event.clientX, y: event.clientY };
+    pressTimer.current = setTimeout(() => {
+      pressTimer.current = null;
+      suppressClick.current = true;
+      onSelectMessage(message.id);
+      setTimeout(() => {
+        suppressClick.current = false;
+      }, 800);
+    }, 500);
+  }
+
+  function handlePointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!pressStart.current) return;
+    if (
+      Math.hypot(event.clientX - pressStart.current.x, event.clientY - pressStart.current.y) > 8
+    ) {
+      clearPress();
+    }
+  }
 
   async function copyBody() {
     const body = message.body;
@@ -701,14 +766,40 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   const hasAttachments = message.attachments.length > 0 && !deleted;
   const hasAttachmentContent = Boolean(message.location) || hasAttachments;
   const agentOutput =
-    message.senderKind === 'agent' &&
-    Boolean(message.visual || message.hasVisual || generated.length > 0);
+    agentContent && Boolean(message.visual || message.hasVisual || generated.length > 0);
 
   return (
     <div
       data-chat-message={message.id}
-      className={cn('flex w-full flex-col gap-1', mine ? 'items-end' : 'items-start')}
+      data-selected={selectionMode && selectable ? (selected ? 'true' : 'false') : undefined}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={clearPress}
+      onPointerCancel={clearPress}
+      onPointerLeave={clearPress}
+      onClickCapture={(event) => {
+        if (suppressClick.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          suppressClick.current = false;
+          return;
+        }
+        if (!selectionMode || !selectable) return;
+        if ((event.target as HTMLElement | null)?.closest('[data-selection-control]')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onToggleSelect?.(message.id);
+      }}
+      className={cn(
+        'flex w-full flex-col gap-1',
+        mine ? 'items-end' : 'items-start',
+        selectionMode && selectable && 'cursor-pointer rounded-2xl px-1 py-1 transition-colors',
+        selectionMode && selectable && selected && 'bg-primary/5'
+      )}
     >
+      {forwarded ? (
+        <ForwardedHeader forwarded={forwarded} dismissOnNavigate={dismissOnNavigate} />
+      ) : null}
       {message.replyTo && !message.replyTo.deletedAt && message.replyTo.body ? (
         <p
           dir="auto"
@@ -770,7 +861,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                               transcript={null}
                               compact
                               onForward={
-                                onForwardItem ? (entry) => onForwardItem(entry.id) : undefined
+                                onForwardMessage ? () => onForwardMessage(message) : undefined
                               }
                               onJump={
                                 onJumpToMessage ? () => onJumpToMessage(message.id) : undefined
@@ -815,7 +906,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                               chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null
                             }
                             onForward={
-                              onForwardItem ? (entry) => onForwardItem(entry.id) : undefined
+                              onForwardMessage ? () => onForwardMessage(message) : undefined
                             }
                             onJump={onJumpToMessage ? () => onJumpToMessage(message.id) : undefined}
                             transferState={transferState}
@@ -839,7 +930,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               ) : !message.location && !agentOutput && attachmentOnlyLabel ? (
                 <p className="mt-2 text-xs italic opacity-70">{attachmentOnlyLabel}</p>
               ) : null}
-              {message.senderKind === 'agent' ? (
+              {agentContent ? (
                 <>
                   <AssistantVisual
                     visual={message.visual}
@@ -847,11 +938,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     hasVisual={message.hasVisual}
                     size={message.visualSize}
                   />
-                  <WebSources
-                    sources={message.sources}
-                    anchorPrefix={`source-${message.id}`}
-                    readNote={!/\[\d{1,2}\]/.test(message.body ?? '')}
-                  />
+                  {!forwarded && message.senderKind === 'agent' ? (
+                    <WebSources
+                      sources={message.sources}
+                      anchorPrefix={`source-${message.id}`}
+                      readNote={!/\[\d{1,2}\]/.test(message.body ?? '')}
+                    />
+                  ) : null}
                 </>
               ) : null}
             </>
@@ -869,7 +962,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               ) : attachmentOnlyLabel && !agentOutput ? (
                 <p className="text-xs italic opacity-70">{attachmentOnlyLabel}</p>
               ) : null}
-              {message.senderKind === 'agent' ? (
+              {agentContent ? (
                 <>
                   <AssistantVisual
                     visual={message.visual}
@@ -877,11 +970,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     hasVisual={message.hasVisual}
                     size={message.visualSize}
                   />
-                  <WebSources
-                    sources={message.sources}
-                    anchorPrefix={`source-${message.id}`}
-                    readNote={!/\[\d{1,2}\]/.test(message.body ?? '')}
-                  />
+                  {!forwarded && message.senderKind === 'agent' ? (
+                    <WebSources
+                      sources={message.sources}
+                      anchorPrefix={`source-${message.id}`}
+                      readNote={!/\[\d{1,2}\]/.test(message.body ?? '')}
+                    />
+                  ) : null}
                 </>
               ) : null}
             </>
@@ -889,7 +984,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           {/* A confirmed card keeps its own body, so the file it produced rides
               outside the bubble: the card says what ran, the picture says what it
               made, and both survive a reload (ADR-0216). */}
-          {!deleted && message.senderKind === 'agent' ? (
+          {!deleted && agentContent ? (
             <AssistantMedia
               media={generated}
               conversationId={message.conversationId}
@@ -899,7 +994,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               onOpen={onOpenMedia ? (media) => onOpenMedia(media) : undefined}
               resolveMedia={resolveMediaUrl}
               onDownloadMedia={onDownloadMedia}
-              onForward={onForwardItem ? (media) => onForwardItem(`media:${media.url}`) : undefined}
+              onForward={onForwardMessage ? () => onForwardMessage(message) : undefined}
               onJump={onJumpToMessage ? () => onJumpToMessage(message.id) : undefined}
               transferState={transferState}
               onRetryTransfer={onRetry}
@@ -912,6 +1007,27 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         data-visual="chat-message-time"
         className="flex items-center gap-2 text-fluid-xs text-metadata"
       >
+        {selectionMode && selectable && (
+          <button
+            type="button"
+            role="checkbox"
+            data-selection-control
+            aria-checked={selected}
+            aria-label={CHAT_FORWARD_COPY.forwardSelectMessage}
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleSelect?.(message.id);
+            }}
+            className={cn(
+              'grid size-4 shrink-0 place-items-center rounded-full border transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+              selected
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-border/70 bg-background'
+            )}
+          >
+            {selected && <Check size={11} aria-hidden="true" />}
+          </button>
+        )}
         <span>{chatTimeAgo(message.createdAt)}</span>
         {state?.status === 'failed' && (
           <span className="inline-flex min-w-0 items-center gap-1 text-destructive/80">
@@ -931,15 +1047,17 @@ export const ChatMessageRow = memo(function ChatMessageRow({
         {/* An answer is text the member already has; the community door turns it
             into a draft with one confirmation (#1952). Only نور's settled lines
             carry it — a member's own message is not an artifact. */}
-        {!mine &&
+        {!selectionMode &&
+          !mine &&
           !deleted &&
           settled &&
           !action &&
+          !forwarded &&
           message.senderKind === 'agent' &&
           (message.body?.trim().length ?? 0) > 0 && (
             <PublishArtifactAction kind="answer" artifactId={message.id} variant="quiet" />
           )}
-        {copyable && (
+        {!selectionMode && copyable && (
           <button
             type="button"
             onClick={() => void copyBody()}
@@ -956,7 +1074,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             )}
           </button>
         )}
-        {editable && (
+        {!selectionMode && editable && (
           <button
             type="button"
             onClick={() => onEditStart(message)}
@@ -966,7 +1084,18 @@ export const ChatMessageRow = memo(function ChatMessageRow({
             <Pencil size={12} />
           </button>
         )}
-        {deletable && (
+        {!selectionMode && selectable && onForwardMessage && (
+          <button
+            type="button"
+            onClick={() => onForwardMessage(message)}
+            aria-label={CHAT_FORWARD_COPY.forwardTitle}
+            title={CHAT_FORWARD_COPY.forwardTitle}
+            className="rounded p-0.5 transition-safe hover:text-foreground"
+          >
+            <Forward size={12} aria-hidden="true" />
+          </button>
+        )}
+        {!selectionMode && deletable && (
           <button
             type="button"
             onClick={() => onDelete(message.id)}
@@ -980,6 +1109,59 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     </div>
   );
 });
+
+function ForwardedHeader({
+  forwarded,
+  dismissOnNavigate,
+}: {
+  forwarded: NonNullable<ChatMessage['forwarded']>;
+  dismissOnNavigate?: () => void;
+}) {
+  const sender = forwarded.sender;
+  const memberName = sender?.name ?? sender?.username ?? CHAT_FORWARD_COPY.forwardedUnknownSender;
+  const agentLabel = forwarded.specialistKey
+    ? (forwarded.specialistRole ?? forwarded.specialistKey)
+    : CHAT_FORWARD_COPY.forwardGeneralAgent;
+  const name = forwarded.senderKind === 'agent' ? agentLabel : memberName;
+  const href =
+    forwarded.senderKind === 'agent'
+      ? forwarded.specialistKey
+        ? `/assistant?specialist=${encodeURIComponent(forwarded.specialistKey)}`
+        : '/assistant'
+      : sender?.username
+        ? `/u/${encodeURIComponent(sender.username)}`
+        : null;
+  const profileLabel = CHAT_FORWARD_COPY.forwardedOpenProfile.replace('{name}', name);
+  const linkClass =
+    'font-bold text-foreground/80 underline-offset-2 hover:text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+  return (
+    <p className="flex max-w-[85%] flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+      <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-bold text-primary">
+        <Forward size={11} aria-hidden="true" />
+        {CHAT_FORWARD_COPY.forwardedTag}
+      </span>
+      <span>{CHAT_FORWARD_COPY.forwardedFrom}</span>
+      {href ? (
+        dismissOnNavigate ? (
+          <DismissThenNavigateLink
+            href={href}
+            dismiss={dismissOnNavigate}
+            aria-label={profileLabel}
+            className={linkClass}
+          >
+            {name}
+          </DismissThenNavigateLink>
+        ) : (
+          <Link href={href} aria-label={profileLabel} className={linkClass}>
+            {name}
+          </Link>
+        )
+      ) : (
+        <span className="font-bold text-foreground/80">{name}</span>
+      )}
+    </p>
+  );
+}
 
 export function ChatDaySeparator({ at }: { at: string }) {
   return (

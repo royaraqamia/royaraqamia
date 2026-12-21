@@ -735,29 +735,23 @@ describe('the floating player’s way back (ADR-0254)', () => {
   });
 
   it('gives every attachment card the same forward, save and jump menu', async () => {
-    const onForwardItem = vi.fn();
+    const onForwardMessage = vi.fn();
     const onJumpToMessage = vi.fn();
     const onDownload = vi.fn();
-    render(
-      list(
-        [
-          message({
-            id: 'm-1',
-            senderKind: 'user',
-            attachments: [
-              { id: 'att-1', fileName: 'report.pdf', mimeType: 'application/pdf', byteSize: 1200 },
-            ],
-          }),
-        ],
-        { onForwardItem, onJumpToMessage, onDownload }
-      )
-    );
+    const row = message({
+      id: 'm-1',
+      senderKind: 'user',
+      attachments: [
+        { id: 'att-1', fileName: 'report.pdf', mimeType: 'application/pdf', byteSize: 1200 },
+      ],
+    });
+    render(list([row], { onForwardMessage, onJumpToMessage, onDownload }));
 
     const trigger = screen.getByRole('button', { name: 'إجراءات الملف report.pdf' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
     fireEvent.click(await screen.findByRole('menuitem', { name: 'إرسال إلى محادثة' }));
-    expect(onForwardItem).toHaveBeenCalledWith('att-1');
+    expect(onForwardMessage).toHaveBeenCalledWith(row);
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });

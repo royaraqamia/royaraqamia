@@ -115,6 +115,11 @@ export interface ChatMessageRecord {
   media?: ChatMedia[] | null;
   /** The point the sender shared (ADR-0267). */
   location?: ChatLocation | null;
+  /** Live-linked forward metadata, when this row is a forwarded copy. */
+  forwardedFromId?: string | null;
+  forwardedFromKind?: 'user' | 'agent' | null;
+  forwardedFromUserId?: string | null;
+  forwardedSpecialistKey?: string | null;
 }
 
 export interface ChatAttachmentRecord {
@@ -179,6 +184,14 @@ export interface InsertMessageInput {
     height?: number | null;
     peaks?: number[] | null;
   }[];
+}
+
+export interface InsertForwardedMessageInput {
+  conversationId: string;
+  sourceMessageId: string;
+  /** Rewritten descriptors for generated media copied into the destination. */
+  media?: ChatMedia[] | null;
+  attachments?: InsertMessageInput['attachments'];
 }
 
 /**
@@ -255,6 +268,12 @@ export interface ChatRepository {
    */
   findAgentThreadId(userId: string): Promise<string | null>;
   /**
+   * The member's newest active, unarchived thread for one assistant role; null
+   * is a new general assistant or a specialist not opened yet. A null key is
+   * the general assistant.
+   */
+  findActiveAgentThreadId(userId: string, specialistKey: string | null): Promise<string | null>;
+  /**
    * Threads already opened under one key, archived ones included: the title's
    * counter is written once, so a restored thread never gets a second number.
    */
@@ -310,6 +329,11 @@ export interface ChatRepository {
   /** The caller's attachment allowances: the file cap, the day, the totals. */
   attachmentAllowance(): Promise<ChatAttachmentAllowanceRecord>;
   insertMessage(input: InsertMessageInput): Promise<InsertMessageResult>;
+  /**
+   * Writes a forwarded copy through the guarded `forward_chat_message` RPC,
+   * then attaches the bytes the service copied into the destination folder.
+   */
+  insertForwardedMessage(input: InsertForwardedMessageInput): Promise<InsertMessageResult>;
   updateMessageBody(id: string, userId: string, body: string): Promise<ChatMessageRecord | null>;
   /**
    * Tombstones one message for both sides through the database's single rule

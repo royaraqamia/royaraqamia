@@ -908,6 +908,10 @@ export type Database = {
           created_at: string;
           deleted_at: string | null;
           edited_at: string | null;
+          forwarded_from_id: string | null;
+          forwarded_from_kind: string | null;
+          forwarded_from_user_id: string | null;
+          forwarded_specialist_key: string | null;
           has_visual: boolean;
           id: string;
           location: Json | null;
@@ -928,6 +932,10 @@ export type Database = {
           created_at?: string;
           deleted_at?: string | null;
           edited_at?: string | null;
+          forwarded_from_id?: string | null;
+          forwarded_from_kind?: string | null;
+          forwarded_from_user_id?: string | null;
+          forwarded_specialist_key?: string | null;
           id?: string;
           location?: Json | null;
           media?: Json | null;
@@ -947,6 +955,10 @@ export type Database = {
           created_at?: string;
           deleted_at?: string | null;
           edited_at?: string | null;
+          forwarded_from_id?: string | null;
+          forwarded_from_kind?: string | null;
+          forwarded_from_user_id?: string | null;
+          forwarded_specialist_key?: string | null;
           id?: string;
           location?: Json | null;
           media?: Json | null;
@@ -4869,6 +4881,14 @@ export type Database = {
       };
     };
     Functions: {
+      forward_chat_message: {
+        Args: {
+          p_source_message_id: string;
+          p_conversation_id: string;
+          p_media?: Json;
+        };
+        Returns: Json;
+      };
       import_flashcard_deck: {
         Args: {
           p_cards: Json;

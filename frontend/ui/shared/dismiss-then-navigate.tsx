@@ -50,18 +50,26 @@ export function DismissThenNavigateLink({
   dismiss,
   className,
   dir,
+  'aria-label': ariaLabel,
   children,
 }: {
   href: string;
   dismiss: () => void;
   className?: string;
   dir?: 'ltr' | 'rtl' | 'auto';
+  'aria-label'?: string;
   children: ReactNode;
 }) {
   const navigate = useDismissThenNavigate(dismiss);
 
   return (
-    <Link href={href} dir={dir} className={className} onClick={(event) => navigate(event, href)}>
+    <Link
+      href={href}
+      dir={dir}
+      aria-label={ariaLabel}
+      className={className}
+      onClick={(event) => navigate(event, href)}
+    >
       {children}
     </Link>
   );

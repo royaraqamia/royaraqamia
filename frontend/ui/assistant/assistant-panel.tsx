@@ -31,12 +31,7 @@ import { CHAT_DRAFT_REMOTE } from '@/frontend/api/chats/drafts';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useSession } from '@/frontend/state/session-provider';
 import { cn } from '@/frontend/shared/cn';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/frontend/ui/primitives/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/frontend/ui/primitives/dialog';
 import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
@@ -46,7 +41,9 @@ import { useDismissThenNavigate } from '@/frontend/ui/shared/dismiss-then-naviga
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ChatAudioInline } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
+import { ChatForwardDialog } from '@/frontend/ui/chats/chat-forward-dialog';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
+import { ChatSelectionBar } from '@/frontend/ui/chats/chat-selection-bar';
 import { PendingMessageRow } from '@/frontend/ui/chats/pending-message-row';
 import { createPendingTurn, type PendingTurn } from '@/frontend/state/chats/pending-turn';
 import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
@@ -69,7 +66,6 @@ import {
   type ChatAttachmentInput,
   type ChatLocationInput,
   type ChatMessage,
-  type ChatPeer,
 } from '@/shared/contracts/chat';
 import { FIRST_SCREEN_QUOTA } from '@/frontend/ui/chats/first-screen-quota';
 import { AssistantOrb } from './assistant-orb';
@@ -88,15 +84,6 @@ const NO_UPLOADED: ChatAttachmentInput[] = [];
 /** The viewer's PDF and highlight code is loaded only when a file is opened. */
 const FileViewer = dynamic(
   () => import('@/frontend/ui/viewer/file-viewer').then((module) => module.FileViewer),
-  { ssr: false }
-);
-
-/** The member picker is only needed by a forward, never by a page's first frame. */
-const NewConversationPanel = dynamic(
-  () =>
-    import('@/frontend/ui/chats/new-conversation-panel').then(
-      (module) => module.NewConversationPanel
-    ),
   { ssr: false }
 );
 
@@ -205,8 +192,8 @@ export function AssistantPanel({
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  const [forwardItem, setForwardItem] = useState<FileViewerItem | null>(null);
-  const [forwarding, setForwarding] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [forwardMessages, setForwardMessages] = useState<ChatMessage[] | null>(null);
   /** The thread the bootstrap has settled on, readable without re-running it. */
   const threadIdRef = useRef<string | null>(null);
   /** One `shown` event per open, even when an effect re-runs. */
@@ -251,6 +238,35 @@ export function AssistantPanel({
   const assistant = useChatAssistant(threadId ?? '', Boolean(userId && threadId), () => {
     void refreshRef.current();
   });
+
+  const enterSelection = useCallback((id: string) => {
+    setSelectedMessageIds((current) => (current.includes(id) ? current : [...current, id]));
+  }, []);
+  const toggleSelection = useCallback((id: string) => {
+    setSelectedMessageIds((current) =>
+      current.includes(id) ? current.filter((candidate) => candidate !== id) : [...current, id]
+    );
+  }, []);
+  const forwardSingle = useCallback((message: ChatMessage) => {
+    setSelectedMessageIds((current) =>
+      current.includes(message.id) ? current : [...current, message.id]
+    );
+    setForwardMessages([message]);
+  }, []);
+  const clearSelection = useCallback(() => {
+    setSelectedMessageIds([]);
+    setForwardMessages(null);
+  }, []);
+  useEffect(() => {
+    setSelectedMessageIds((current) => {
+      if (current.length === 0) return current;
+      const present = new Set(
+        messages.filter((message) => !message.deletedAt).map((message) => message.id)
+      );
+      const next = current.filter((id) => present.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [messages]);
 
   /** The panel's thread is the same one the route draws, so its files get the same gallery. */
   const viewerItems = useMemo<FileViewerItem[]>(() => {
@@ -364,28 +380,6 @@ export function AssistantPanel({
   function openMedia(media: ChatMedia) {
     const index = viewerItems.findIndex((item) => item.id === `media:${media.url}`);
     openViewerAt(index);
-  }
-
-  async function forwardTo(peer: ChatPeer) {
-    const item = forwardItem;
-    if (!item) return;
-    setForwarding(true);
-    try {
-      const { forwardChatAttachment } =
-        await import('@/frontend/state/chats/forward-chat-attachment');
-      const result = await forwardChatAttachment(item, peer.id);
-      setNotice(
-        result.ok ? FILE_VIEWER_INLINE_COPY.forwarded : FILE_VIEWER_INLINE_COPY.forwardFailed
-      );
-      if (result.ok) {
-        setForwardItem(null);
-        setViewerIndex(null);
-      }
-    } catch {
-      setNotice(FILE_VIEWER_INLINE_COPY.forwardFailed);
-    } finally {
-      setForwarding(false);
-    }
   }
 
   // A different member is a different conversation. The panel is mounted at the
@@ -919,6 +913,15 @@ export function AssistantPanel({
     remembered?.name ?? sessionAssistantName ?? ASSISTANT_PANEL_COPY.title
   );
 
+  const selectedMessages = selectedMessageIds
+    .map((id) => messages.find((message) => message.id === id))
+    .filter(
+      (message): message is ChatMessage =>
+        Boolean(message) && !message!.deletedAt && message!.senderKind !== 'system'
+    );
+  const selectedIdSet = new Set(selectedMessages.map((message) => message.id));
+  const selectionMode = selectedMessages.length > 0;
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onDismiss()}>
       {/* Where the member is, published for the turn (ADR-0181). It lives in the
@@ -1012,10 +1015,11 @@ export function AssistantPanel({
             resolveAttachmentUrl={attachmentUrl}
             resolveMediaUrl={mediaUrl}
             onDownloadMedia={(media) => void downloadMedia(media)}
-            onForwardItem={(itemId) => {
-              const found = viewerItems.find((entry) => entry.id === itemId);
-              if (found) setForwardItem(found);
-            }}
+            onForwardMessage={forwardSingle}
+            selectionMode={selectionMode}
+            selectedIds={selectedIdSet}
+            onToggleSelect={toggleSelection}
+            onSelectMessage={enterSelection}
             onJumpToMessage={(messageId) => focusChatMessage(messageId)}
             /* The list is live by default: the panel and the thread share one
                announcement contract, so neither passes it. */
@@ -1061,7 +1065,13 @@ export function AssistantPanel({
 
         <ChatAudioInline onJump={jumpToClip} />
 
-        {state === 'ready' && thread ? (
+        {state === 'ready' && thread && selectionMode ? (
+          <ChatSelectionBar
+            count={selectedMessages.length}
+            onForward={() => setForwardMessages(selectedMessages)}
+            onCancel={clearSelection}
+          />
+        ) : state === 'ready' && thread ? (
           <AssistantComposer
             assistant={assistant}
             quota={quota}
@@ -1132,7 +1142,21 @@ export function AssistantPanel({
           index={viewerIndex}
           onIndexChange={setViewerIndex}
           onDownload={(item) => void download(item)}
-          onForward={(item) => setForwardItem(item)}
+          onForward={(item) => {
+            const byMessageId = item.messageId
+              ? messages.find((message) => message.id === item.messageId)
+              : undefined;
+            const byMediaUrl =
+              byMessageId ??
+              (item.id.startsWith('media:')
+                ? messages.find((message) =>
+                    chatMediaList(message.media).some(
+                      (media) => media.url === item.id.slice('media:'.length)
+                    )
+                  )
+                : undefined);
+            if (byMediaUrl) setForwardMessages([byMediaUrl]);
+          }}
           onJumpToMessage={(item) => {
             if (!item.messageId) return;
             setViewerIndex(null);
@@ -1151,24 +1175,19 @@ export function AssistantPanel({
         />
       )}
 
-      {forwardItem !== null && (
-        <Dialog
+      {forwardMessages !== null && (
+        <ChatForwardDialog
           open
           onOpenChange={(next) => {
-            if (!next) setForwardItem(null);
+            if (!next) setForwardMessages(null);
           }}
-        >
-          <DialogContent className="sm:max-w-md" aria-busy={forwarding}>
-            <DialogTitle>{FILE_VIEWER_INLINE_COPY.forward}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {FILE_VIEWER_INLINE_COPY.chooseChat}
-            </DialogDescription>
-            <NewConversationPanel
-              onPick={(peer) => void forwardTo(peer)}
-              onClose={() => setForwardItem(null)}
-            />
-          </DialogContent>
-        </Dialog>
+          sourceConversationId={forwardMessages[0]?.conversationId ?? thread?.id ?? threadId ?? ''}
+          messages={forwardMessages}
+          onSent={() => {
+            clearSelection();
+            setViewerIndex(null);
+          }}
+        />
       )}
     </Dialog>
   );
