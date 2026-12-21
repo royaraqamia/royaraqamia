@@ -9,6 +9,7 @@
  * way `scripts/generate-contracts.mjs` loads the shared contracts.
  *
  * Usage:
+ *   node scripts/mcp-catalog-agent.mjs probe   # claim and probe a queue batch
  *   node scripts/mcp-catalog-agent.mjs plan    # measure, write the plan file
  *   node scripts/mcp-catalog-agent.mjs apply   # read the plan + decisions, write
  */

@@ -21,10 +21,23 @@ export interface ScheduledJobHealthRow {
   owner: string | null;
 }
 
+/** The catalogue probe queue's observable arrival-vs-drain invariant (#2704). */
+export interface CatalogProbeQueueHealth {
+  dueCount: number;
+  oldestEligibleAt: string | null;
+  arrivalsPerDay: number;
+  drainedPerDay: number;
+  lastDrainedAt: string | null;
+  storeVisible: number;
+  unverified: number;
+}
+
 export interface ScheduledJobHealthRepository {
   rows(): Promise<ScheduledJobHealthRow[]>;
   /** The scheduled assistant queue's due count and oldest due instant. */
   agentTaskBacklog(): Promise<{ dueCount: number; oldestDueAt: string | null }>;
+  /** The catalogue probe queue's backlog, rates and store trend. */
+  catalogProbeQueue(): Promise<CatalogProbeQueueHealth>;
 }
 
 export function createScheduledJobHealthRepository(
@@ -47,6 +60,29 @@ export function createScheduledJobHealthRepository(
       return {
         dueCount: Number(row?.due_count ?? 0),
         oldestDueAt: row?.oldest_due_at ?? null,
+      };
+    },
+
+    async catalogProbeQueue() {
+      const { data, error } = await supabase.rpc('mcp_catalog_probe_queue_metrics');
+      if (error) throw repositoryFailure('mcp_catalog_probe_queue_metrics', error);
+      const row = (Array.isArray(data) ? data[0] : null) as {
+        due_count: number;
+        oldest_eligible_at: string | null;
+        arrivals_per_day: number;
+        drained_per_day: number;
+        last_drained_at: string | null;
+        store_visible: number;
+        unverified: number;
+      } | null;
+      return {
+        dueCount: Number(row?.due_count ?? 0),
+        oldestEligibleAt: row?.oldest_eligible_at ?? null,
+        arrivalsPerDay: Number(row?.arrivals_per_day ?? 0),
+        drainedPerDay: Number(row?.drained_per_day ?? 0),
+        lastDrainedAt: row?.last_drained_at ?? null,
+        storeVisible: Number(row?.store_visible ?? 0),
+        unverified: Number(row?.unverified ?? 0),
       };
     },
   };

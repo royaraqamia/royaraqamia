@@ -230,6 +230,66 @@ describe('the catalogue agent runner', () => {
     });
   });
 
+  describe('probe', () => {
+    it('claims and probes a batch larger than the model cap independently of the model step', async () => {
+      const rows = Array.from({ length: 25 }, (_, index) =>
+        candidate({
+          registryName: `com.example/mcp-${index}`,
+          verified: false,
+          authMode: 'none',
+          iconUrl: 'https://cdn.example.com/logo.svg',
+          descriptionAr: 'مثال.',
+        })
+      );
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url: string, init: RequestInit) => {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          calls.push(body);
+          if (body.action === 'claim') {
+            return {
+              ok: true,
+              status: 200,
+              json: async () => ({
+                success: true,
+                data: {
+                  candidates: rows.map((row) => ({
+                    ...row,
+                    leaseToken: 'lease-token',
+                    attempts: 1,
+                  })),
+                  coverage: { eligible: 0, published: 0, waiting: 0 },
+                },
+              }),
+            };
+          }
+          return {
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { settled: rows.length } }),
+          };
+        })
+      );
+
+      await main(['probe']);
+
+      const claim = calls.find((call) => call.action === 'claim');
+      expect(claim).toMatchObject({ action: 'claim', limit: 1000, leaseSeconds: 900 });
+      expect(calls.some((call) => call.action === 'list')).toBe(false);
+      const report = calls.find((call) => call.action === 'report') as {
+        action: string;
+        results: Array<{ registryName: string; state: string; leaseToken: string }>;
+      };
+      expect(report.results).toHaveLength(25);
+      expect(report.results[0]).toMatchObject({
+        registryName: 'com.example/mcp-0',
+        state: 'ready',
+        leaseToken: 'lease-token',
+      });
+      expect(process.stdout.write).toHaveBeenCalledWith(expect.stringContaining('claimed: 25'));
+    });
+  });
+
   describe('apply', () => {
     it('writes the mark a published row was sourced, and does not verify it again', async () => {
       vi.stubGlobal('fetch', answer({}));

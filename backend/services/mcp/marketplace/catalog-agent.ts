@@ -13,6 +13,9 @@ import {
   MCP_CATALOG_AGENT_REQUIRED_CHECKS,
   type McpCatalogAgentAction,
   type McpCatalogAgentCandidate,
+  type McpCatalogAgentClaimedCandidate,
+  type McpCatalogAgentProbeResult,
+  type McpCatalogAgentQueueMetrics,
 } from '@/shared/contracts/mcp-catalog-agent';
 import { McpCatalogError, type McpCatalogService } from './catalog-service';
 
@@ -58,10 +61,23 @@ interface CatalogAgentDependencies {
 }
 
 export interface McpCatalogAgentService {
+  /** The probed-and-connectable rows the sourcing/model step may work on. */
   candidates(limit: number): Promise<{
     candidates: McpCatalogAgentCandidate[];
     coverage: McpCatalogCoverage;
   }>;
+  /** Leases a deterministic probe batch from the durable queue (#2704). */
+  claim(
+    limit: number,
+    leaseSeconds: number
+  ): Promise<{
+    candidates: McpCatalogAgentClaimedCandidate[];
+    coverage: McpCatalogCoverage;
+  }>;
+  /** Records one claimed probe page under its leases. */
+  recordProbe(results: McpCatalogAgentProbeResult[]): Promise<{ settled: number }>;
+  /** The queue's observable invariant and seven-day trend. */
+  metrics(): Promise<McpCatalogAgentQueueMetrics>;
   act(action: McpCatalogAgentAction): Promise<void>;
 }
 
@@ -138,18 +154,67 @@ export function createMcpCatalogAgentService({
     return row;
   }
 
+  function nextProbeAt(): string {
+    return new Date(now().getTime() + SKIP_COOLDOWN_MS).toISOString();
+  }
+
+  async function settle(
+    registryName: string,
+    state: 'ready' | 'waiting' | 'done',
+    outcome: string | null
+  ) {
+    await repository.touchCatalogProbeQueue(registryName, state, nextProbeAt(), outcome);
+  }
+
   return {
     async candidates(limit) {
-      const since = new Date(now().getTime() - SKIP_COOLDOWN_MS).toISOString();
-      const [skippedRows, coverage] = await Promise.all([
-        repository.listRecentSkips(since),
+      const [rows, coverage] = await Promise.all([
+        repository.listReadyAgentCandidates(limit),
         repository.catalogCoverage(),
       ]);
-      const rows = await repository.listAgentCandidates(limit, skippedRows);
       return {
         candidates: rows.map((row) => toCandidate(row, staticClients, redirectUri)),
         coverage,
       };
+    },
+
+    async claim(limit, leaseSeconds) {
+      const [rows, coverage] = await Promise.all([
+        repository.claimAgentCandidates(limit, leaseSeconds),
+        repository.catalogCoverage(),
+      ]);
+      return {
+        candidates: rows.map((row) => ({
+          ...toCandidate(row, staticClients, redirectUri),
+          leaseToken: row.lease_token,
+          attempts: row.attempts,
+        })),
+        coverage,
+      };
+    },
+
+    async recordProbe(results) {
+      const settled = await repository.settleCatalogProbeBatch(
+        results.map((result) => ({
+          registryName: result.registryName,
+          leaseToken: result.leaseToken,
+          state: result.state,
+          connectable: result.connectable,
+          reason: result.reason,
+          authMode: result.authMode,
+          iconUrl: result.iconUrl,
+          iconMime: result.iconMime,
+          outcome: result.outcome,
+          skipReason: result.skipReason,
+          skipDetail: result.skipDetail,
+          nextProbeAt: nextProbeAt(),
+        }))
+      );
+      return { settled };
+    },
+
+    async metrics() {
+      return repository.catalogProbeQueueMetrics();
     },
 
     async act(action) {
@@ -160,6 +225,7 @@ export function createMcpCatalogAgentService({
           { registryName: action.registryName, iconOverride: action.mark },
           { actor, source: action.source }
         );
+        await settle(action.registryName, 'done', 'mark');
         return;
       }
 
@@ -189,6 +255,7 @@ export function createMcpCatalogAgentService({
           },
           { actor, source: 'registry' }
         );
+        await settle(action.registryName, 'done', 'copy');
         return;
       }
 
@@ -246,6 +313,7 @@ export function createMcpCatalogAgentService({
           }
           throw error;
         }
+        await settle(action.registryName, 'done', 'verify');
         return;
       }
 
@@ -258,6 +326,7 @@ export function createMcpCatalogAgentService({
             evidence: { failedCheck: action.failedCheck, detail: action.detail },
           }
         );
+        await settle(action.registryName, 'waiting', 'withdraw');
         return;
       }
 
@@ -268,6 +337,7 @@ export function createMcpCatalogAgentService({
         source: 'none',
         evidence: { reason: action.reason, detail: action.detail },
       });
+      await settle(action.registryName, 'waiting', action.reason);
     },
   };
 }

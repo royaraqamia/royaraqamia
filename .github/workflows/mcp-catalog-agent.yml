@@ -19,7 +19,8 @@
 # Variables:
 #   MCP_CATALOG_AGENT_URL      - default https://royaraqamia.com
 #   MCP_CATALOG_AGENT_ENABLED  - 'true' opens the kill switch
-#   MCP_CATALOG_AGENT_CAP      - candidates measured per run (ladder: 3, steady: 20)
+#   MCP_CATALOG_AGENT_PROBE_BATCH - deterministic probes per run (default 1000, max 2000)
+#   MCP_CATALOG_AGENT_CAP      - model candidates per run (ladder: 3, steady: 20)
 #   MCP_CATALOG_AGENT_PUBLISH_CAP - publishes per run (steady: 20)
 #   MCP_CATALOG_AGENT_EGRESS_BUDGET - rows measured per run (defaults to the cap)
 
@@ -81,6 +82,14 @@ jobs:
         with:
           supabase-project-ref: ${{ secrets.SUPABASE_PROJECT_REF }}
 
+      - name: Probe a batch of catalogue rows
+        id: probe
+        env:
+          MCP_CATALOG_AGENT_TOKEN: ${{ secrets.MCP_CATALOG_AGENT_TOKEN }}
+          MCP_CATALOG_AGENT_URL: ${{ vars.MCP_CATALOG_AGENT_URL || 'https://royaraqamia.com' }}
+          MCP_CATALOG_AGENT_PROBE_BATCH: ${{ vars.MCP_CATALOG_AGENT_PROBE_BATCH || '1000' }}
+        run: node scripts/mcp-catalog-agent.mjs probe
+
       - name: Measure a capped page
         id: plan
         env:
@@ -108,13 +117,16 @@ jobs:
             runner has already measured the rows; you do not decide whether a row
             may be published.
 
-            Read ${{ steps.plan.outputs.dir }}/plan.json. Every entry with
-            `needsMark: true` and no `measuredMark` needs a brand mark. Every entry
-            with `needsCopy: true` needs its Arabic copy. Entries with neither are
-            not your work, and a row you cannot source is left out — the runner
-            records it as waiting for a person. A row that is already published is
-            still your work when it needs one of the two: the runner writes a mark
-            or a copy as an edit, and the row's `verified_at` does not move.
+            Read ${{ steps.plan.outputs.dir }}/plan.json. Only entries whose
+            registry name is listed in `sourcing` are your work: they are the
+            probed-and-connectable rows that still need a mark or copy. Every
+            such entry with `needsMark: true` and no `measuredMark` needs a brand
+            mark. Every such entry with `needsCopy: true` needs its Arabic copy.
+            Entries with neither, or not in `sourcing`, are not your work, and a
+            row you cannot source is left out — the runner records it as waiting
+            for a person. A row that is already published is still your work
+            when it needs one of the two: the runner writes a mark or a copy as
+            an edit, and the row's `verified_at` does not move.
 
             A mark may come from exactly three sources, in this order of
             preference, and the source you name must be the one you used:

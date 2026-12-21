@@ -68,6 +68,25 @@ export async function runMcpCatalogAgent(body: unknown): Promise<HttpResult> {
       );
     }
 
+    if (parsed.data.action === 'claim') {
+      const page = await service.claim(parsed.data.limit, parsed.data.leaseSeconds);
+      return jsonResult(
+        200,
+        { success: true, data: { candidates: page.candidates, coverage: page.coverage } },
+        { headers: NO_STORE }
+      );
+    }
+
+    if (parsed.data.action === 'report') {
+      const settled = await service.recordProbe(parsed.data.results);
+      return jsonResult(200, { success: true, data: settled }, { headers: NO_STORE });
+    }
+
+    if (parsed.data.action === 'metrics') {
+      const metrics = await service.metrics();
+      return jsonResult(200, { success: true, data: metrics }, { headers: NO_STORE });
+    }
+
     await service.act(parsed.data);
     return jsonResult(200, { success: true }, { headers: NO_STORE });
   } catch (error) {

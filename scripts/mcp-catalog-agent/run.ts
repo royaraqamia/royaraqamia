@@ -19,9 +19,14 @@ import {
   readCappedText,
 } from '@/backend/shared/egress';
 import {
+  MCP_CATALOG_AGENT_DEFAULT_PROBE_BATCH,
+  MCP_CATALOG_AGENT_MAX_PROBE_BATCH,
+  McpCatalogAgentClaimPageSchema,
   McpCatalogAgentPageSchema,
   type McpCatalogAgentCandidate,
   type McpCatalogAgentCheck,
+  type McpCatalogAgentClaimedCandidate,
+  type McpCatalogAgentProbeResult,
   type McpCatalogAgentSkipReason,
 } from '@/shared/contracts/mcp-catalog-agent';
 
@@ -117,6 +122,7 @@ interface PlanEntry {
   iconUrl: string | null;
   /** The `logo_uri` the probe measured, written automatically when there is no mark. */
   measuredMark: string | null;
+  measuredMarkMime: string | null;
   /** What the probe measured about the row's auth mode (#1269). */
   probeAuthMode: 'oauth' | 'none' | 'api_key' | null;
   class: PublishClass;
@@ -140,6 +146,8 @@ interface Plan {
   /** Where measurement stopped when the egress budget ran out. */
   stoppedAt: string | null;
   entries: PlanEntry[];
+  /** Rows the sourcing step owns: only probed-connectable rows still needing a mark or copy. */
+  sourcing: string[];
   /** Store-wide counts, the same numbers the console header draws. */
   coverage: { eligible: number; published: number; waiting: number };
   counts: { measured: number; publishable: number; onPagePublished: number };
@@ -270,6 +278,7 @@ function skipEntry(
     descriptionAr: candidate.descriptionAr,
     iconUrl: candidate.iconUrl,
     measuredMark: null,
+    measuredMarkMime: null,
     probeAuthMode: null,
     class: 'none',
     checks: [],
@@ -320,6 +329,7 @@ async function measure(candidate: McpCatalogAgentCandidate): Promise<PlanEntry> 
     descriptionAr: candidate.descriptionAr,
     iconUrl: candidate.iconUrl,
     measuredMark: verdict.logoUrl,
+    measuredMarkMime: verdict.logoMime,
     probeAuthMode: verdict.authMode,
     class: 'none',
     checks: [probeCheck],
@@ -490,6 +500,9 @@ async function plan(): Promise<Plan> {
     publishCap,
     stoppedAt,
     entries,
+    sourcing: entries
+      .filter((entry) => (entry.needsMark || entry.needsCopy) && !entry.withdraw && !entry.skip)
+      .map((entry) => entry.registryName),
     coverage: page.coverage,
     counts: {
       measured: entries.length,
@@ -497,6 +510,118 @@ async function plan(): Promise<Plan> {
       onPagePublished: entries.filter((entry) => entry.published && !entry.withdraw).length,
     },
   };
+}
+
+function probeResultFor(
+  candidate: McpCatalogAgentClaimedCandidate,
+  entry: PlanEntry
+): McpCatalogAgentProbeResult {
+  const probeCheck = entry.checks.find((check) => check.name === 'probe');
+  const connectable = probeCheck ? probeCheck.ok : false;
+  const reason =
+    probeCheck && !probeCheck.ok
+      ? probeCheck.detail
+      : entry.checks.length === 0
+        ? entry.detail
+        : null;
+
+  let state: 'ready' | 'waiting' | 'done';
+  let outcome: string | null;
+  let skipReason: McpCatalogAgentSkipReason | null = null;
+  let skipDetail: string | null = null;
+
+  if (entry.skip) {
+    state = 'waiting';
+    outcome = entry.skip;
+    skipReason = entry.skip;
+    skipDetail = entry.detail;
+  } else if (entry.withdraw) {
+    state = 'ready';
+    outcome = 'withdraw';
+  } else if (entry.published) {
+    if (entry.needsMark || entry.needsCopy) {
+      state = 'ready';
+      outcome = 'edit';
+    } else {
+      state = 'done';
+      outcome = 'published-ok';
+    }
+  } else if (entry.publishable) {
+    state = 'ready';
+    outcome = 'publishable';
+  } else {
+    state = 'waiting';
+    outcome = 'check_failed';
+    skipReason = 'check_failed';
+    skipDetail = entry.detail;
+  }
+
+  return {
+    registryName: candidate.registryName,
+    leaseToken: candidate.leaseToken,
+    state,
+    connectable,
+    reason,
+    authMode: entry.probeAuthMode,
+    iconUrl: entry.measuredMark,
+    iconMime: entry.measuredMarkMime,
+    outcome,
+    skipReason,
+    skipDetail,
+  };
+}
+
+/** Probe one claimed batch without letting the model's 20-row cap bound it (#2704). */
+async function probe(): Promise<void> {
+  token();
+  const batch = integer(
+    'MCP_CATALOG_AGENT_PROBE_BATCH',
+    MCP_CATALOG_AGENT_DEFAULT_PROBE_BATCH,
+    1,
+    MCP_CATALOG_AGENT_MAX_PROBE_BATCH
+  );
+  const page = McpCatalogAgentClaimPageSchema.parse(
+    await callAgent({ action: 'claim', limit: batch, leaseSeconds: 900 })
+  );
+
+  const results: McpCatalogAgentProbeResult[] = new Array(page.candidates.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < page.candidates.length) {
+      const index = next;
+      next += 1;
+      const candidate = page.candidates[index]!;
+      const entry = await measure(candidate);
+      results[index] = probeResultFor(candidate, entry);
+    }
+  };
+  // Bounded concurrency: hundreds of probes clear inside the job timeout
+  // without opening an unbounded fan-out of egress connections.
+  await Promise.all(Array.from({ length: Math.min(8, Math.max(1, results.length)) }, worker));
+
+  const settled =
+    results.length === 0
+      ? { settled: 0 }
+      : ((await callAgent({ action: 'report', results })) as { settled?: number });
+  const counts = results.reduce(
+    (acc, result) => {
+      acc[result.state] += 1;
+      return acc;
+    },
+    { ready: 0, waiting: 0, done: 0 }
+  );
+  process.stdout.write(
+    [
+      '## MCP catalogue probe batch',
+      '',
+      `- claimed: ${page.candidates.length}`,
+      `- ready for sourcing/publish: ${counts.ready}`,
+      `- waiting (retry at next_probe_at): ${counts.waiting}`,
+      `- done: ${counts.done}`,
+      `- settled: ${settled.settled ?? 0}`,
+      '',
+    ].join('\n')
+  );
 }
 
 function readJson(path: string): unknown {
@@ -867,10 +992,15 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
     return;
   }
 
+  if (command === 'probe') {
+    await probe();
+    return;
+  }
+
   if (command === 'apply') {
     await apply();
     return;
   }
 
-  throw new Error(`unknown command: ${command} (expected plan or apply)`);
+  throw new Error(`unknown command: ${command} (expected probe, plan or apply)`);
 }

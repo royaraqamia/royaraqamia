@@ -22,6 +22,14 @@ export const MCP_CATALOG_AGENT_ACTOR = 'agent:mcp-catalog';
 /** The most candidates one call hands out; the job's own cap is smaller. */
 export const MCP_CATALOG_AGENT_MAX_CANDIDATES = 20;
 
+/**
+ * The deterministic probe batch is independent of the model page: the queue
+ * clears hundreds to two thousand mirror rows a day, while only the ready
+ * supply that still needs a mark or copy reaches the model step (#2704).
+ */
+export const MCP_CATALOG_AGENT_MAX_PROBE_BATCH = 2000;
+export const MCP_CATALOG_AGENT_DEFAULT_PROBE_BATCH = 1000;
+
 /** Why a row waits for a person. A category, so the console can count it. */
 export const McpCatalogAgentSkipReasonSchema = McpCatalogWaitReasonSchema;
 
@@ -89,6 +97,21 @@ export const McpCatalogAgentCandidateSchema = z.object({
 
 export type McpCatalogAgentCandidate = z.infer<typeof McpCatalogAgentCandidateSchema>;
 
+/** A candidate leased by the deterministic probe batch (#2704). */
+export const McpCatalogAgentClaimedCandidateSchema = McpCatalogAgentCandidateSchema.extend({
+  leaseToken: z.string().min(1),
+  attempts: z.number().int().min(1),
+});
+
+export type McpCatalogAgentClaimedCandidate = z.infer<typeof McpCatalogAgentClaimedCandidateSchema>;
+
+export const McpCatalogAgentClaimPageSchema = z.object({
+  candidates: z.array(McpCatalogAgentClaimedCandidateSchema),
+  coverage: McpCatalogCoverageSchema,
+});
+
+export type McpCatalogAgentClaimPage = z.infer<typeof McpCatalogAgentClaimPageSchema>;
+
 export const McpCatalogAgentPageSchema = z.object({
   candidates: z.array(McpCatalogAgentCandidateSchema),
   /** Store-wide counts, so the run summary and the console say the same thing. */
@@ -96,6 +119,57 @@ export const McpCatalogAgentPageSchema = z.object({
 });
 
 export type McpCatalogAgentPage = z.infer<typeof McpCatalogAgentPageSchema>;
+
+/**
+ * One deterministic probe outcome reported against the lease that claimed it.
+ *
+ * `state` is the queue's next state: `ready` rows are connectable supply the
+ * sourcing step may work on; `waiting` rows carry a skip reason and come back
+ * at `nextProbeAt`; `done` rows need no further work this week.
+ */
+export const McpCatalogAgentProbeResultSchema = z.object({
+  registryName: z.string().trim().min(1).max(200),
+  leaseToken: z.string().min(1),
+  state: z.enum(['ready', 'waiting', 'done']),
+  connectable: z.boolean().nullable(),
+  reason: z.string().max(300).nullable().default(null),
+  authMode: McpAuthModeSchema.nullable().default(null),
+  iconUrl: z.string().max(2048).nullable().default(null),
+  iconMime: z.string().max(120).nullable().default(null),
+  outcome: z.string().max(120).nullable().default(null),
+  skipReason: McpCatalogWaitReasonSchema.nullable().default(null),
+  skipDetail: z.string().max(300).nullable().default(null),
+});
+
+export type McpCatalogAgentProbeResult = z.infer<typeof McpCatalogAgentProbeResultSchema>;
+
+export const McpCatalogAgentProbeResultBatchSchema = z.object({
+  results: z.array(McpCatalogAgentProbeResultSchema).min(1).max(MCP_CATALOG_AGENT_MAX_PROBE_BATCH),
+});
+
+export type McpCatalogAgentProbeResultBatch = z.infer<typeof McpCatalogAgentProbeResultBatchSchema>;
+
+export const McpCatalogAgentQueueTrendPointSchema = z.object({
+  day: z.string(),
+  backlog: z.number(),
+  arrivals: z.number(),
+  drained: z.number(),
+  storeVisible: z.number().nullable(),
+  unverified: z.number().nullable(),
+});
+
+export const McpCatalogAgentQueueMetricsSchema = z.object({
+  dueCount: z.number(),
+  oldestEligibleAt: z.string().nullable(),
+  arrivalsPerDay: z.number(),
+  drainedPerDay: z.number(),
+  lastDrainedAt: z.string().nullable(),
+  storeVisible: z.number(),
+  unverified: z.number(),
+  trend: z.array(McpCatalogAgentQueueTrendPointSchema),
+});
+
+export type McpCatalogAgentQueueMetrics = z.infer<typeof McpCatalogAgentQueueMetricsSchema>;
 
 /**
  * A mark the agent may write. The three allowed sources, in precedence, and a
@@ -174,6 +248,24 @@ export const McpCatalogAgentRequestSchema = z.discriminatedUnion('action', [
     action: z.literal('list'),
     limit: z.number().int().min(1).max(MCP_CATALOG_AGENT_MAX_CANDIDATES).default(10),
   }),
+  z.object({
+    action: z.literal('claim'),
+    limit: z
+      .number()
+      .int()
+      .min(1)
+      .max(MCP_CATALOG_AGENT_MAX_PROBE_BATCH)
+      .default(MCP_CATALOG_AGENT_DEFAULT_PROBE_BATCH),
+    leaseSeconds: z.number().int().min(60).max(3600).default(900),
+  }),
+  z.object({
+    action: z.literal('report'),
+    results: z
+      .array(McpCatalogAgentProbeResultSchema)
+      .min(1)
+      .max(MCP_CATALOG_AGENT_MAX_PROBE_BATCH),
+  }),
+  z.object({ action: z.literal('metrics') }),
   McpCatalogAgentMarkActionSchema,
   McpCatalogAgentCopyActionSchema,
   McpCatalogAgentVerifyActionSchema,
