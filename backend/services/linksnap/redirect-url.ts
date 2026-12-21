@@ -21,6 +21,7 @@ export const APP_ROUTE_SEGMENTS: readonly string[] = [
   'assistant',
   'athkar',
   'auth',
+  'calculator',
   'cards',
   'chats',
   'coding',

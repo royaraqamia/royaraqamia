@@ -214,6 +214,10 @@
       "reason": "Back-navigation stack regression; not an offline persistence scenario."
     },
     {
+      "spec": "e2e/calculator.spec.ts",
+      "reason": "Calculator arithmetic, keypad and device-local history regression; not a service-worker offline persistence scenario."
+    },
+    {
       "spec": "e2e/chat-thread-media.spec.ts",
       "reason": "Chat media weight and scrolling measurement; not an offline persistence scenario."
     },
