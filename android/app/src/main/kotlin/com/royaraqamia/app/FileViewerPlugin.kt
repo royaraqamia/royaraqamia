@@ -28,8 +28,7 @@ class FileViewerPlugin : Plugin() {
     fun open(call: PluginCall) {
         val host = getActivity()
         val bridge = getBridge()
-        val pageUrl = bridge?.webView?.url
-        if (host == null || !ViewerBridge.isTrustedOrigin(pageUrl)) {
+        if (host == null || bridge == null) {
             call.reject("forbidden")
             return
         }
@@ -40,43 +39,52 @@ class FileViewerPlugin : Plugin() {
         val sourceType = source?.getString("type")
         val sourceValue = source?.getString("value")
         val app = host.applicationContext
-        bridge.execute {
-            val prepared =
-                ViewerBridge.prepare(
-                    context = app,
-                    fileName = fileName,
-                    mimeType = mimeType,
-                    sourceType = sourceType,
-                    sourceValue = sourceValue,
-                    byteSize = byteSize,
-                )
-            when (prepared) {
-                is ViewerBridgeResult.Failed -> call.reject(prepared.reason)
-                is ViewerBridgeResult.Prepared -> {
-                    val uri =
-                        try {
-                            FileProvider.getUriForFile(
-                                app,
-                                app.packageName + ".fileprovider",
-                                prepared.file,
-                            )
-                        } catch (_: Exception) {
-                            ViewerBridge.cleanupSession(prepared.sessionDir)
-                            call.reject("unavailable")
-                            return@execute
-                        }
-                    val intent =
-                        Intent(app, FileViewerActivity::class.java)
-                            .setAction(Intent.ACTION_VIEW)
-                            .setDataAndType(uri, prepared.mimeType)
-                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    host.runOnUiThread {
-                        try {
-                            host.startActivity(intent)
-                            call.resolve(JSObject().put("opened", true))
-                        } catch (_: Exception) {
-                            ViewerBridge.cleanupSession(prepared.sessionDir)
-                            call.reject("launch_failed")
+        // Plugin methods run on Capacitor's plugin handler thread; WebView.getUrl
+        // must be read on the main thread.
+        host.runOnUiThread {
+            val pageUrl = runCatching { bridge.webView?.url }.getOrNull()
+            if (!ViewerBridge.isTrustedOrigin(pageUrl)) {
+                call.reject("forbidden")
+                return@runOnUiThread
+            }
+            bridge.execute {
+                val prepared =
+                    ViewerBridge.prepare(
+                        context = app,
+                        fileName = fileName,
+                        mimeType = mimeType,
+                        sourceType = sourceType,
+                        sourceValue = sourceValue,
+                        byteSize = byteSize,
+                    )
+                when (prepared) {
+                    is ViewerBridgeResult.Failed -> call.reject(prepared.reason)
+                    is ViewerBridgeResult.Prepared -> {
+                        val uri =
+                            try {
+                                FileProvider.getUriForFile(
+                                    app,
+                                    app.packageName + ".fileprovider",
+                                    prepared.file,
+                                )
+                            } catch (_: Exception) {
+                                ViewerBridge.cleanupSession(prepared.sessionDir)
+                                call.reject("unavailable")
+                                return@execute
+                            }
+                        val intent =
+                            Intent(app, FileViewerActivity::class.java)
+                                .setAction(Intent.ACTION_VIEW)
+                                .setDataAndType(uri, prepared.mimeType)
+                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        host.runOnUiThread {
+                            try {
+                                host.startActivity(intent)
+                                call.resolve(JSObject().put("opened", true))
+                            } catch (_: Exception) {
+                                ViewerBridge.cleanupSession(prepared.sessionDir)
+                                call.reject("launch_failed")
+                            }
                         }
                     }
                 }
