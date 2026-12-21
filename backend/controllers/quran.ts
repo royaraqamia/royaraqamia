@@ -6,6 +6,7 @@ import { messageError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import type { QuranBookmarkWrite, QuranPositionWrite } from '@/shared/contracts/quran';
+import { parseSyncCursor } from '@/shared/contracts/sync';
 
 /**
  * The Quran's sync endpoints (ADR-0056, P1b).
@@ -18,12 +19,15 @@ import type { QuranBookmarkWrite, QuranPositionWrite } from '@/shared/contracts/
 
 /** The pull: everything the reader owns, from the cursor the device holds. */
 export async function syncQuran(query: URLSearchParams): Promise<HttpResult> {
+  const parsed = parseSyncCursor(query.get('since'));
+  if (!parsed.ok) {
+    return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
+  }
+  const since = parsed.since;
+
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const snapshot = await createQuranSyncService(supabase).getSyncSnapshot(
-        userId,
-        query.get('since')
-      );
+      const snapshot = await createQuranSyncService(supabase).getSyncSnapshot(userId, since);
       return jsonResult(200, snapshot);
     },
     { mapError: messageError(500, 'فشل مزامنة بيانات القرآن') }

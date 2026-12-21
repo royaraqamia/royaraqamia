@@ -11,6 +11,7 @@ import {
 } from '@/shared/contracts/habitflow';
 import { AppError } from '@/backend/shared/errors';
 import { logger } from '@/backend/shared/logger';
+import { advanceSyncCursor } from '@/shared/contracts/sync';
 
 interface HabitRow {
   id: string;
@@ -65,10 +66,8 @@ function syncBoundary(
 
   if (pageEnds.length > 0) return pageEnds.reduce((a, b) => (a < b ? a : b));
 
-  const stamps = [...habitRows, ...logRows]
-    .map((row) => row.server_updated_at)
-    .filter((stamp): stamp is string => typeof stamp === 'string');
-  return stamps.length > 0 ? stamps.reduce((a, b) => (a > b ? a : b)) : (since ?? null);
+  const stamps = [...habitRows, ...logRows].map((row) => row.server_updated_at);
+  return advanceSyncCursor(since ?? null, stamps);
 }
 
 const nowIso = () => new Date().toISOString();

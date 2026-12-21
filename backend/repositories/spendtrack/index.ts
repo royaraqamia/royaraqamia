@@ -16,6 +16,7 @@ import type {
   SpendtrackRepository,
 } from '@/backend/repositories/spendtrack/spendtrack-repository';
 import { guardRepositoryMethods, isNotFoundError } from '@/backend/shared/repository-error';
+import { advanceSyncCursor } from '@/shared/contracts/sync';
 
 const nowIso = () => new Date().toISOString();
 
@@ -155,15 +156,15 @@ export function createSpendtrackRepository(
 
       // Advance the cursor to the newest row the server touched, so the next
       // page carries only newer changes (never a whole-set re-scan).
-      const stamps = [
-        ...(cats.data ?? []),
-        ...(rawExpenses.data ?? []),
-        ...(rawBudgets.data ?? []),
-        ...(rawRecurring.data ?? []),
-      ]
-        .map((row) => (row as { server_updated_at?: string }).server_updated_at)
-        .filter((value): value is string => typeof value === 'string');
-      const cursor = stamps.length > 0 ? stamps.reduce((a, b) => (a > b ? a : b)) : (since ?? null);
+      const cursor = advanceSyncCursor(
+        since ?? null,
+        [
+          ...(cats.data ?? []),
+          ...(rawExpenses.data ?? []),
+          ...(rawBudgets.data ?? []),
+          ...(rawRecurring.data ?? []),
+        ].map((row) => (row as { server_updated_at?: string }).server_updated_at)
+      );
 
       return { categories, expenses, budgets, recurring, cursor };
     },

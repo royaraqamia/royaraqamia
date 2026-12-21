@@ -221,6 +221,21 @@ describe('getSyncSnapshot', () => {
       deletedAt: '2026-10-04T00:00:00.000Z',
     });
   });
+
+  it('fails the pull when either page query fails instead of returning an empty snapshot', async () => {
+    const dbError = { message: 'db down', code: 'PGRST500' };
+
+    for (const failingTable of ['quran_reading_positions', 'quran_bookmarks']) {
+      const { client } = makeClient(({ table }) =>
+        table === failingTable ? { data: null, error: dbError } : { data: null, error: null }
+      );
+      const repo = createQuranSyncRepository(client);
+
+      await expect(repo.getSyncSnapshot('u-1')).rejects.toMatchObject({
+        operation: 'getSyncSnapshot',
+      });
+    }
+  });
 });
 
 describe('saveReadingPosition', () => {

@@ -12,6 +12,7 @@ import type {
   HabitUpdate,
   HabitWrite,
 } from '@/shared/contracts/habitflow';
+import { parseSyncCursor } from '@/shared/contracts/sync';
 
 export async function getHabits(): Promise<HttpResult> {
   return withAuthenticatedUser(
@@ -30,10 +31,11 @@ export async function getHabits(): Promise<HttpResult> {
  * `getHabits`/`getLogs`, which exclude tombstones.
  */
 export async function getHabitSync(query: URLSearchParams): Promise<HttpResult> {
-  const since = query.get('since');
-  if (since && Number.isNaN(Date.parse(since))) {
+  const parsed = parseSyncCursor(query.get('since'));
+  if (!parsed.ok) {
     return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
   }
+  const since = parsed.since;
 
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {

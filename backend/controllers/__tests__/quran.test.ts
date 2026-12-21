@@ -87,6 +87,20 @@ describe('quran controller', () => {
     expect(mockService.getSyncSnapshot).not.toHaveBeenCalled();
   });
 
+  it('asks for the first page when no cursor is sent', async () => {
+    const result = await syncQuran(new URLSearchParams());
+
+    expect(result).toEqual(expect.objectContaining({ status: 200 }));
+    expect(mockService.getSyncSnapshot).toHaveBeenCalledWith('u-1', null);
+  });
+
+  it('refuses an unparseable cursor before touching the store', async () => {
+    const result = await syncQuran(new URLSearchParams({ since: 'not-a-date' }));
+
+    expect(result).toEqual(expect.objectContaining({ status: 400 }));
+    expect(mockService.getSyncSnapshot).not.toHaveBeenCalled();
+  });
+
   it('passes the device cursor through and returns the snapshot', async () => {
     const snapshot = {
       position: { surah: 2, ayah: 5, updatedAt: '2026-10-05T00:00:00.000Z' },

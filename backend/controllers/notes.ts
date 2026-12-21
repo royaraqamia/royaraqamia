@@ -8,6 +8,7 @@ import { messageError } from '@/backend/transport/authenticated-handler';
 import { jsonResult, type HttpResult } from '@/backend/transport/http-result';
 import { withAuthenticatedUser } from '@/backend/transport/session-handler';
 import type { NoteDeleteInput, NoteUpdateInput, NoteWriteInput } from '@/shared/contracts/notes';
+import { parseSyncCursor } from '@/shared/contracts/sync';
 
 /**
  * Notes' sync endpoints (ADR-0092).
@@ -33,10 +34,11 @@ function offlineMeta(input: { clientId?: string | null; updatedAt?: string }): {
 
 /** The pull: everything the writer owns, from the cursor the device holds. */
 export async function syncNotes(query: URLSearchParams): Promise<HttpResult> {
-  const since = query.get('since');
-  if (since && Number.isNaN(Date.parse(since))) {
+  const parsed = parseSyncCursor(query.get('since'));
+  if (!parsed.ok) {
     return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
   }
+  const since = parsed.since;
 
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {

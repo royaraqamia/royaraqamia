@@ -198,6 +198,13 @@ describe('spendtrack controller', () => {
     expect(mockService.getSyncSnapshot).toHaveBeenCalledWith('u-1', '2026-10-10T00:00:00.000Z');
   });
 
+  it('refuses an unparseable cursor before touching the store', async () => {
+    const result = await syncSpendtrack(new URLSearchParams({ since: 'not-a-date' }));
+
+    expect(result).toEqual(expect.objectContaining({ status: 400 }));
+    expect(mockService.getSyncSnapshot).not.toHaveBeenCalled();
+  });
+
   it('401s the sync snapshot without a session', async () => {
     mockGetAuthUser.mockResolvedValue({ user: null, supabase: {} });
 

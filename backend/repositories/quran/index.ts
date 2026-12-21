@@ -8,6 +8,7 @@ import type {
 } from '@/backend/repositories/quran/quran-sync-repository';
 import { guardRepositoryMethods } from '@/backend/shared/repository-error';
 import type { Bookmark, QuranSyncSnapshot } from '@/shared/contracts/quran';
+import { advanceSyncCursor } from '@/shared/contracts/sync';
 
 type PositionRow = Database['public']['Tables']['quran_reading_positions']['Row'];
 type BookmarkRow = Database['public']['Tables']['quran_bookmarks']['Row'];
@@ -57,22 +58,6 @@ function toBookmark(row: BookmarkRow): Bookmark {
   };
 }
 
-/**
- * The pull's cursor: the newest stamp in the page, or the one it started from.
- * Both tables are read in the same pass, so the page cannot leave a stamp
- * behind for the next pull to skip (no whole-set re-scan, no gap).
- */
-function newestCursor(
-  stamps: Array<string | null | undefined>,
-  since?: string | null
-): string | null {
-  let cursor = since ?? null;
-  for (const stamp of stamps) {
-    if (typeof stamp === 'string' && (cursor === null || stamp > cursor)) cursor = stamp;
-  }
-  return cursor;
-}
-
 export function createQuranSyncRepository(supabase: SupabaseClient<Database>): QuranSyncRepository {
   return guardRepositoryMethods<QuranSyncRepository>({
     async getSyncSnapshot(userId: string, since?: string | null): Promise<QuranSyncSnapshot> {
@@ -96,6 +81,11 @@ export function createQuranSyncRepository(supabase: SupabaseClient<Database>): Q
         bookmarksQuery,
       ]);
 
+      // A failed page must fail the pull: returning the old cursor with empty
+      // arrays tells the offline engine "nothing changed" and hides the outage.
+      if (position.error) throw position.error;
+      if (bookmarks.error) throw bookmarks.error;
+
       const positionRow = position.data as PositionRow | null;
       const bookmarkRows = (bookmarks.data ?? []) as BookmarkRow[];
 
@@ -109,10 +99,10 @@ export function createQuranSyncRepository(supabase: SupabaseClient<Database>): Q
               }
             : null,
         bookmarks: bookmarkRows.map(toBookmark),
-        cursor: newestCursor(
-          [positionRow?.server_updated_at, ...bookmarkRows.map((row) => row.server_updated_at)],
-          since
-        ),
+        cursor: advanceSyncCursor(since ?? null, [
+          positionRow?.server_updated_at,
+          ...bookmarkRows.map((row) => row.server_updated_at),
+        ]),
       };
     },
 
