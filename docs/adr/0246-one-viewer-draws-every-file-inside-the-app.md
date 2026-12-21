@@ -1,5 +1,10 @@
 # 0246 One viewer draws every file inside the app
 
+> **Amended by [ADR 0297](0297-the-device-file-viewer-is-native-with-isolated-renderers.md).**
+> The React viewer remains the browser and bundled-document renderer and its privacy rules still
+> govern in-app chat files; OS-opened device files use the separate native viewer, so "one viewer"
+> no longer covers every Android file surface.
+
 Date: 2026-12-07
 
 ## Context
