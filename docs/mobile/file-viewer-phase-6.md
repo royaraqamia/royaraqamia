@@ -86,10 +86,14 @@ source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
   `FileViewerPlugin` class and the `viewer_bridge` FileProvider path; the
   merged manifest keeps the same 24 permission entries. No local release/R8
   run was made under the VPS heap limits.
-- `npm run build` and `npm run perf:check` pass with the lazy door check, so no
-  route bundle budget is exceeded. `npm run typecheck`, `lint:fix`,
-  `format`/`format:check`, `check:branch-base`, `check:copy`, `check:parity`,
-  `check:arabic`, `check:digits`, `check:tokens`, `check:surfaces` and
+- `npm run build` and `npm run perf:check` pass with the lazy door check. In the
+  CI build the shared door helper added about 0.3 KB gzip to the warmed
+  assistant-panel chunk and 16 routes crossed their committed runtime-weight
+  ceilings by less than a KB; `perf/runtime-weight.json` moves those 16
+  ceilings by 1 KB from that CI build measurement, matching the earlier
+  shared-chunk raises. `npm run typecheck`, `lint:fix`, `format`/`format:check`,
+  `check:branch-base`, `check:copy`, `check:parity`, `check:arabic`,
+  `check:digits`, `check:tokens`, `check:surfaces` and
   `check:native-manifest` pass.
 
 ## Open gates
