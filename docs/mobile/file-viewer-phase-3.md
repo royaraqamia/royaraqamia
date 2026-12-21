@@ -38,7 +38,7 @@ Work order: [file-viewer.md](file-viewer.md).
   native confirmation, and forms are blocked.
 - **Offline Markdown reader.** The Vite-built renderer in `viewer-document/`
   renders GFM with `remark-gfm`, syntax highlighting with `rehype-highlight`,
-  math with `remark-math` + KaTeX 0.19.1, Mermaid 12.0.0 diagrams (lazy
+  math with `remark-math` + KaTeX 0.19.1, Mermaid 12.4.1 diagrams (lazy
   chunks), a local frontmatter card, heading outline, rendered/source toggle
   and in-document search with match count and previous/next selection.
   Raw HTML is not rendered; remote images are blocked; safe relative images
@@ -54,12 +54,16 @@ Work order: [file-viewer.md](file-viewer.md).
   dedicated Vite build into generated `:fileviewer` assets (wired into
   `android:sync`); the generator ignores the output and does not pull in the
   Next/Capacitor provider stack. Added KaTeX/remark-math/rehype-katex/Mermaid
-  dependencies with exact Phase 0 pins.
+  dependencies. KaTeX stays pinned to 0.19.1; Mermaid moved from the Phase 0
+  12.0.0 candidate to 12.4.1 after the production audit found advisories in
+  12.0.0's lodash-es/chevrotain chain, with package overrides pinning
+  `katex` to 0.19.1 and `lodash-es` to 4.18.1 (`npm run audit:deps` passes).
 
 ## Verification
 
 - `npm run typecheck`, `npm run document:build` (Vite, offline renderer bundle
-  with 138 files / ~7.1 MB raw assets), `npm run check:parity`,
+  with 139 files / ~7.2 MB raw assets), `npm run audit:deps -- --scope=production`,
+  `npm run check:parity`,
   `check:copy`, `check:tokens`, `check:digits` and `check:arabic-order` pass.
 - Renderer unit tests: 7 tests pass (`viewer-document/__tests__`), covering
   frontmatter, relative-asset safety, label parity, DOCX/XLSX extraction and
@@ -69,8 +73,8 @@ Work order: [file-viewer.md](file-viewer.md).
   validation, per-file Web mode URLs and no-backup choice storage.
 - Touched Android JVM tests: **73 tests, 0 failures** (41 viewer, 14 theme,
   12 existing media-store, 6 document-host). `:app:assembleDebug` packages the
-  generated document assets at **65,732,222 bytes**; `:app:assembleRelease`
-  passes R8 at **29,219,451 bytes (27.87 MiB)** with the renderer assets
+  generated document assets at **65,732,345 bytes**; `:app:assembleRelease`
+  passes R8 at **29,241,290 bytes (27.89 MiB)** with the renderer assets
   inside, under the 35 MiB target and 50 MB upload ceiling. The merged manifest
   carries the unexported `:fileviewer` activity and no new permissions.
 

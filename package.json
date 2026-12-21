@@ -199,7 +199,7 @@
     "katex": "0.19.1",
     "lucide-react": "^1.94.0",
     "marked": "^18.4.2",
-    "mermaid": "12.0.0",
+    "mermaid": "12.4.1",
     "motion": "^15.0.3",
     "next": "^16.5.3",
     "pdfjs-dist": "6.5.438",
@@ -249,7 +249,9 @@
     "minimatch": ">=11.0.8",
     "cross-spawn": "^7.1.0",
     "tar": ">=8.0.0",
-    "ws": "^7.5.14"
+    "ws": "^7.5.14",
+    "katex": "0.19.1",
+    "lodash-es": "4.18.1"
   },
   "devDependencies": {
     "@babel/eslint-parser": "^8.1.8",
