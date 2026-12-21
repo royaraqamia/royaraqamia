@@ -73,6 +73,11 @@
       "reason": "A shared deck is a public link opened in the document; a native copy would have to route and verify links first, so the page is the deliverable (ADR-0259)."
     },
     {
+      "surface": "calculator",
+      "native": null,
+      "reason": "The bundled web is the only UI (ADR-0281): `/calculator` ships in the bundled route list and keeps its history on the device, so a separate native screen would be a second calculator to keep in step."
+    },
+    {
       "surface": "quran-surah",
       "native": null,
       "reason": "Retired Kotlin port (#2620 cleanup): the bundled web is the only UI, so the native screen and its duplicate device store were removed; the shell hands the route to the document."

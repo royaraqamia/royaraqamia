@@ -70,6 +70,7 @@ _The local-store products, where the app has a real reason to be native: offline
 - [ ] **flashcards-deck** `/cards/[deckId]` — todo
 - [ ] **flashcards-review** `/cards/[deckId]/review` — todo
 - [-] **flashcards-shared** `/cards/shared/[token]` `/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` — document, by design · #2317 · A share link is a web address: it is opened in the document and handed to other people, so a native screen has nothing to add until the app routes links itself. The page is the deliverable (ADR-0259).
+- [-] **calculator** `/?tab=/calculator` `/calculator` — document, by design · The bundled web is the only UI (ADR-0281, #2620 cleanup): `/calculator` ships in the app bundle with its exact engine and device-local history, so a native copy would be a second calculator to keep identical for no device gain.
 - [-] **coding** `/coding` `/coding/[taskId]` — document, by design · Phase 1 of ADR-0219 is a per-member workspace with RLS-scoped task state and a diff viewer; a native copy would have to reproduce both before it could be the same screen, so the document is the deliverable.
 
 ## Requests and bookings
@@ -115,4 +116,4 @@ A component is finished when the surface that draws it is native, or when it bel
 
 ## Where this stands
 
-0 native · 7 to do · 34 document · 4 blocked of 45 surfaces. 6 of 12 release items done.
+0 native · 7 to do · 35 document · 4 blocked of 46 surfaces. 6 of 12 release items done.

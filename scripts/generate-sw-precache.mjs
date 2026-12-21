@@ -41,10 +41,14 @@ const ROUTING = resolve(ROOT, 'public', 'sw-routing.js');
 // joined the public reading surfaces: it is a prerendered document with no
 // server read, so it belongs in the list, and dropping the tail instead would
 // take `/verify`'s shell away. Raised to 35 for `/notes` (ADR-0092), the sixth
-// data-free product shell. The worker fetches the list in idle windows after
-// activation (#489), four routes per window, and as many windows as the list
-// needs, so one pass covers this cap.
-export const MAX_PRECACHE_ROUTES = 35;
+// data-free product shell. Raised to 36 for `/calculator` (ADR-0297), the
+// seventh: the 2026-12-21 build lists 36 shells measuring 2,088,484 bytes
+// (2.04 MB) raw / 435 KB gzip from the build's own HTML, against the 6 MB
+// ceiling below, and dropping the tail would take `/verify`'s shell away. The
+// worker fetches the list in idle windows after activation (#489), four routes
+// per window, and as many windows as the list needs, so one pass covers this
+// cap.
+export const MAX_PRECACHE_ROUTES = 36;
 
 // Ceiling for the route shells, documented in ADR-0071. HTML shells are the
 // only thing fetched here (no RSC variants). The shells the #450 build

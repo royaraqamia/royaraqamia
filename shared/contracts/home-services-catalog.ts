@@ -17,6 +17,7 @@ export const HOME_SERVICE_ROUTES = [
   '/spendtrack',
   '/notes',
   '/cards',
+  '/calculator',
 ] as const;
 
 export type HomeServiceKey = (typeof HOME_SERVICE_ROUTES)[number];

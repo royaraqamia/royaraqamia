@@ -1,5 +1,6 @@
 import {
   BookOpen,
+  Calculator,
   Coins,
   Layers,
   Link2,
@@ -109,6 +110,12 @@ export const SERVICES_LINK: NavLink = {
       label: SERVICES_COPY.cards,
       isRoute: true,
       icon: Layers,
+    },
+    {
+      href: '/calculator',
+      label: SERVICES_COPY.calculator,
+      isRoute: true,
+      icon: Calculator,
     },
     {
       href: '/mcp/guide',

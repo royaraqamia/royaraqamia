@@ -67,6 +67,7 @@ export const PUBLIC_PATHS = [
   '/chats/start',
   '/cards',
   '/notes',
+  '/calculator',
   '/habitflow',
   '/spendtrack',
   '/scan',

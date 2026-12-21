@@ -278,6 +278,12 @@
       "issue": "#2317"
     },
     {
+      "surface": "calculator",
+      "phase": "products",
+      "state": "document",
+      "why": "The bundled web is the only UI (ADR-0281, #2620 cleanup): `/calculator` ships in the app bundle with its exact engine and device-local history, so a native copy would be a second calculator to keep identical for no device gain."
+    },
+    {
       "surface": "coding",
       "phase": "products",
       "state": "document",

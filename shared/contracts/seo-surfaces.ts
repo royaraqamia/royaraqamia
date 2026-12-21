@@ -127,6 +127,14 @@ export const PUBLIC_SEO_SURFACES: readonly SeoSurface[] = [
     priority: 0.6,
   },
   {
+    path: '/calculator',
+    title: 'الحاسبة',
+    description: 'حاسبة سريعة تعمل بلا اتصال: حساب عادي وعلمي بدقَّة كاملة، مع سجلٍّ وذاكرة على جهازك.',
+    render: 'shell',
+    changeFrequency: 'monthly',
+    priority: 0.6,
+  },
+  {
     path: '/notes',
     title: 'الملاحظات',
     description: 'دفتر ملاحظات سريع يعمل بلا اتصال، ويُزامَن مع حسابك عند تسجيل الدخول.',

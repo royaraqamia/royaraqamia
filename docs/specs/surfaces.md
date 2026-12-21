@@ -20,6 +20,7 @@ Every user-facing route, what owns its data, and what it owes the user with the 
 | `flashcards` | `/?tab=/cards`<br>`/cards` | local-store | store | outbox | none | public | `home-apps.spec.ts` |  |  |
 | `flashcards-deck` | `/cards/[deckId]` | local-store | store | outbox | none | never | _ungated_ |  |  |
 | `flashcards-review` | `/cards/[deckId]/review` | local-store | store | outbox | none | never | _ungated_ |  |  |
+| `calculator` | `/?tab=/calculator`<br>`/calculator` | device | store | none | none | public | `calculator.spec.ts` |  |  |
 | `flashcards-shared` | `/cards/shared/[token]`<br>`/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` | server | snapshot | none | none | never | _ungated_ |  |  |
 | `quran-surah` | `/quran/[surah]` | local-store | store | outbox | swr | public | `quran-reader.spec.ts`<br>`quran-reader-paint.spec.ts` | `paint:quran-surah` | #559, #1738 |
 | `quran-page` | `/quran/page/[page]` | local-store | store | outbox | none | public | `quran-mushaf-markers.spec.ts` |  | #2383 |
