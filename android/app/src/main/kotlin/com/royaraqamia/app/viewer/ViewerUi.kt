@@ -92,7 +92,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-private fun vstr(@StringRes id: Int, vararg args: Any): String {
+internal fun vstr(@StringRes id: Int, vararg args: Any): String {
     val context = LocalContext.current
     return if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
 }
@@ -398,6 +398,11 @@ fun ViewerContentScreen(
     writeTextToNewUri: suspend (String, String) -> Boolean,
     copyToNewUri: suspend (ViewerFile, String) -> Boolean,
     onReplaced: (oldUri: String, newUri: String, newName: String, text: String) -> Unit,
+    inPip: Boolean = false,
+    onVideoPlayingChanged: (Boolean) -> Unit = {},
+    onVideoAspect: (Float) -> Unit = {},
+    resumeFor: suspend (String) -> Long = { 0L },
+    saveResume: (String, Long, Long) -> Unit = { _, _, _ -> },
 ) {
     if (files.isEmpty()) return
     val context = LocalContext.current
@@ -563,7 +568,7 @@ fun ViewerContentScreen(
         cancelEnvEdit()
     }
 
-    val chromeShown = !imageGallery || chromeVisible || envEditing
+    val chromeShown = !inPip && (!imageGallery || chromeVisible || envEditing)
 
     Column(
         modifier = Modifier
@@ -637,6 +642,16 @@ fun ViewerContentScreen(
                             }
                         },
                     )
+                    ViewerKind.AUDIO, ViewerKind.VIDEO -> ViewerMediaPage(
+                        file = current,
+                        inPip = inPip,
+                        onRetry = onRetry,
+                        onVideoPlayingChanged = onVideoPlayingChanged,
+                        onVideoAspect = onVideoAspect,
+                        resumeFor = resumeFor,
+                        saveResume = saveResume,
+                    )
+                    ViewerKind.PDF -> ViewerPdfPage(file = current, onRetry = onRetry)
                     else -> UnsupportedPage(file = current, onRetry = onRetry)
                 }
             }
@@ -1075,7 +1090,7 @@ private fun UnsupportedPage(file: ViewerFile, onRetry: () -> Unit) {
 }
 
 @Composable
-private fun FileLoadError(file: ViewerFile, onRetry: (() -> Unit)?) {
+internal fun FileLoadError(file: ViewerFile, onRetry: (() -> Unit)?) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

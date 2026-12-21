@@ -21,9 +21,9 @@ ext {
     // version `@capacitor/push-notifications` defaults to, so declaring it here
     // keeps the plugin and the shell on one version instead of two.
     firebaseMessagingVersion = '25.0.1'
-    // The native recitation (ADR-0086): ExoPlayer for the queue and the media3
-    // session for the notification, the lock screen and the media keys.
-    media3Version = '1.8.0'
+    // The native recitation (ADR-0086) and the device viewer's media stage
+    // (ADR-0297 Phase 2): ExoPlayer, the media3 session and its Compose UI.
+    media3Version = '1.11.1'
     coreSplashScreenVersion = '1.2.0'
     androidxWebkitVersion = '1.14.0'
     junitVersion = '4.13.2'
@@ -75,4 +75,8 @@ ext {
     // The viewer's top-bar controls: back and overflow; the rest of its chrome
     // is text or Material components so no icon pack is pulled in.
     materialIconsCoreVersion = '1.7.8'
+    // The device viewer's native PDF engine (ADR-0297 Phase 2 candidate): a
+    // PDFium binding that compiles with the app's Kotlin 2.2 line and ships
+    // 16 KiB-aligned 64-bit native libraries.
+    pdfiumVersion = '1.0.35'
 }

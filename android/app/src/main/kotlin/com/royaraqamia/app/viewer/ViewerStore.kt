@@ -30,6 +30,14 @@ data class ViewerRecent(
     val kind: ViewerKind,
 )
 
+/** Playback position and duration only for audio/video; the URI stays hashed. */
+data class ViewerResume(
+    val uriHash: String,
+    val positionMs: Long,
+    val durationMs: Long,
+    val updatedAt: Long,
+)
+
 /**
  * Viewer-private settings and recents under `noBackupFilesDir` (ADR-0297).
  * No file bytes are stored; `.env`, APK and credential-like names never enter
@@ -38,6 +46,7 @@ data class ViewerRecent(
 class ViewerStore(private val directory: File) {
     private val settingsFile = File(directory, "settings.json")
     private val recentsFile = File(directory, "recents.json")
+    private val resumeFile = File(directory, "resume.json")
 
     @Synchronized
     fun loadSettings(): ViewerSettings {
@@ -125,8 +134,73 @@ class ViewerStore(private val directory: File) {
     }
 
     @Synchronized
+    fun resumeFor(rawUri: String): Long {
+        val identity = uriHash(rawUri)
+        return resumeEntries().firstOrNull { it.uriHash == identity }?.positionMs ?: 0L
+    }
+
+    @Synchronized
+    fun resumeEntries(): List<ViewerResume> {
+        val text = readFile(resumeFile) ?: return emptyList()
+        return try {
+            val array = JSONArray(text)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val json = array.optJSONObject(index) ?: continue
+                    val uriHash = json.optString("uriHash")
+                    if (uriHash.isBlank()) continue
+                    add(
+                        ViewerResume(
+                            uriHash = uriHash,
+                            positionMs = json.optLong("positionMs").coerceAtLeast(0L),
+                            durationMs = json.optLong("durationMs").coerceAtLeast(0L),
+                            updatedAt = json.optLong("updatedAt"),
+                        ),
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    @Synchronized
+    fun saveResume(
+        rawUri: String,
+        positionMs: Long,
+        durationMs: Long,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        val identity = uriHash(rawUri)
+        val current = resumeEntries().filterNot { it.uriHash == identity }.toMutableList()
+        if (positionMs > 0L) {
+            current.add(
+                0,
+                ViewerResume(
+                    uriHash = identity,
+                    positionMs = positionMs,
+                    durationMs = durationMs.coerceAtLeast(0L),
+                    updatedAt = now,
+                ),
+            )
+        }
+        val array = JSONArray()
+        for (entry in current.take(MAX_RESUME)) {
+            array.put(
+                JSONObject()
+                    .put("uriHash", entry.uriHash)
+                    .put("positionMs", entry.positionMs)
+                    .put("durationMs", entry.durationMs)
+                    .put("updatedAt", entry.updatedAt),
+            )
+        }
+        writeAtomically(resumeFile, array.toString())
+    }
+
+    @Synchronized
     fun clearRecents() {
         recentsFile.delete()
+        resumeFile.delete()
     }
 
     private fun readFile(file: File): String? =
@@ -160,6 +234,7 @@ class ViewerStore(private val directory: File) {
 
     companion object {
         const val MAX_RECENTS = 50
+        const val MAX_RESUME = 100
 
         private val CREDENTIAL_EXTENSIONS =
             setOf("pem", "key", "p12", "pfx", "jks", "keystore", "kdbx", "gpg", "asc")
