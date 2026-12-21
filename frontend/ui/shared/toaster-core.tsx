@@ -4,6 +4,7 @@ import { Toaster } from 'sonner';
 import { CheckCircle2, CircleAlert, CircleX, Info, LoaderCircle, X } from 'lucide-react';
 
 import { useAppearance } from '@/frontend/state/use-appearance';
+import { TOASTER_COPY } from './toaster-copy';
 
 export function RoyaToasterCore() {
   const { appearance } = useAppearance();
@@ -14,12 +15,14 @@ export function RoyaToasterCore() {
       theme={appearance}
       richColors
       closeButton
+      customAriaLabel={TOASTER_COPY.region}
       duration={5000}
       gap={10}
       visibleToasts={4}
       offset={{ top: 88 }}
       className="toaster group"
       toastOptions={{
+        closeButtonAriaLabel: TOASTER_COPY.close,
         classNames: {
           toast: 'group toast',
           actionButton:

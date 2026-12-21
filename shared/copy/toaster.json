@@ -1,0 +1,16 @@
+{
+  "surface": "shell",
+  "component": "toaster",
+  "web": {
+    "file": "frontend/ui/shared/toaster-copy.ts",
+    "export": "TOASTER_COPY"
+  },
+  "notes": {
+    "source": "The shell toast's accessible names (#2252): the live region every route mounts and the dismiss control inside each toast. Sonner's defaults are English («Notifications alt+T» and «Close toast») inside an Arabic document, so both names come from this source instead. `frontend/ui/shared/toaster-core.tsx` is the only reader; no native client renders this DOM.",
+    "gate": "`npm run check:copy` fails a stale generated output, and `e2e/toaster-aria-labels.spec.ts` reads the computed region and button names from the accessibility tree."
+  },
+  "strings": {
+    "region": "الإشعارات",
+    "close": "إغلاق الإشعار"
+  }
+}
