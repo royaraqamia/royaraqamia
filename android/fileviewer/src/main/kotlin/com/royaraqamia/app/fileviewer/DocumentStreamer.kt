@@ -49,7 +49,11 @@ class DocumentStreamer(
         return try {
             when {
                 rest.startsWith("app/") -> serveAsset(rest.removePrefix("app/"), requestHeaders, methodName == "HEAD")
-                rest == "raw/document" -> serveDocument(requestHeaders, methodName == "HEAD", uri)
+                rest == "raw/document" -> {
+                    val documentUri = runCatching { Uri.parse(request.uri) }.getOrNull()
+                        ?: return notFound()
+                    serveDocument(requestHeaders, methodName == "HEAD", documentUri)
+                }
                 rest.startsWith("raw/") -> {
                     val relative = DocumentSecurity.safeRelativePath(rest.removePrefix("raw/"))
                         ?: return notFound()

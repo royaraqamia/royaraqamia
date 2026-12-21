@@ -104,13 +104,17 @@ source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
   code/`.env`) between the React and native viewers on the reference device,
   then flip the flag and re-run the gate with the owner's approval. Until then
   every door stays on the React viewer by design. No web/browser behavior
-  changes.
+  changes. Automated API 35/16 KB emulator checks are wired in
+  [device-tests.md](device-tests.md).
 - **No device/emulator bridge run.** Real Capacitor injection on the shell's
   WebView, FileProvider grant delivery from the plugin to the viewer, the
   native viewer returning to the web door, transient cache removal on viewer
   close/process death/trim, and failure fallback from network/session URLs
-  remain for the owner's phone pass. A signed chat attachment URL that needs
-  cookies rather than its signed query fails closed to the React viewer.
+  remain for the owner's phone pass. CI emulator tests cover the FileProvider
+  viewer open and transient bridge cleanup through
+  [device-tests.md](device-tests.md); real Capacitor injection and signed
+  cookie URLs remain open. A signed chat attachment URL that needs cookies
+  rather than its signed query fails closed to the React viewer.
 - **Scope of the bridge:** one item per open request, no multi-item native
   gallery; staged composer files use `blob:` URLs and remain on the React
   viewer; cached bridge bytes are app-private temp files (not a stream provider)

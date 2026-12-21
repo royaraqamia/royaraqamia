@@ -1,0 +1,129 @@
+name: 'Android Device Tests'
+
+# Real Android runtime checks for the shell and the device viewer.
+#
+# The VPS has no `/dev/kvm` and no binder/ashmem, so it cannot run an accelerated
+# emulator. GitHub-hosted public-repository Linux runners expose nested KVM once
+# the udev rule below opens `/dev/kvm`; the emulator then boots API 35 (4 KB) and
+# the official 16 KB page-size image headless, installs the debug and test APKs
+# and runs the `androidTest` suite. Screenshots, logcat and JUnit reports are
+# uploaded as artifacts even on failure.
+#
+# Path-filtered to the native side and shared inputs the shell builds from, so a
+# web-only pull request does not spend an emulator run.
+
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'capacitor.config.ts'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'shared/contracts/**'
+      - 'shared/tokens/**'
+      - 'shared/fixtures/file-viewer/**'
+      - 'frontend/shared/file-viewer/**'
+      - 'scripts/android.mjs'
+      - 'scripts/android-device-tests.sh'
+      - 'scripts/generate-contracts.mjs'
+      - 'scripts/generate-tokens.mjs'
+      - '.github/workflows/android-device-tests.yml'
+      - '.github/actions/setup-environment/action.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-device-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  device-tests:
+    name: Device tests (${{ matrix.label }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: API 35
+            api-level: 35
+            target: google_apis
+            expected-page-size: 4096
+          - label: API 35 · 16 KB pages
+            api-level: 35
+            target: google_apis_ps16k
+            expected-page-size: 16384
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup Build Environment
+        uses: ./.github/actions/setup-environment
+        with:
+          node-version: '24'
+          cache-next: 'false'
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: 'platforms;android-36 build-tools;36.0.0'
+
+      - name: Accept the SDK licences
+        run: yes | sdkmanager --licenses > /dev/null || true
+
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Cache Gradle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
+      - name: Build debug and test APKs
+        run: |
+          npm run android:sync
+          ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+
+      - name: Run device tests on ${{ matrix.label }}
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: ${{ matrix.api-level }}
+          target: ${{ matrix.target }}
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 3072M
+          disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: bash scripts/android-device-tests.sh ${{ matrix.expected-page-size }}
+
+      - name: Upload device test artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-tests-${{ matrix.target }}
+          path: |
+            android/app/build/reports/androidTests/
+            android/app/build/outputs/androidTest-results/
+            android/app/build/outputs/device-tests/
+          if-no-files-found: ignore
+          retention-days: 14
