@@ -34,6 +34,7 @@ export const NEW_CHAT_PICKER_COPY = {
   noTeamResults: 'لا يوجد وكيل يطابق «{query}».',
   membersAria: 'قائمة الأشخاص',
   teamAria: 'قائمة الوكلاء',
+  teamShowMore: 'عرض المزيد من الوكلاء',
   membersEmpty: 'لا أعضاء ظاهرين بعد.',
   teamEmpty: 'لا وكلاء في الفريق بعد.',
   teamLoading: 'جاري تحميل الوكلاء...',
