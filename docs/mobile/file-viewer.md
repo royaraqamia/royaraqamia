@@ -1,9 +1,10 @@
 # The device file viewer: order of work
 
-**Status:** proposed 2026-12-21, awaiting owner approval. Decision:
+**Status:** accepted 2026-12-21. Decision:
 [ADR-0297](../adr/0297-the-device-file-viewer-is-native-with-isolated-renderers.md), which amends
-[ADR-0246](../adr/0246-one-viewer-draws-every-file-inside-the-app.md). This is the work order for
-making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
+[ADR-0246](../adr/0246-one-viewer-draws-every-file-inside-the-app.md). Phase 0 desk findings:
+[file-viewer-phase-0.md](file-viewer-phase-0.md); device gates there remain open. This is the work
+order for making رؤيَة رقَميَّة a native Android file viewer, not a new product route.
 
 ## Owner decisions
 
@@ -311,7 +312,8 @@ user-facing release note under `## Release note`.
   the final budgets and record any format that stays an explicit unsupported/hand-off state.
 - Exit: ADR accepted; dependency licences and 16 KB/page-size status recorded; the PDF engine
   candidate and API 26-27 decision approved; the format matrix accepted; no viewer intent filter is
-  merged in this phase.
+  merged in this phase. Desk results and open device gates:
+  [file-viewer-phase-0.md](file-viewer-phase-0.md).
 
 ### Phase 1 — Native host and native file classes
 
