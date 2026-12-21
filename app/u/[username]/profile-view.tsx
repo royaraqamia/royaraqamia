@@ -92,7 +92,7 @@ export function ProfileView({ member, posts, counts }: ProfileViewProps) {
             <MemberHandle
               as="p"
               username={member.username}
-              className="mt-1 text-sm text-muted-foreground"
+              className="mt-1 text-center text-sm text-muted-foreground"
             />
             {/* The stamp is the member's public row, so it paints in the
                 document. It is no longer suppressed on your own page: the

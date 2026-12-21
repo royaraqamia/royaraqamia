@@ -25,4 +25,12 @@ describe('MemberHandle', () => {
     expect(handle.className).toContain('text-sm');
     expect(handle.className).not.toContain('text-xs');
   });
+
+  it('lets a centered header override the default end alignment', () => {
+    render(<MemberHandle as="p" username="ahmed-muhammed" className="text-center" />);
+
+    const handle = screen.getByText('@ahmed-muhammed');
+    expect(handle.className).toContain('text-center');
+    expect(handle.className).not.toContain('text-end');
+  });
 });
