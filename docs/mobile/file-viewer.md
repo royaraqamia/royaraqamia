@@ -135,10 +135,10 @@ than advertised as working.
 - **Language and direction:** Arabic and English string resources; RTL/LTR applied at the root per
   choice. The default follows the device when it is Arabic or English, otherwise Arabic; the
   viewer's override is stored only for the viewer. This does not change the app shell's language.
-- **Theme:** System, Light and Dark choices, defaulting to System; the light palette comes from
-  `shared/tokens/tokens.json`'s existing `colorLight` source, emitted for Compose by the token
-  generator rather than hand-copied. Dark remains the product default when no viewer preference
-  exists; the app shell stays dark until a separate product decision.
+- **Theme:** System, Light and Dark choices, defaulting to System for the viewer; the light palette
+  comes from `shared/tokens/tokens.json`'s existing `colorLight` source, emitted for Compose by the
+  token generator rather than hand-copied. The existing app shell remains Arabic and dark until a
+  separate product decision.
 - **Accessibility:** TalkBack names for every control, 48 dp touch targets where the action is
   primary, visible focus, no colour-only state, AA contrast in light and dark, font scale up to
   200%, captions, reduced-motion handling and a focus order that follows reading direction.
