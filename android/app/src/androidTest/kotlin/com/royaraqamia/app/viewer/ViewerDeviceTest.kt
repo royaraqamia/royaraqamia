@@ -463,12 +463,14 @@ class ViewerDeviceTest {
             assertNotNull(waitForText("Bridge text sample from harness", 60_000))
             screenshot("viewer-bridge-harness")
         } finally {
-            runCatching { device.pressBack() }
+            val closeDeadline = SystemClock.uptimeMillis() + 10_000
+            while (bridgeDir.exists() && SystemClock.uptimeMillis() < closeDeadline) {
+                // A system error dialog or an unfocused viewer window can swallow
+                // the first Back event; retry until the viewer destroys and cleans.
+                runCatching { device.pressBack() }
+                SystemClock.sleep(500)
+            }
             runCatching { scenario.close() }
-        }
-        val deadline = SystemClock.uptimeMillis() + 5_000
-        while (bridgeDir.exists() && SystemClock.uptimeMillis() < deadline) {
-            SystemClock.sleep(100)
         }
         assertFalse("bridge cache should be removed when the viewer closes", bridgeDir.exists())
     }
