@@ -73,15 +73,18 @@ Work order: [file-viewer.md](file-viewer.md).
 
 ## Deliberately not in this slice / open gates
 
-- **Device and fixture verification:** no device or emulator is available on
-  the VPS. The codec/container matrix (MKV, MOV, 3GP, OPUS, AMR, AVI hand-off),
-  PiP enter/exit, notification-permission refusal, background/lock-screen
-  controls, service stop after task removal, and PDFium fidelity/password/
-  search/night/large/malformed fixtures still require the owner's device pass.
+- **Device and fixture verification:** the emulator CI now exercises a generated
+  WAV through the Media3 service and a generated one-page PDF with its Print
+  action on API 26/28/35/36 and 16 KB images ([device-tests.md](device-tests.md)).
+  The codec/container matrix (MKV, MOV, 3GP, OPUS, AMR, AVI hand-off), PiP
+  enter/exit, notification-permission refusal, background/lock-screen controls,
+  service stop after task removal, and PDFium fidelity/password/search/night/
+  large/malformed fixtures still require the owner's phone pass.
 - **Signed release and device numbers:** the unsigned R8 release build is
-  measured on the VPS; signing, the signed-artifact size verification and the
-  16 KB device check remain open. First-frame/start, memory and jank numbers
-  still need the reference device; the debug APK is not release-size evidence.
+  measured on the VPS; signing, signed-artifact size verification and physical
+  16 KB hardware remain open (the debug APK runs on 16 KB emulator images).
+  First-frame/start, memory and jank numbers still need the reference device;
+  the debug APK is not release-size evidence.
 - **Controls not yet exposed:** queue reordering and audio/subtitle delay are
   not implemented in this slice; Media3 1.11.1 exposes no subtitle-offset player
   API, so that item needs a separate approach or an explicit hand-off decision.

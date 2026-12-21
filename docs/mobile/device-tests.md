@@ -45,7 +45,7 @@ isolated document host and the Capacitor bridge on the emulator:
   fallback, a `file://` intent is rejected, and an invalid `.apk` shows the
   package-inspection error.
 - **APK inspection:** the installed debug APK is copied as a fixture; the
-  viewer parses it, shows the `Install` action and debug notice, and opens the
+  viewer parses it, shows the `Install` action and package details, and opens the
   confirmation dialog without installing anything.
 - **Entry points and transfer:** the Settings screen and Open link dialog open
   from their exported actions; a loopback HTTP download feeds an explicit

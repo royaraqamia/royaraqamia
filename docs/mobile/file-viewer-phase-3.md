@@ -80,12 +80,14 @@ Work order: [file-viewer.md](file-viewer.md).
 
 ## Open device and security gates
 
-- The document host's WebView isolation, CSP enforcement, Range streaming,
-  external-link dialog, Web-page mode, KaTeX/Mermaid rendering, WebView floor
-  state, API 26-27 reduced-isolation decision and offline Office/HTML fixtures
-  have not been exercised on a device or emulator (none is available on the
-  VPS). They stay explicit gates before the document path can be advertised as
-  device-verified.
+- The emulator CI exercises HTML in Safe mode, the Open as web page dialog,
+  DOCX Office preview and the absent error state in the isolated `:fileviewer`
+  host on API 26/28/35/36 and 16 KB images ([device-tests.md](device-tests.md)).
+  WebView process isolation under hostile input, CSP enforcement, Range
+  streaming, external-link dialog, Web-page mode, KaTeX/Mermaid rendering,
+  WebView floor state, the API 26-27 reduced-isolation decision, OEM WebView
+  differences and hostile/offline fixtures remain physical-phone or owner gates
+  before the document path is advertised as device-verified.
 - Folder-tree browsing UI and persisted tree grants are not implemented in
   this slice; the streamer already accepts safe sibling paths only when the
   document URI carries a tree grant. Relative assets without a tree grant show

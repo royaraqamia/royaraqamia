@@ -93,14 +93,17 @@ shared libraries are stored uncompressed in the APK.
   filters, disabled by default and toggled with `PackageManager.setComponentEnabledSetting` from
   the viewer preference. Desktop audit confirms the API shape; the chooser refresh and OEM
   behaviour need a device test before Phase 1 ships the setting.
-- **16 KB device check:** the PDFium ELF headers pass 16 KiB `PT_LOAD` alignment, but the packaged
-  APK still must be exercised on a 16 KB device/emulator. Existing native entries in the app are
-  small AndroidX helper libraries; adding PDFium is the first substantial native payload.
+- **16 KB device check:** the PDFium ELF headers pass 16 KiB `PT_LOAD` alignment, and the CI
+  emulator matrix now exercises the debug APK on API 35 and 36 `google_apis_ps16k` (16 KB page)
+  images; see [device-tests.md](device-tests.md). Existing native entries in the app are small
+  AndroidX helper libraries; adding PDFium is the first substantial native payload, so physical
+  16 KB hardware and the signed release artifact remain owner gates.
 - **Device measurement suite (not runnable here):** RMX3195 cold/warm viewer frame, image/audio/
   video start, native PDF first page, inline WebView document start, memory on the large fixtures,
   jank, PiP/picture-in-picture and background-audio lifecycle, `.env` save failure paths, APK
-  install/cancel/refusal, and the alias toggle. These match the plan's Phase 0 and Phase 1-5 exit
-  gates.
+  install/cancel/refusal, and the alias toggle. The emulator CI now covers functional versions of
+  several flows on API 26/28/35/36 and 16 KB images ([device-tests.md](device-tests.md)); the
+  RMX3195 timing, memory and jank measurements remain physical-phone gates.
 
 ## Exit checklist
 
@@ -111,8 +114,10 @@ shared libraries are stored uncompressed in the APK.
 - [x] Office preview, Markdown assets, Media3/Coil pins and ABI packaging recommendation recorded.
 - [ ] Owner accepts this report (including the API 26-27 WebView mode and two-ABI release
       packaging).
-- [ ] Device gates on the RMX3195 / a 16 KB device: PDFium fidelity and performance, WebView
-      isolation, alias toggle, media/PiP/background, install flow and final memory/start numbers.
+- [ ] Device gates on the RMX3195 / physical 16 KB hardware: PDFium fidelity and performance,
+      WebView isolation, alias toggle, media/PiP/background, install flow and final memory/start
+      numbers (functional API 26/28/35/36 and 16 KB emulator coverage runs in CI; see
+      [device-tests.md](device-tests.md)).
 - [x] No viewer intent filter or production code change merged in Phase 0.
 
 Phase 1 should not start until the owner accepts the desk findings and either runs or explicitly
