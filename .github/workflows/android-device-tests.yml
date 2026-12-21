@@ -24,6 +24,7 @@ on:
       - 'shared/fixtures/file-viewer/**'
       - 'frontend/shared/file-viewer/**'
       - 'scripts/android.mjs'
+      - 'scripts/android-device-tests.sh'
       - 'scripts/generate-contracts.mjs'
       - 'scripts/generate-tokens.mjs'
       - '.github/workflows/android-device-tests.yml'
@@ -113,26 +114,7 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
-          script: |
-            set -o pipefail
-            PAGE_SIZE="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
-            echo "Emulator page size: $PAGE_SIZE"
-            if [ "$PAGE_SIZE" != "${{ matrix.expected-page-size }}" ]; then
-              echo "Expected page size ${{ matrix.expected-page-size }}, got $PAGE_SIZE" >&2
-              exit 1
-            fi
-            ARTIFACTS=android/app/build/outputs/device-tests
-            mkdir -p "$ARTIFACTS/screenshots"
-            set +e
-            ./android/gradlew -p android :app:connectedDebugAndroidTest --console=plain
-            STATUS=$?
-            adb logcat -d > "$ARTIFACTS/logcat.txt" 2>&1 || true
-            for f in $(adb shell run-as com.royaraqamia.app ls cache/device-screenshots 2>/dev/null | tr -d '\r' | grep '\.png$' || true); do
-              adb exec-out run-as com.royaraqamia.app cat "cache/device-screenshots/$f" > "$ARTIFACTS/screenshots/$f" || true
-            done
-            adb exec-out screencap -p > "$ARTIFACTS/screenshots/final-state.png" || true
-            set -e
-            exit "$STATUS"
+          script: bash scripts/android-device-tests.sh ${{ matrix.expected-page-size }}
 
       - name: Upload device test artifacts
         if: always()
