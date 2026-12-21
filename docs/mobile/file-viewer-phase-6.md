@@ -29,15 +29,18 @@ Work order: [file-viewer.md](file-viewer.md).
   `http(s)`, refuses credentials and non-web schemes, enforces URL/data limits,
   and calls the `FileViewer` plugin once with `{ fileName, mimeType, byteSize,
 source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
-  returns `false`, leaving the React viewer fallback in place.
+  returns `false`, leaving the React viewer fallback in place. A tiny
+  `native-viewer-door.ts` check keeps browsers synchronous without importing the
+  capability table and lazy-loads the helper only in the shell, so route
+  first-load budgets are unchanged.
 - **Door wiring (gated).** `viewer-launcher.tsx` (Community post images and
   code/text doors), `generated-file-viewer.tsx` (generated CSV/QR exports),
   `chat-thread-view.tsx` and `assistant-panel.tsx` now route a tap through the
-  helper when the shared parity gate is open, and otherwise keep today's
-  synchronous React door. The React viewer code was not deleted or altered for
-  browsers. With the gate closed the existing door tests behave exactly as
-  before; opening the one fixture flag is the reversible switch after the
-  owner's measured parity pass.
+  lazy door check when the shared parity gate is open, and otherwise keep
+  today's synchronous React door. The React viewer code was not deleted or
+  altered for browsers. With the gate closed the existing door tests behave
+  exactly as before; opening the one fixture flag is the reversible switch
+  after the owner's measured parity pass.
 - **Capacitor bridge.** Added the `FileViewer` Capacitor plugin
   (`FileViewerPlugin.kt`) and registered it in `MainActivity` alongside the
   existing app plugins. It accepts only the first-party site or Capacitor
