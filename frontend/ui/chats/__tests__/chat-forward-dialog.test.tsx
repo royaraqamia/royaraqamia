@@ -5,9 +5,11 @@ import { ChatForwardDialog } from '../chat-forward-dialog';
 import type { ChatMessage, ChatConversationSummary } from '@/shared/contracts/chat';
 
 const api = vi.hoisted(() => ({
-  forwardChatMessages: vi.fn(),
   getChatThreads: vi.fn(),
   getTeamSpecialists: vi.fn(),
+}));
+const forwardApi = vi.hoisted(() => ({
+  forwardChatMessages: vi.fn(),
   searchForwardMembers: vi.fn(),
 }));
 const toast = vi.hoisted(() => ({
@@ -18,6 +20,7 @@ const toast = vi.hoisted(() => ({
 }));
 
 vi.mock('@/frontend/api/chats', () => api);
+vi.mock('@/frontend/api/chats/forward', () => forwardApi);
 vi.mock('sonner', () => ({ toast }));
 
 const directThread: ChatConversationSummary = {
@@ -108,15 +111,15 @@ describe('ChatForwardDialog', () => {
         requiredApps: [{ id: 'github', name: 'GitHub', connected: false }],
       },
     ]);
-    api.searchForwardMembers.mockResolvedValue([]);
-    api.forwardChatMessages.mockResolvedValue({
+    forwardApi.searchForwardMembers.mockResolvedValue([]);
+    forwardApi.forwardChatMessages.mockResolvedValue({
       success: true,
       results: [{ targetId: 'conversation:c-direct', success: true, conversationId: 'c-direct' }],
     });
   });
 
   it('lists existing chats and agents, and forwards to several targets at once', async () => {
-    api.forwardChatMessages.mockResolvedValueOnce({
+    forwardApi.forwardChatMessages.mockResolvedValueOnce({
       success: true,
       results: [
         { targetId: 'conversation:c-direct', success: true, conversationId: 'c-direct' },
@@ -139,7 +142,7 @@ describe('ChatForwardDialog', () => {
     fireEvent.click(send);
 
     expect(onSent).toHaveBeenCalledTimes(1);
-    expect(api.forwardChatMessages).toHaveBeenCalledWith({
+    expect(forwardApi.forwardChatMessages).toHaveBeenCalledWith({
       sourceConversationId: 'c-direct',
       messageIds: ['m-1'],
       targets: [
@@ -151,7 +154,7 @@ describe('ChatForwardDialog', () => {
   });
 
   it('opens an agent role target on demand', async () => {
-    api.forwardChatMessages.mockResolvedValueOnce({
+    forwardApi.forwardChatMessages.mockResolvedValueOnce({
       success: true,
       results: [{ targetId: 'agent:dentist', success: true, conversationId: 'c-new' }],
     });
@@ -161,7 +164,7 @@ describe('ChatForwardDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: /طبيب أسنان/ }));
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
-    expect(api.forwardChatMessages).toHaveBeenCalledWith(
+    expect(forwardApi.forwardChatMessages).toHaveBeenCalledWith(
       expect.objectContaining({
         targets: [{ kind: 'agent', specialistKey: 'dentist' }],
       })
@@ -177,7 +180,7 @@ describe('ChatForwardDialog', () => {
   });
 
   it('disables a searched member without an active chat and enables one with an active chat', async () => {
-    api.searchForwardMembers.mockResolvedValueOnce([
+    forwardApi.searchForwardMembers.mockResolvedValueOnce([
       {
         id: 'u-new',
         username: 'newbie',
@@ -212,7 +215,7 @@ describe('ChatForwardDialog', () => {
     fireEvent.click(selectable);
     fireEvent.click(screen.getByRole('button', { name: 'إرسال' }));
 
-    expect(api.forwardChatMessages).toHaveBeenCalledWith(
+    expect(forwardApi.forwardChatMessages).toHaveBeenCalledWith(
       expect.objectContaining({
         targets: [{ kind: 'conversation', conversationId: 'c-known' }],
       })
@@ -220,7 +223,7 @@ describe('ChatForwardDialog', () => {
   });
 
   it('shows a per-destination retry when one target fails', async () => {
-    api.forwardChatMessages.mockResolvedValueOnce({
+    forwardApi.forwardChatMessages.mockResolvedValueOnce({
       success: true,
       results: [{ targetId: 'conversation:c-direct', success: false, error: 'الوجهة ممتلئة' }],
     });
