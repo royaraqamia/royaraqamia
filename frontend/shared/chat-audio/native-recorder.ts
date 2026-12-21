@@ -1,4 +1,5 @@
 import { CHAT_VOICE_NOTE_MAX_MS } from '@/shared/contracts/chat-constants';
+import { isGenericVoiceNoteName, voiceNoteFileName } from './voice-file-name';
 
 /**
  * The shell's background microphone.
@@ -158,7 +159,11 @@ function fileFromBase64(payload: NativeChatRecorderPayload): File {
   for (let index = 0; index < binary.length; index += 1) {
     bytes[index] = binary.charCodeAt(index);
   }
-  return new File([bytes], payload.fileName || 'voice-note.wav', {
+  const name =
+    payload.fileName && !isGenericVoiceNoteName(payload.fileName)
+      ? payload.fileName
+      : voiceNoteFileName();
+  return new File([bytes], name, {
     type: payload.mimeType || 'audio/wav',
   });
 }

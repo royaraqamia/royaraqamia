@@ -156,7 +156,14 @@ describe('ChatStagedFiles previews', () => {
     fireEvent.click(thumbnail);
     const viewer = await screen.findByRole('dialog', { name: 'picture.png' });
     expect(within(viewer).getByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'إزالة picture.png' })).toBeInTheDocument();
+    const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    expect(
+      within(await screen.findByRole('menu')).getByRole('menuitem', {
+        name: 'إزالة picture.png',
+      })
+    ).toBeInTheDocument();
   });
 
   it('keeps a script-bearing SVG on the document tile path, never in an img', async () => {

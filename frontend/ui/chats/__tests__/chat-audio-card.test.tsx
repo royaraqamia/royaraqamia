@@ -20,7 +20,6 @@ const ATTACHMENT: ChatAttachment = {
 };
 
 let playSpy: ReturnType<typeof vi.spyOn>;
-let pauseSpy: ReturnType<typeof vi.spyOn>;
 let currentAudio: FakeAudio | null = null;
 
 beforeEach(() => {
@@ -56,9 +55,7 @@ beforeEach(() => {
     this.dispatchEvent(new Event('play'));
     return Promise.resolve();
   });
-  pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (
-    this: FakeAudio
-  ) {
+  vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(function (this: FakeAudio) {
     this.__paused = true;
     this.dispatchEvent(new Event('pause'));
   });
@@ -140,8 +137,9 @@ describe('ChatAudioCard', () => {
     );
   });
 
-  it('offers ±10s skips, sleep timer, transcript and played toggle on the inline row', async () => {
-    renderCard();
+  it('keeps secondary controls in the shared menu and marks a clip played', async () => {
+    const onDownload = vi.fn();
+    renderCard({ onDownload });
     fireEvent.click(screen.getByRole('button', { name: 'تشغيل الملف الصوتي' }));
     await waitFor(() => expect(playSpy).toHaveBeenCalled());
     expect(currentAudio).not.toBeNull();
@@ -156,27 +154,29 @@ describe('ChatAudioCard', () => {
       fireEvent.timeUpdate(audio);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'تقدّم 10 ثوانٍ' }));
-    expect(audio.__time).toBe(40);
-    fireEvent.click(screen.getByRole('button', { name: 'رجوع 10 ثوانٍ' }));
-    expect(audio.__time).toBe(30);
-
+    expect(screen.queryByRole('button', { name: 'تقدّم 10 ثوانٍ' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'مؤقت النوم' })).toBeNull();
     expect(screen.queryByText('جولة في المدينة')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'عرض النص' }));
+
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف tour.mp3' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'عرض النص' }));
     expect(screen.getByText('جولة في المدينة')).toBeInTheDocument();
 
-    expect(screen.getByRole('button', { name: 'تعليم كمستمع' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'تعليم كمستمع' }));
-    expect(screen.getByRole('button', { name: 'تعليم كغير مستمع' })).toBeInTheDocument();
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'تعليم كمستمع' }));
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'مؤقت النوم' }), {
-      target: { value: '5' },
-    });
-    expect(screen.getByRole('combobox', { name: 'مؤقت النوم' })).toHaveValue('5');
-    expect(pauseSpy).not.toHaveBeenCalled();
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    expect(await screen.findByRole('menuitem', { name: 'تعليم كغير مستمع' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'حفظ' }));
+    expect(onDownload).toHaveBeenCalledTimes(1);
   });
 
-  it('adds ±10s, transcript and played controls to the voice note row', async () => {
+  it('adds transcript, played and open-player actions to the voice note menu', async () => {
+    const onOpen = vi.fn();
     const voice: ChatAttachment = {
       id: 'voice-1',
       fileName: 'voice.wav',
@@ -193,6 +193,7 @@ describe('ChatAudioCard', () => {
           mine
           resolveUrl={async () => 'blob:voice'}
           transcript="رسالة صوتية"
+          onOpen={onOpen}
         />
       </ChatAudioProvider>
     );
@@ -209,14 +210,24 @@ describe('ChatAudioCard', () => {
       fireEvent.timeUpdate(audio);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'تقدّم 10 ثوانٍ' }));
-    expect(audio.__time).toBe(22);
-    fireEvent.click(screen.getByRole('button', { name: 'رجوع 10 ثوانٍ' }));
-    expect(audio.__time).toBe(12);
+    expect(screen.queryByRole('button', { name: 'تقدّم 10 ثوانٍ' })).toBeNull();
+    expect(screen.queryByRole('combobox', { name: 'مؤقت النوم' })).toBeNull();
 
-    expect(screen.getByRole('combobox', { name: 'مؤقت النوم' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'عرض النص' }));
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتية' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    expect(await screen.findByRole('menuitem', { name: 'فتح في المشغّل' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'فتح في المشغّل' }));
+    expect(onOpen).toHaveBeenCalledTimes(1);
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'عرض النص' }));
     expect(screen.getByText('رسالة صوتية')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'تعليم كمستمع' })).toBeInTheDocument();
+
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    expect(await screen.findByRole('menuitem', { name: 'تعليم كمستمع' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'السرعة 1x' })).toBeInTheDocument();
   });
 });

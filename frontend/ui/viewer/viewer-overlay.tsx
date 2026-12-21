@@ -13,6 +13,7 @@ import {
 import type { ChatPeer } from '@/shared/contracts/chat';
 import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import { FILE_VIEWER_INLINE_COPY } from './file-viewer-inline-copy';
+import { saveDownload } from '@/frontend/shared/download';
 
 /**
  * The reader's controls for a file that has no chat attachment row: a
@@ -47,8 +48,10 @@ export function ViewerOverlay({
   const [notice, setNotice] = useState<string | null>(null);
 
   async function download(item: FileViewerItem) {
-    const url = await item.resolveUrl();
-    if (url) window.location.assign(url);
+    const url =
+      (item.resolveDownloadUrl && (await item.resolveDownloadUrl())) ?? (await item.resolveUrl());
+    if (!url) throw new Error('download unavailable');
+    await saveDownload({ url, fileName: item.fileName, mimeType: item.mimeType });
   }
 
   async function forwardTo(peer: ChatPeer) {
@@ -83,7 +86,10 @@ export function ViewerOverlay({
         items={items}
         index={index}
         onIndexChange={onIndexChange}
-        onDownload={(item) => (onDownload ? void onDownload(item) : void download(item))}
+        onDownload={(item) => {
+          if (onDownload) return onDownload(item);
+          return download(item);
+        }}
         onForward={setForwardItem}
       />
 

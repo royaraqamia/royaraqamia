@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Download,
+  EllipsisVertical,
   Forward,
   Info,
   Loader2,
@@ -19,6 +20,10 @@ import {
 
 import { fetchAuthorized } from '@/frontend/transport/http';
 import { formatAttachmentSize } from '@/frontend/shared/format-bytes';
+import { isGenericVoiceNoteName } from '@/frontend/shared/chat-audio/voice-file-name';
+import { markMediaPlayed } from '@/frontend/shared/media-progress';
+import { useMediaProgress } from '@/frontend/shared/use-media-progress';
+import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
 
 import {
   Dialog,
@@ -26,6 +31,13 @@ import {
   DialogDescription,
   DialogTitle,
 } from '@/frontend/ui/primitives/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/frontend/ui/primitives/dropdown-menu';
 import {
   FILE_VIEWER_TEXT_MAX_BYTES,
   fileViewerKind,
@@ -79,6 +91,32 @@ function formatMetadataDate(value: string): string {
   } catch {
     return date.toISOString();
   }
+}
+
+/** A voice note's stored placeholder name is not what the member should read. */
+function viewerTitle(item: FileViewerItem): string {
+  return isGenericVoiceNoteName(item.fileName) ? FILE_VIEWER_COPY.voiceNote : item.fileName;
+}
+
+function audioQueueLabel(item: FileViewerItem): string {
+  if (!isGenericVoiceNoteName(item.fileName)) return item.fileName;
+  return [
+    FILE_VIEWER_COPY.voiceNote,
+    item.senderName?.trim() || null,
+    item.createdAt ? formatMetadataDate(item.createdAt) : null,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ');
+}
+
+function PlayedMenuItem({ id }: { id: string }) {
+  const progress = useMediaProgress(id);
+  const played = progress?.completed === true;
+  return (
+    <DropdownMenuItem onSelect={() => markMediaPlayed(id, !played)}>
+      {played ? AUDIO_CONTROLS_COPY.markUnplayed : AUDIO_CONTROLS_COPY.markPlayed}
+    </DropdownMenuItem>
+  );
 }
 
 interface DocumentTextResponse {
@@ -159,7 +197,14 @@ export function FileViewer({
     () =>
       items.flatMap((entry, galleryIndex) =>
         fileViewerKind(entry.mimeType, entry.fileName) === 'audio'
-          ? [{ id: entry.id, fileName: entry.fileName, galleryIndex }]
+          ? [
+              {
+                id: entry.id,
+                fileName: entry.fileName,
+                label: audioQueueLabel(entry),
+                galleryIndex,
+              },
+            ]
           : []
       ),
     [items]
@@ -296,7 +341,9 @@ export function FileViewer({
   }, [open, item, kind, reloadKey]);
 
   useEffect(() => {
-    if (!open) return;
+    // Only the picture gallery pages with arrow keys; a video, audio player or
+    // PDF owns its own transport keys.
+    if (!open || kind !== 'image') return;
     const onKey = (event: KeyboardEvent) => {
       // The PDF toolbar and search live inside the viewer; arrow keys there
       // belong to the field or the document, not the gallery behind it.
@@ -320,10 +367,16 @@ export function FileViewer({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, goNext, goPrevious]);
+  }, [open, kind, goNext, goPrevious]);
 
   const visual = kind === 'image' || kind === 'video' || kind === 'pdf';
   const needsText = kind === 'code' || kind === 'document';
+  const displayTitle = item ? viewerTitle(item) : FILE_VIEWER_COPY.attachment;
+  const hasInfo = Boolean(
+    item && (item.senderName || item.createdAt || item.byteSize > 0 || (item.width && item.height))
+  );
+  const showFooterNav = items.length > 1 && kind !== 'audio';
+  const showZoom = kind === 'image' && isZoomed;
 
   async function copyText() {
     if (!text || !navigator.clipboard?.writeText) return;
@@ -401,7 +454,7 @@ export function FileViewer({
             id={item.id}
             conversationId={item.conversationId}
             url={url!}
-            name={item.fileName}
+            name={viewerTitle(item)}
             transcript={item.transcript}
             queue={audioQueue}
             onSelectQueue={onIndexChange}
@@ -470,9 +523,7 @@ export function FileViewer({
         phone="sheet"
         className="gap-0 overflow-hidden p-0 sm:max-w-none sm:h-dvh"
       >
-        <DialogTitle className="sr-only">
-          {item?.fileName ?? FILE_VIEWER_COPY.attachment}
-        </DialogTitle>
+        <DialogTitle className="sr-only">{displayTitle}</DialogTitle>
         <DialogDescription className="sr-only">{FILE_VIEWER_COPY.attachment}</DialogDescription>
 
         <header className="flex shrink-0 items-center gap-2 border-b border-border/60 px-3 py-2 safe-area-inset-top">
@@ -484,79 +535,87 @@ export function FileViewer({
           >
             <X className="size-5" />
           </button>
-          <span className="min-w-0 flex-1 truncate text-sm" title={item?.fileName}>
-            {item?.fileName}
+          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={displayTitle}>
+            {displayTitle}
           </span>
-          {item &&
-          (item.senderName ||
-            item.createdAt ||
-            item.byteSize > 0 ||
-            (item.width && item.height)) ? (
-            <button
-              type="button"
-              onClick={() => setInfoOpen((current) => !current)}
-              aria-label={FILE_VIEWER_COPY.fileInfo}
-              aria-expanded={infoOpen}
-              title={FILE_VIEWER_COPY.fileInfo}
-              className={`rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                infoOpen ? 'bg-accent text-foreground' : ''
-              }`}
-            >
-              <Info className="size-5" />
-            </button>
+          {item ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={FILE_VIEWER_COPY.fileActions}
+                  title={FILE_VIEWER_COPY.fileActions}
+                  className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <EllipsisVertical className="size-5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {kind === 'image' ? (
+                  <>
+                    <DropdownMenuItem onSelect={zoomIn}>
+                      <Plus aria-hidden="true" />
+                      {FILE_VIEWER_COPY.zoomIn}
+                    </DropdownMenuItem>
+                    {isZoomed ? (
+                      <>
+                        <DropdownMenuItem onSelect={zoomOut}>
+                          <Minus aria-hidden="true" />
+                          {FILE_VIEWER_COPY.zoomOut}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onSelect={resetZoom}>
+                          <RotateCcw aria-hidden="true" />
+                          {FILE_VIEWER_COPY.resetZoom}
+                        </DropdownMenuItem>
+                      </>
+                    ) : null}
+                    <DropdownMenuSeparator />
+                  </>
+                ) : null}
+                {hasInfo ? (
+                  <DropdownMenuItem onSelect={() => setInfoOpen((current) => !current)}>
+                    <Info aria-hidden="true" />
+                    {FILE_VIEWER_COPY.fileInfo}
+                  </DropdownMenuItem>
+                ) : null}
+                {kind === 'audio' || kind === 'video' ? <PlayedMenuItem id={item.id} /> : null}
+                {onJumpToMessage && item.messageId ? (
+                  <DropdownMenuItem onSelect={() => onJumpToMessage(item)}>
+                    <MessageSquare aria-hidden="true" />
+                    {FILE_VIEWER_COPY.jumpToMessage}
+                  </DropdownMenuItem>
+                ) : null}
+                {needsText && text ? (
+                  <DropdownMenuItem onSelect={() => void copyText()}>
+                    {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                    {copied ? FILE_VIEWER_COPY.copied : FILE_VIEWER_COPY.copy}
+                  </DropdownMenuItem>
+                ) : null}
+                {onForward ? (
+                  <DropdownMenuItem onSelect={() => void onForward(item)}>
+                    <Forward aria-hidden="true" />
+                    {FILE_VIEWER_COPY.forward}
+                  </DropdownMenuItem>
+                ) : null}
+                {onDownload ? (
+                  <DropdownMenuItem onSelect={() => void downloadItem(item)}>
+                    <Download aria-hidden="true" />
+                    {FILE_VIEWER_COPY.download}
+                  </DropdownMenuItem>
+                ) : null}
+                {onRemove ? (
+                  <DropdownMenuItem
+                    variant="destructive"
+                    aria-label={`${FILE_VIEWER_COPY.remove} ${item.fileName}`}
+                    onSelect={() => onRemove(item)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    {FILE_VIEWER_COPY.remove}
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuContent>
+            </DropdownMenu>
           ) : null}
-          {onJumpToMessage && item?.messageId && (
-            <button
-              type="button"
-              onClick={() => onJumpToMessage(item)}
-              aria-label={FILE_VIEWER_COPY.jumpToMessage}
-              title={FILE_VIEWER_COPY.jumpToMessage}
-              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <MessageSquare className="size-5" />
-            </button>
-          )}
-          {needsText && text && (
-            <button
-              type="button"
-              onClick={() => void copyText()}
-              aria-label={FILE_VIEWER_COPY.copy}
-              title={copied ? FILE_VIEWER_COPY.copied : FILE_VIEWER_COPY.copy}
-              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              {copied ? <Check className="size-5" /> : <Copy className="size-5" />}
-            </button>
-          )}
-          {onForward && item && (
-            <button
-              type="button"
-              onClick={() => void onForward(item)}
-              aria-label={FILE_VIEWER_COPY.forward}
-              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Forward className="size-5" />
-            </button>
-          )}
-          {onDownload && item && (
-            <button
-              type="button"
-              onClick={() => void downloadItem(item)}
-              aria-label={FILE_VIEWER_COPY.download}
-              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Download className="size-5" />
-            </button>
-          )}
-          {onRemove && item && (
-            <button
-              type="button"
-              onClick={() => onRemove(item)}
-              aria-label={`${FILE_VIEWER_COPY.remove} ${item.fileName}`}
-              className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <Trash2 className="size-5" />
-            </button>
-          )}
         </header>
 
         {infoOpen && item ? (
@@ -609,74 +668,76 @@ export function FileViewer({
 
         <div className="relative min-h-0 flex-1 overflow-hidden">{renderStage()}</div>
 
-        <ViewerGalleryStrip
-          items={items}
-          index={index}
-          resolveItem={resolveItem}
-          onSelect={onIndexChange}
-        />
+        {kind === 'image' ? (
+          <ViewerGalleryStrip
+            items={items}
+            index={index}
+            resolveItem={resolveItem}
+            onSelect={onIndexChange}
+          />
+        ) : null}
 
-        <footer className="flex shrink-0 items-center justify-center gap-3 border-t border-border/60 px-3 py-2 safe-area-inset-bottom">
-          {items.length > 1 && (
-            <>
-              <button
-                type="button"
-                onClick={goPrevious}
-                disabled={!hasPrevious}
-                aria-label={FILE_VIEWER_COPY.previous}
-                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        {showFooterNav || showZoom ? (
+          <footer className="flex shrink-0 items-center justify-center gap-3 border-t border-border/60 px-3 py-2 safe-area-inset-bottom">
+            {showFooterNav ? (
+              <>
+                <button
+                  type="button"
+                  onClick={goPrevious}
+                  disabled={!hasPrevious}
+                  aria-label={FILE_VIEWER_COPY.previous}
+                  className="rounded-full p-2 disabled:opacity-30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span aria-hidden="true">‹</span>
+                </button>
+                <span className="text-xs text-muted-foreground">
+                  {index + 1} {FILE_VIEWER_COPY.of} {items.length}
+                </span>
+                <button
+                  type="button"
+                  onClick={goNext}
+                  disabled={!hasNext}
+                  aria-label={FILE_VIEWER_COPY.next}
+                  className="rounded-full p-2 disabled:opacity-30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <span aria-hidden="true">›</span>
+                </button>
+              </>
+            ) : null}
+            {showZoom ? (
+              <div
+                className="flex items-center gap-1"
+                role="group"
+                aria-label={FILE_VIEWER_COPY.zoom}
               >
-                <span aria-hidden="true">‹</span>
-              </button>
-              <span className="text-xs text-muted-foreground">
-                {index + 1} {FILE_VIEWER_COPY.of} {items.length}
-              </span>
-              <button
-                type="button"
-                onClick={goNext}
-                disabled={!hasNext}
-                aria-label={FILE_VIEWER_COPY.next}
-                className="rounded-full p-2 disabled:opacity-30 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <span aria-hidden="true">›</span>
-              </button>
-            </>
-          )}
-          {kind === 'image' && (
-            <div
-              className="flex items-center gap-1"
-              role="group"
-              aria-label={FILE_VIEWER_COPY.zoomIn}
-            >
-              <button
-                type="button"
-                onClick={zoomOut}
-                disabled={!isZoomed}
-                aria-label={FILE_VIEWER_COPY.zoomOut}
-                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Minus className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={resetZoom}
-                disabled={!isZoomed}
-                aria-label={FILE_VIEWER_COPY.resetZoom}
-                className="rounded-full p-2 hover:bg-accent disabled:opacity-30 disabled:hover:bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <RotateCcw className="size-4" />
-              </button>
-              <button
-                type="button"
-                onClick={zoomIn}
-                aria-label={FILE_VIEWER_COPY.zoomIn}
-                className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <Plus className="size-4" />
-              </button>
-            </div>
-          )}
-        </footer>
+                <button
+                  type="button"
+                  onClick={zoomOut}
+                  aria-label={FILE_VIEWER_COPY.zoomOut}
+                  className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Minus className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={resetZoom}
+                  aria-label={FILE_VIEWER_COPY.resetZoom}
+                  className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <RotateCcw className="size-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={zoomIn}
+                  aria-label={FILE_VIEWER_COPY.zoomIn}
+                  className="rounded-full p-2 hover:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  <Plus className="size-4" />
+                </button>
+              </div>
+            ) : null}
+          </footer>
+        ) : null}
       </DialogContent>
     </Dialog>
   );

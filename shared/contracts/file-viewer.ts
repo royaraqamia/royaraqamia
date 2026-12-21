@@ -66,6 +66,12 @@ export interface FileViewerItem {
   senderName?: string | null;
   createdAt?: string | null;
   resolveUrl: () => Promise<string | null>;
+  /**
+   * The attachment-disposition URL for an explicit save. Absent when the
+   * surface's `onDownload` owns the save; otherwise the viewer falls back to
+   * `resolveUrl` and a browser download anchor.
+   */
+  resolveDownloadUrl?: () => Promise<string | null>;
 }
 
 /**

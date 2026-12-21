@@ -1668,6 +1668,80 @@ describe('ChatService.attachmentUrl', () => {
       status: 404,
     });
   });
+
+  it('forces an attachment disposition for an inline image on an explicit download', async () => {
+    const signedUrl = vi.fn(async () => 'https://storage.test/signed');
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+        findAttachmentInConversation: vi.fn(async () =>
+          attachmentRecord({
+            storagePath: 'c-1/u-1/photo.png',
+            fileName: 'photo.png',
+            mimeType: 'image/png',
+          })
+        ),
+      },
+      {
+        attachments: {
+          signedUrl,
+          download: vi.fn(async () => null),
+          upload: vi.fn(async () => true),
+          remove: vi.fn(async () => undefined),
+        },
+      }
+    );
+
+    const file = await service.attachmentUrl(me, 'c-1', 'a-1', true);
+
+    expect(file.inline).toBe(false);
+    expect(signedUrl).toHaveBeenCalledWith('c-1/u-1/photo.png', 'photo.png');
+  });
+});
+
+describe('ChatService.mediaUrl', () => {
+  it('signs a generated file for download with a printable leaf name', async () => {
+    const signedUrl = vi.fn(async () => 'https://storage.test/signed');
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+      },
+      {
+        attachments: {
+          signedUrl,
+          download: vi.fn(async () => null),
+          upload: vi.fn(async () => true),
+          remove: vi.fn(async () => undefined),
+        },
+      }
+    );
+
+    await expect(
+      service.mediaUrl(me, 'c-1', 'c-1/u-1/generated.png', '../folder/تقرير.pdf')
+    ).resolves.toBe('https://storage.test/signed');
+    expect(signedUrl).toHaveBeenCalledWith('c-1/u-1/generated.png', 'تقرير.pdf');
+  });
+
+  it('leaves generated media inline when no download name is asked for', async () => {
+    const signedUrl = vi.fn(async () => 'https://storage.test/signed');
+    const { service } = makeRepository(
+      {
+        findParticipants: vi.fn(async () => myMembership),
+      },
+      {
+        attachments: {
+          signedUrl,
+          download: vi.fn(async () => null),
+          upload: vi.fn(async () => true),
+          remove: vi.fn(async () => undefined),
+        },
+      }
+    );
+
+    await service.mediaUrl(me, 'c-1', 'c-1/u-1/generated.png');
+
+    expect(signedUrl).toHaveBeenCalledWith('c-1/u-1/generated.png', null);
+  });
 });
 
 describe('ChatService.attachmentUrls', () => {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
   CircleAlert,
   Download,
@@ -31,6 +31,15 @@ export const CHAT_INLINE_COPY = {
 
 export type InlineTransferState = 'uploading' | 'failed';
 
+/** One extra row in the shared inline menu, owned by the card. */
+export interface ChatMenuAction {
+  key: string;
+  label: string;
+  icon: ReactNode;
+  onSelect: () => void;
+  pressed?: boolean;
+}
+
 /**
  * The one context menu every inline card carries: forward, save and
  * jump-to-message, with the same labels and ordering on images, video, audio,
@@ -40,6 +49,7 @@ export function ChatInlineMenu({
   onSave,
   onForward,
   onJump,
+  actions,
   tone = 'default',
   label,
   className,
@@ -47,7 +57,8 @@ export function ChatInlineMenu({
   onSave?: () => void;
   onForward?: () => void;
   onJump?: () => void;
-  tone?: 'default' | 'overlay';
+  actions?: readonly ChatMenuAction[];
+  tone?: 'default' | 'overlay' | 'onPrimary';
   /** The file's name, so the trigger's accessible name identifies the card. */
   label?: string;
   className?: string;
@@ -74,7 +85,7 @@ export function ChatInlineMenu({
     };
   }, [open]);
 
-  if (!onSave && !onForward && !onJump) return null;
+  if (!onSave && !onForward && !onJump && !actions?.length) return null;
   const triggerLabel = [CHAT_INLINE_COPY.moreActions, label?.trim()].filter(Boolean).join(' ');
   const itemClass =
     'flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-start text-xs font-medium text-popover-foreground hover:bg-accent focus-visible:bg-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
@@ -105,7 +116,9 @@ export function ChatInlineMenu({
           'grid size-7 place-items-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           tone === 'overlay'
             ? 'bg-black/65 text-white hover:bg-black/80'
-            : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+            : tone === 'onPrimary'
+              ? 'text-primary-foreground/80 hover:bg-primary-foreground/15 hover:text-primary-foreground'
+              : 'text-muted-foreground hover:bg-accent hover:text-foreground',
           className
         )}
       >
@@ -117,6 +130,19 @@ export function ChatInlineMenu({
           aria-label={triggerLabel}
           className="absolute end-0 top-full z-50 mt-1 flex min-w-44 flex-col gap-0.5 rounded-xl border border-border/60 bg-popover p-1 text-popover-foreground shadow-xl shadow-black/30"
         >
+          {actions?.map((action) => (
+            <button
+              key={action.key}
+              type="button"
+              role="menuitem"
+              aria-pressed={action.pressed}
+              onClick={run(action.onSelect)}
+              className={itemClass}
+            >
+              {action.icon}
+              {action.label}
+            </button>
+          ))}
           {onForward ? (
             <button type="button" role="menuitem" onClick={run(onForward)} className={itemClass}>
               <Forward size={14} aria-hidden="true" />

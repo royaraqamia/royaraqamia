@@ -1,17 +1,7 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type SyntheticEvent } from 'react';
-import {
-  CheckCircle2,
-  FileText,
-  ListMusic,
-  Pause,
-  Play,
-  RotateCcw,
-  RotateCw,
-  SkipBack,
-  SkipForward,
-} from 'lucide-react';
+import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
+import { FileText, ListMusic, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import { cachedPeaks, decodeChatAudio, rememberPeaks } from '@/frontend/shared/chat-audio/peaks';
@@ -23,9 +13,8 @@ import {
 } from '@/frontend/shared/media-progress';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import {
-  MediaPlayedButton,
+  AudioSpeedSelect,
   SleepTimerSelect,
-  usePlayedIds,
   useSleepTimer,
 } from '@/frontend/ui/chat-audio/audio-controls';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
@@ -39,6 +28,8 @@ const NO_QUEUE: readonly ViewerAudioQueueItem[] = [];
 export interface ViewerAudioQueueItem {
   readonly id: string;
   readonly fileName: string;
+  /** A human label when the stored name is a shared placeholder. */
+  readonly label?: string;
   /** Index in the FileViewer gallery, so choosing a row moves the viewer too. */
   readonly galleryIndex: number;
 }
@@ -88,6 +79,7 @@ export function ViewerAudio({
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [peaks, setPeaks] = useState<number[]>(() => cachedPeaks(id) ?? []);
   const [showTranscript, setShowTranscript] = useState(false);
+  const [queueOpen, setQueueOpen] = useState(false);
 
   const positionRef = useRef(0);
   const durationRef = useRef(0);
@@ -101,8 +93,6 @@ export function ViewerAudio({
   });
 
   const queueItems = queue ?? NO_QUEUE;
-  const queueIds = useMemo(() => queueItems.map((item) => item.id), [queueItems]);
-  const playedIds = usePlayedIds(queueIds);
   const activeQueueIndex = queueItems.findIndex((item) => item.id === id);
   const transcriptText = transcript?.trim() ? transcript.trim() : null;
 
@@ -129,6 +119,7 @@ export function ViewerAudio({
     setSpeed(1);
     setNativeState(null);
     setShowTranscript(false);
+    setQueueOpen(false);
     const saved = readMediaProgress(id);
     const resume = resumePositionMs(saved, saved?.durationMs ?? 0);
     pendingResumeRef.current = resume;
@@ -374,9 +365,9 @@ export function ViewerAudio({
     <div className="dialog-scrollbar flex h-full w-full flex-col items-center overflow-y-auto p-4 sm:p-6">
       <div className="my-auto flex w-full max-w-2xl flex-col gap-3">
         <div className="flex flex-col gap-5 rounded-2xl border border-border/60 bg-card/70 p-5 sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center justify-between gap-2">
             <div className="flex min-w-0 flex-1 items-baseline gap-2">
-              <span className="min-w-0 truncate text-xs font-bold text-foreground" title={name}>
+              <span className="min-w-0 truncate text-sm font-bold text-foreground" title={name}>
                 {name}
               </span>
               <span
@@ -386,66 +377,24 @@ export function ViewerAudio({
                 {clock(shownPositionMs)} / {clock(shownDurationMs)}
               </span>
             </div>
-            <div className="flex shrink-0 items-center gap-1">
-              {queueItems.length > 1 ? (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const previous = queueItems[activeQueueIndex - 1];
-                      if (previous) onSelectQueue?.(previous.galleryIndex);
-                    }}
-                    disabled={activeQueueIndex <= 0}
-                    aria-label={AUDIO_CONTROLS_COPY.previousTrack}
-                    title={AUDIO_CONTROLS_COPY.previousTrack}
-                    className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <SkipBack size={15} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = queueItems[activeQueueIndex + 1];
-                      if (next) onSelectQueue?.(next.galleryIndex);
-                    }}
-                    disabled={activeQueueIndex < 0 || activeQueueIndex >= queueItems.length - 1}
-                    aria-label={AUDIO_CONTROLS_COPY.nextTrack}
-                    title={AUDIO_CONTROLS_COPY.nextTrack}
-                    className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-                  >
-                    <SkipForward size={15} aria-hidden="true" />
-                  </button>
-                </>
-              ) : null}
-              {transcriptText ? (
-                <button
-                  type="button"
-                  onClick={() => setShowTranscript((current) => !current)}
-                  aria-label={
-                    showTranscript
-                      ? AUDIO_CONTROLS_COPY.transcriptHide
-                      : AUDIO_CONTROLS_COPY.transcriptShow
-                  }
-                  aria-expanded={showTranscript}
-                  title={
-                    showTranscript
-                      ? AUDIO_CONTROLS_COPY.transcriptHide
-                      : AUDIO_CONTROLS_COPY.transcriptShow
-                  }
-                  className={`grid size-8 place-items-center rounded-full hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                    showTranscript ? 'bg-accent text-foreground' : 'text-muted-foreground'
-                  }`}
-                >
-                  <FileText size={15} aria-hidden="true" />
-                </button>
-              ) : null}
-              <MediaPlayedButton
-                id={id}
-                onToggled={(nowPlayed) => {
-                  if (!nowPlayed) seek(0);
-                }}
-              />
-            </div>
+            {transcriptText ? (
+              <button
+                type="button"
+                onClick={() => setShowTranscript((current) => !current)}
+                aria-label={
+                  showTranscript
+                    ? AUDIO_CONTROLS_COPY.transcriptHide
+                    : AUDIO_CONTROLS_COPY.transcriptShow
+                }
+                aria-expanded={showTranscript}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <FileText size={13} aria-hidden="true" />
+                {showTranscript
+                  ? AUDIO_CONTROLS_COPY.transcriptHide
+                  : AUDIO_CONTROLS_COPY.transcriptShow}
+              </button>
+            ) : null}
           </div>
 
           <div className="flex items-center gap-3" dir="ltr">
@@ -492,27 +441,13 @@ export function ViewerAudio({
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <div
-              className="flex items-center gap-2"
-              role="group"
-              aria-label={FILE_VIEWER_COPY.speed}
-            >
+            <div className="flex items-center gap-2">
               <span>{FILE_VIEWER_COPY.speed}</span>
-              {SPEEDS.map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => chooseSpeed(value)}
-                  aria-pressed={shownSpeed === value}
-                  className={`font-digits rounded-full border px-3 py-1 tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                    shownSpeed === value
-                      ? 'border-primary bg-primary/15 text-foreground'
-                      : 'border-border/60 hover:text-foreground'
-                  }`}
-                >
-                  {value}x
-                </button>
-              ))}
+              <AudioSpeedSelect
+                value={shownSpeed}
+                options={SPEEDS}
+                onChange={(value) => chooseSpeed(value as (typeof SPEEDS)[number])}
+              />
             </div>
             <SleepTimerSelect value={sleepMinutes} onChange={setSleepMinutes} />
           </div>
@@ -596,9 +531,14 @@ export function ViewerAudio({
         {queueItems.length > 1 ? (
           <section
             aria-label={AUDIO_CONTROLS_COPY.queue}
-            className="rounded-2xl border border-border/60 bg-card/60 p-3"
+            className="rounded-2xl border border-border/60 bg-card/60 p-2"
           >
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <button
+              type="button"
+              onClick={() => setQueueOpen((current) => !current)}
+              aria-expanded={queueOpen}
+              className="flex w-full items-center justify-between gap-2 rounded-xl px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            >
               <span className="inline-flex items-center gap-1.5 font-medium">
                 <ListMusic size={14} aria-hidden="true" />
                 {AUDIO_CONTROLS_COPY.queue}
@@ -607,35 +547,38 @@ export function ViewerAudio({
                 {(activeQueueIndex >= 0 ? activeQueueIndex : 0) + 1} {FILE_VIEWER_COPY.of}{' '}
                 {queueItems.length}
               </span>
-            </div>
-            <ul className="mt-2 flex max-h-48 flex-col gap-0.5 overflow-y-auto">
-              {queueItems.map((item) => {
-                const active = item.id === id;
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => onSelectQueue?.(item.galleryIndex)}
-                      aria-current={active ? 'true' : undefined}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                        active
-                          ? 'bg-primary/15 font-medium text-foreground'
-                          : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-                      }`}
-                    >
-                      <span className="min-w-0 truncate">{item.fileName}</span>
-                      {playedIds.has(item.id) ? (
-                        <CheckCircle2
-                          size={13}
-                          className="shrink-0 text-primary"
+            </button>
+            {queueOpen ? (
+              <ul className="mt-1 flex max-h-48 flex-col gap-0.5 overflow-y-auto">
+                {queueItems.map((item, index) => {
+                  const active = item.id === id;
+                  return (
+                    <li key={item.id}>
+                      <button
+                        type="button"
+                        onClick={() => onSelectQueue?.(item.galleryIndex)}
+                        aria-current={active ? 'true' : undefined}
+                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-start text-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
+                          active
+                            ? 'bg-primary/15 font-medium text-foreground'
+                            : 'text-muted-foreground hover:bg-accent hover:text-foreground'
+                        }`}
+                      >
+                        <span
+                          className="font-digits w-5 shrink-0 tabular-nums opacity-60"
                           aria-hidden="true"
-                        />
-                      ) : null}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+                        >
+                          {index + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">
+                          {item.label ?? item.fileName}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </section>
         ) : null}
       </div>

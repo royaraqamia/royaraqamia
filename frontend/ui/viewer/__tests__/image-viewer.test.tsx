@@ -156,17 +156,24 @@ describe('image gallery polish', () => {
     await screen.findByRole('img', { name: 'shot.png' });
     fireEvent.load(screen.getByRole('img', { name: 'shot.png' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'معلومات الملف' }));
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'معلومات الملف' }));
     const info = screen.getByRole('region', { name: 'معلومات الملف' });
     expect(info).toHaveTextContent('نور');
     expect(info).toHaveTextContent('800 × 600');
     expect(info).toHaveTextContent('2 ك.ب');
 
-    fireEvent.click(screen.getByRole('button', { name: 'تنزيل' }));
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'تنزيل' }));
     await waitFor(() => expect(onDownload).toHaveBeenCalledWith(item));
     expect(await screen.findByRole('status')).toHaveTextContent('تم بدء التنزيل');
 
-    fireEvent.click(screen.getByRole('button', { name: 'الانتقال إلى الرسالة' }));
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'الانتقال إلى الرسالة' }));
     expect(onJumpToMessage).toHaveBeenCalledWith(item);
   });
 
@@ -187,7 +194,10 @@ describe('image gallery polish', () => {
     );
     await screen.findByRole('img', { name: 'broken-download.png' });
     fireEvent.load(screen.getByRole('img', { name: 'broken-download.png' }));
-    fireEvent.click(screen.getByRole('button', { name: 'تنزيل' }));
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'تنزيل' }));
     expect(await screen.findByRole('status')).toHaveTextContent('تعذّر التنزيل');
   });
 });

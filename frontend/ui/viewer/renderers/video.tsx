@@ -11,13 +11,12 @@ import {
 } from 'react';
 import {
   AudioLines,
-  Captions,
   CheckCircle2,
+  EllipsisVertical,
   Loader2,
   Maximize,
   Minimize,
   Pause,
-  PictureInPicture2,
   Play,
   RefreshCw,
   RotateCcw,
@@ -31,6 +30,17 @@ import {
   resumePositionMs,
   saveMediaPosition,
 } from '@/frontend/shared/media-progress';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/frontend/ui/primitives/dropdown-menu';
 import type { ChatAudioPlayer } from '@/frontend/shared/chat-audio/player';
 import type { FileViewerTextTrack } from '@/shared/contracts/file-viewer';
 import { FILE_VIEWER_COPY } from '../file-viewer-copy';
@@ -84,7 +94,7 @@ function trackLabel(
   return `${FILE_VIEWER_COPY.captions} ${index + 1}`;
 }
 
-function syncMediaPositionState(positionMs: number, durationMs: number): void {
+function syncMediaPositionState(positionMs: number, durationMs: number, playbackRate = 1): void {
   if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
   const session = navigator.mediaSession;
   if (typeof session.setPositionState !== 'function') return;
@@ -93,7 +103,7 @@ function syncMediaPositionState(positionMs: number, durationMs: number): void {
     session.setPositionState({
       duration: durationMs / 1_000,
       position: Math.min(durationMs, Math.max(0, positionMs)) / 1_000,
-      playbackRate: 1,
+      playbackRate,
     });
   } catch {
     // Some browsers reject a position state before metadata is ready.
@@ -311,7 +321,7 @@ export function ViewerVideo({
         }
       }
     }
-    syncMediaPositionState(next, duration);
+    syncMediaPositionState(next, duration, speedRef.current);
   }, []);
 
   const seekBy = useCallback(
@@ -734,7 +744,7 @@ export function ViewerVideo({
     positionRef.current = position;
     setPositionMs(position);
     updateBuffered(video);
-    syncMediaPositionState(position, durationRef.current);
+    syncMediaPositionState(position, durationRef.current, speedRef.current);
     if (playingRef.current && Date.now() - lastSavedRef.current > SAVE_INTERVAL_MS) {
       lastSavedRef.current = Date.now();
       saveMediaPosition(id, position, durationRef.current);
@@ -1052,76 +1062,6 @@ export function ViewerVideo({
             )}
           </button>
 
-          <select
-            aria-label={FILE_VIEWER_COPY.speed}
-            title={FILE_VIEWER_COPY.speed}
-            value={String(speed)}
-            onChange={(event) => chooseSpeed(Number(event.target.value) as VideoSpeed)}
-            className="font-digits h-8 rounded-lg border border-border/60 bg-background px-1.5 text-[11px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-          >
-            {SPEEDS.map((value) => (
-              <option key={value} value={String(value)}>
-                {value}x
-              </option>
-            ))}
-          </select>
-
-          {trackOptions.length > 0 ? (
-            <label className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-              <Captions size={14} aria-hidden="true" />
-              <select
-                aria-label={FILE_VIEWER_COPY.captions}
-                title={FILE_VIEWER_COPY.captions}
-                value={activeSubtitle}
-                onChange={(event) => setActiveSubtitle(event.target.value)}
-                className="h-8 max-w-28 rounded-lg border border-border/60 bg-background px-1.5 text-[11px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <option value="off">{FILE_VIEWER_COPY.captionsOff}</option>
-                {trackOptions.map((track, index) => (
-                  <option key={`${track.label}-${index}`} value={String(index)}>
-                    {track.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-
-          {pipSupported ? (
-            <button
-              type="button"
-              onClick={() => void togglePip()}
-              aria-label={
-                pipActive
-                  ? FILE_VIEWER_COPY.exitPictureInPicture
-                  : FILE_VIEWER_COPY.pictureInPicture
-              }
-              aria-pressed={pipActive}
-              title={
-                pipActive
-                  ? FILE_VIEWER_COPY.exitPictureInPicture
-                  : FILE_VIEWER_COPY.pictureInPicture
-              }
-              className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-            >
-              <PictureInPicture2 size={15} aria-hidden="true" />
-            </button>
-          ) : null}
-
-          {backgroundSupported ? (
-            <button
-              type="button"
-              onClick={toggleAudioOnly}
-              aria-label={FILE_VIEWER_COPY.audioOnly}
-              aria-pressed={audioOnly}
-              title={FILE_VIEWER_COPY.audioOnly}
-              className={`grid size-8 shrink-0 place-items-center rounded-full hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary ${
-                audioOnly ? 'bg-accent text-foreground' : 'text-muted-foreground'
-              }`}
-            >
-              <AudioLines size={15} aria-hidden="true" />
-            </button>
-          ) : null}
-
           {fullscreenSupported ? (
             <button
               type="button"
@@ -1140,6 +1080,69 @@ export function ViewerVideo({
               )}
             </button>
           ) : null}
+
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                aria-label={FILE_VIEWER_COPY.playerOptions}
+                title={FILE_VIEWER_COPY.playerOptions}
+                className="grid size-8 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <EllipsisVertical size={16} aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end">
+              <DropdownMenuLabel>{FILE_VIEWER_COPY.speed}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={String(speed)}
+                onValueChange={(value) => chooseSpeed(Number(value) as VideoSpeed)}
+              >
+                {SPEEDS.map((value) => (
+                  <DropdownMenuRadioItem key={value} value={String(value)}>
+                    <span className="font-digits tabular-nums">{value}x</span>
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              {trackOptions.length > 0 ? (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel>{FILE_VIEWER_COPY.captions}</DropdownMenuLabel>
+                  <DropdownMenuRadioGroup
+                    value={activeSubtitle}
+                    onValueChange={(value) => setActiveSubtitle(value)}
+                  >
+                    <DropdownMenuRadioItem value="off">
+                      {FILE_VIEWER_COPY.captionsOff}
+                    </DropdownMenuRadioItem>
+                    {trackOptions.map((track, trackIndex) => (
+                      <DropdownMenuRadioItem
+                        key={`${track.label}-${trackIndex}`}
+                        value={String(trackIndex)}
+                      >
+                        {track.label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </>
+              ) : null}
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                {pipSupported ? (
+                  <DropdownMenuItem onSelect={() => void togglePip()}>
+                    {pipActive
+                      ? FILE_VIEWER_COPY.exitPictureInPicture
+                      : FILE_VIEWER_COPY.pictureInPicture}
+                  </DropdownMenuItem>
+                ) : null}
+                {backgroundSupported ? (
+                  <DropdownMenuItem onSelect={toggleAudioOnly}>
+                    {FILE_VIEWER_COPY.audioOnly}
+                  </DropdownMenuItem>
+                ) : null}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </div>

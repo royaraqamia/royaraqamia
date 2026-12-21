@@ -13,7 +13,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -67,6 +66,8 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
@@ -564,6 +565,7 @@ private fun PdfDocumentContent(
     var searchOpen by remember { mutableStateOf(false) }
     var jumpOpen by remember { mutableStateOf(false) }
     var textOpen by remember { mutableStateOf(false) }
+    var toolsOpen by remember { mutableStateOf(false) }
     var pageText by remember { mutableStateOf("") }
     var pageTextLoading by remember { mutableStateOf(false) }
     var copied by remember { mutableStateOf(false) }
@@ -629,50 +631,55 @@ private fun PdfDocumentContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
                     .padding(horizontal = 6.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { continuous = !continuous }) {
-                    Text(vstr(if (continuous) R.string.viewer_pdf_continuous else R.string.viewer_pdf_single))
+                val previousLabel = vstr(R.string.viewer_previous)
+                val nextLabel = vstr(R.string.viewer_next)
+                val zoomOutLabel = vstr(R.string.viewer_pdf_zoom_out)
+                val zoomInLabel = vstr(R.string.viewer_pdf_zoom_in)
+                TextButton(
+                    onClick = { jumpToPage(currentPage - 1) },
+                    enabled = currentPage > 0,
+                ) {
+                    Text(
+                        text = "\\u2039",
+                        modifier = Modifier.semantics { contentDescription = previousLabel },
+                    )
                 }
-                TextButton(onClick = { fitPage = !fitPage; zoom = 1f }) {
-                    Text(vstr(if (fitPage) R.string.viewer_pdf_fit_page else R.string.viewer_pdf_fit_width))
+                Text(
+                    text = vstr(
+                        R.string.viewer_pdf_page,
+                        (currentPage + 1).toString(),
+                        session.pageCount.toString(),
+                    ),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                )
+                TextButton(
+                    onClick = { jumpToPage(currentPage + 1) },
+                    enabled = currentPage < session.pageCount - 1,
+                ) {
+                    Text(
+                        text = "\\u203a",
+                        modifier = Modifier.semantics { contentDescription = nextLabel },
+                    )
                 }
+                Spacer(Modifier.weight(1f))
                 TextButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
-                    Text(vstr(R.string.viewer_pdf_zoom_out))
+                    Text(
+                        text = "\\u2212",
+                        modifier = Modifier.semantics { contentDescription = zoomOutLabel },
+                    )
                 }
                 TextButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3f) }) {
-                    Text(vstr(R.string.viewer_pdf_zoom_in))
+                    Text(
+                        text = "+",
+                        modifier = Modifier.semantics { contentDescription = zoomInLabel },
+                    )
                 }
-                TextButton(onClick = { rotation = (rotation + 90) % 360 }) {
-                    Text(vstr(R.string.viewer_pdf_rotate))
-                }
-                TextButton(onClick = { night = !night }) {
-                    Text(vstr(if (night) R.string.viewer_pdf_day else R.string.viewer_pdf_night))
-                }
-                TextButton(onClick = { outlineOpen = true }) {
-                    Text(vstr(R.string.viewer_pdf_outline))
-                }
-                TextButton(onClick = { thumbOpen = true }) {
-                    Text(vstr(R.string.viewer_pdf_thumbnails))
-                }
-                TextButton(onClick = { searchOpen = true }) {
-                    Text(vstr(R.string.viewer_pdf_search))
-                }
-                TextButton(onClick = { jumpPage = (currentPage + 1).toString(); jumpOpen = true }) {
-                    Text(vstr(R.string.viewer_pdf_jump))
-                }
-                TextButton(onClick = {
-                    textOpen = true
-                    pageTextLoading = true
-                    copied = false
-                    scope.launch {
-                        pageText = session.pageText(currentPage)
-                        pageTextLoading = false
-                    }
-                }) {
-                    Text(vstr(R.string.viewer_pdf_text))
+                TextButton(onClick = { toolsOpen = true }) {
+                    Text(vstr(R.string.viewer_more))
                 }
             }
         }
@@ -729,78 +736,92 @@ private fun PdfDocumentContent(
                         }
                     }
                 } else {
-                    Column(
+                    Box(
                         modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            val pageWidth = pageWidthPx(currentPage)
-                            val widthDp = with(density) { pageWidth.toDp() }
-                            PdfPageImage(
-                                session = session,
-                                page = currentPage,
-                                widthPx = pageWidth,
-                                rotation = rotation,
-                                night = night,
-                                modifier = Modifier.width(widthDp).padding(horizontal = 4.dp),
-                            )
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(6.dp),
-                            horizontalArrangement = Arrangement.Center,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            TextButton(
-                                onClick = { jumpToPage(currentPage - 1) },
-                                enabled = currentPage > 0,
-                            ) { Text(vstr(R.string.viewer_previous)) }
-                            Text(
-                                text = vstr(
-                                    R.string.viewer_pdf_page,
-                                    (currentPage + 1).toString(),
-                                    session.pageCount.toString(),
-                                ),
-                                style = MaterialTheme.typography.labelLarge,
-                                modifier = Modifier.padding(horizontal = 10.dp),
-                            )
-                            TextButton(
-                                onClick = { jumpToPage(currentPage + 1) },
-                                enabled = currentPage < session.pageCount - 1,
-                            ) { Text(vstr(R.string.viewer_next)) }
-                        }
+                        val pageWidth = pageWidthPx(currentPage)
+                        val widthDp = with(density) { pageWidth.toDp() }
+                        PdfPageImage(
+                            session = session,
+                            page = currentPage,
+                            widthPx = pageWidth,
+                            rotation = rotation,
+                            night = night,
+                            modifier = Modifier.width(widthDp).padding(horizontal = 4.dp),
+                        )
                     }
                 }
             }
         }
+    }
 
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            tonalElevation = 1.dp,
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = { jumpToPage(currentPage - 1) },
-                    enabled = currentPage > 0,
-                ) { Text(vstr(R.string.viewer_previous)) }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = vstr(
-                        R.string.viewer_pdf_page,
-                        (currentPage + 1).toString(),
-                        session.pageCount.toString(),
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                )
-                Spacer(Modifier.weight(1f))
-                TextButton(
-                    onClick = { jumpToPage(currentPage + 1) },
-                    enabled = currentPage < session.pageCount - 1,
-                ) { Text(vstr(R.string.viewer_next)) }
-            }
-        }
+    if (toolsOpen) {
+        AlertDialog(
+            onDismissRequest = { toolsOpen = false },
+            title = { Text(vstr(R.string.viewer_more)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    TextButton(onClick = { toolsOpen = false; continuous = !continuous }) {
+                        Text(
+                            vstr(
+                                if (continuous) R.string.viewer_pdf_continuous
+                                else R.string.viewer_pdf_single
+                            )
+                        )
+                    }
+                    TextButton(onClick = { toolsOpen = false; fitPage = !fitPage; zoom = 1f }) {
+                        Text(
+                            vstr(
+                                if (fitPage) R.string.viewer_pdf_fit_page
+                                else R.string.viewer_pdf_fit_width
+                            )
+                        )
+                    }
+                    TextButton(onClick = { toolsOpen = false; rotation = (rotation + 90) % 360 }) {
+                        Text(vstr(R.string.viewer_pdf_rotate))
+                    }
+                    TextButton(onClick = { toolsOpen = false; night = !night }) {
+                        Text(vstr(if (night) R.string.viewer_pdf_day else R.string.viewer_pdf_night))
+                    }
+                    TextButton(onClick = { toolsOpen = false; outlineOpen = true }) {
+                        Text(vstr(R.string.viewer_pdf_outline))
+                    }
+                    TextButton(onClick = { toolsOpen = false; thumbOpen = true }) {
+                        Text(vstr(R.string.viewer_pdf_thumbnails))
+                    }
+                    TextButton(onClick = { toolsOpen = false; searchOpen = true }) {
+                        Text(vstr(R.string.viewer_pdf_search))
+                    }
+                    TextButton(
+                        onClick = {
+                            toolsOpen = false
+                            jumpPage = (currentPage + 1).toString()
+                            jumpOpen = true
+                        }
+                    ) {
+                        Text(vstr(R.string.viewer_pdf_jump))
+                    }
+                    TextButton(
+                        onClick = {
+                            toolsOpen = false
+                            textOpen = true
+                            pageTextLoading = true
+                            copied = false
+                            scope.launch {
+                                pageText = session.pageText(currentPage)
+                                pageTextLoading = false
+                            }
+                        }
+                    ) {
+                        Text(vstr(R.string.viewer_pdf_text))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { toolsOpen = false }) { Text(vstr(R.string.viewer_close)) }
+            },
+        )
     }
 
     if (outlineOpen) {

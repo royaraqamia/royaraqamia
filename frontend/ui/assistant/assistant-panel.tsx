@@ -12,6 +12,7 @@ import {
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
 import { ApiError } from '@/frontend/transport/http';
+import { saveDownload } from '@/frontend/shared/download';
 import { isOnlineNow, useOnlineStatus } from '@/frontend/state/use-online-status';
 import {
   forgetAssistantThread,
@@ -228,6 +229,7 @@ export function AssistantPanel({
     retrySend,
     attachmentUrl,
     mediaUrl,
+    mediaDownloadUrl,
     edit,
     remove,
     resolveAction,
@@ -304,6 +306,7 @@ export function AssistantPanel({
           ...(attachment.height ? { height: attachment.height } : {}),
           ...(transcript ? { transcript } : {}),
           resolveUrl: () => attachmentUrl(attachment),
+          resolveDownloadUrl: () => attachmentUrl(attachment, { download: true }),
         });
       }
     }
@@ -338,6 +341,7 @@ export function AssistantPanel({
           : {}),
         ...(media.transcript ? { transcript: media.transcript } : {}),
         resolveUrl: () => mediaUrl(media),
+        resolveDownloadUrl: () => mediaDownloadUrl(media),
       });
     }
     return [...items.values()];
@@ -346,6 +350,7 @@ export function AssistantPanel({
     assistant.media,
     attachmentUrl,
     mediaUrl,
+    mediaDownloadUrl,
     sessionAssistantName,
     userId,
     thread?.title,
@@ -841,19 +846,46 @@ export function AssistantPanel({
 
   const download = useCallback(
     async (attachment: ChatAttachment) => {
-      const signed = await attachmentUrl(attachment);
-      if (signed) window.location.assign(signed);
+      const signed = await attachmentUrl(attachment, { download: true });
+      if (!signed) {
+        setNotice(CHAT_THREAD_COPY.downloadFailed);
+        throw new Error('download unavailable');
+      }
+      try {
+        await saveDownload({
+          url: signed,
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+        });
+        setNotice(null);
+      } catch (error) {
+        setNotice(CHAT_THREAD_COPY.downloadFailed);
+        throw error;
+      }
     },
     [attachmentUrl]
   );
 
   const downloadMedia = useCallback(
     async (media: ChatMedia) => {
-      const url = await mediaUrl(media);
-      if (url) window.location.assign(url);
-      else setNotice(CHAT_THREAD_COPY.downloadFailed);
+      const url = await mediaDownloadUrl(media);
+      if (!url) {
+        setNotice(CHAT_THREAD_COPY.downloadFailed);
+        throw new Error('download unavailable');
+      }
+      try {
+        await saveDownload({
+          url,
+          fileName: chatMediaFileName(media),
+          mimeType: media.mimeType,
+        });
+        setNotice(null);
+      } catch (error) {
+        setNotice(CHAT_THREAD_COPY.downloadFailed);
+        throw error;
+      }
     },
-    [mediaUrl]
+    [mediaDownloadUrl]
   );
 
   // A delete is the one write the panel keeps a dialog for: the row's own menu
@@ -1016,7 +1048,7 @@ export function AssistantPanel({
             onGrant={grantTool}
             onEditStart={startEdit}
             onDelete={(id) => setConfirmDelete(id)}
-            onDownload={(attachment) => void download(attachment)}
+            onDownload={(attachment) => void download(attachment).catch(() => undefined)}
             onOpen={(attachment) => {
               const index = viewerItems.findIndex((item) => item.id === attachment.id);
               openViewerAt(index);
@@ -1024,7 +1056,7 @@ export function AssistantPanel({
             onOpenMedia={openMedia}
             resolveAttachmentUrl={attachmentUrl}
             resolveMediaUrl={mediaUrl}
-            onDownloadMedia={(media) => void downloadMedia(media)}
+            onDownloadMedia={(media) => void downloadMedia(media).catch(() => undefined)}
             onForwardMessage={forwardSingle}
             selectionMode={selectionMode}
             selectedIds={selectedIdSet}
@@ -1151,7 +1183,21 @@ export function AssistantPanel({
           items={viewerItems}
           index={viewerIndex}
           onIndexChange={setViewerIndex}
-          onDownload={(item) => void download(item)}
+          onDownload={(item) => {
+            const found = messages
+              .flatMap((message) => message.attachments)
+              .find((attachment) => attachment.id === item.id);
+            if (found) return download(found);
+            const foundMedia = [
+              ...messages.flatMap((message) => chatMediaList(message.media)),
+              ...(assistant.media ?? []),
+            ].find((media) => `media:${media.url}` === item.id);
+            if (foundMedia) return downloadMedia(foundMedia);
+            return (item.resolveDownloadUrl?.() ?? item.resolveUrl()).then((url) => {
+              if (!url) throw new Error('download unavailable');
+              return saveDownload({ url, fileName: item.fileName, mimeType: item.mimeType });
+            });
+          }}
           onForward={(item) => {
             const byMessageId = item.messageId
               ? messages.find((message) => message.id === item.messageId)

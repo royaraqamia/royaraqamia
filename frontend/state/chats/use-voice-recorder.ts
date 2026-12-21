@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 
 import { claimAudioFocus, releaseAudioFocus } from '@/frontend/shared/audio-focus';
+import { voiceNoteFileName } from '@/frontend/shared/chat-audio/voice-file-name';
 import type {
   NativeChatRecorderLabels,
   NativeRecorderController,
@@ -558,7 +559,7 @@ export async function toWav(recorded: Blob): Promise<File> {
 
   const rendered = await offline.startRendering();
   const bytes = encodeWav(rendered.getChannelData(0), rate);
-  return new File([bytes], 'voice-note.wav', { type: 'audio/wav' });
+  return new File([bytes], voiceNoteFileName(), { type: 'audio/wav' });
 }
 
 async function decode(recorded: Blob): Promise<AudioBuffer> {

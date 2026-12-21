@@ -24,6 +24,7 @@ export const FILE_VIEWER_COPY = {
   zoomIn: 'تكبير',
   zoomOut: 'تصغير',
   resetZoom: 'إعادة التعيين',
+  playerOptions: 'خيارات المشغّل',
   speed: 'السرعة',
   backTen: 'رجوع 10 ثوانٍ',
   forwardTen: 'تقدّم 10 ثوانٍ',
@@ -35,6 +36,8 @@ export const FILE_VIEWER_COPY = {
   searchPlaceholder: 'ابحث عن اسم العضو',
   noMembers: 'لم نجد عضواً بهذا الاسم',
   attachment: 'مرفق',
+  fileActions: 'إجراءات الملف',
+  voiceNote: 'رسالة صوتية',
   // PDF viewer
   searchDocument: 'ابحث في المستند',
   searchPrevious: 'النتيجة السابقة',

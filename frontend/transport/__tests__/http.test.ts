@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { resetNativeAuthForTests } from '@/frontend/shared/native-auth';
+
 import {
   ApiError,
   fetchAuthorized,
@@ -33,6 +35,7 @@ async function captureError(promise: Promise<unknown>): Promise<ApiError> {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  resetNativeAuthForTests();
 });
 
 describe('transportUrl', () => {
@@ -63,6 +66,47 @@ describe('transportUrl', () => {
       'https://royaraqamia.com/api/rates/board',
       expect.objectContaining({ headers: expect.any(Headers) })
     );
+  });
+
+  it('waits for the native session restore before sending a bundle read', async () => {
+    vi.stubGlobal('location', { origin: 'https://localhost' });
+    const fetch = vi.fn().mockResolvedValue(jsonResponse(200, { success: true }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('RoyShellAuth', {
+      state: () =>
+        JSON.stringify({
+          signedIn: false,
+          accessToken: null,
+          expiresAt: 0,
+          generation: 0,
+          userId: null,
+          user: null,
+        }),
+      call: (id: string, method: string) => {
+        expect(method).toBe('restore');
+        (
+          globalThis as { __royaAuthCallback?: (id: string, raw: string) => void }
+        ).__royaAuthCallback?.(
+          id,
+          JSON.stringify({
+            ok: true,
+            state: {
+              signedIn: true,
+              accessToken: 'restored-token',
+              expiresAt: Date.now() + 60_000,
+              generation: 1,
+              userId: 'u-1',
+              user: { id: 'u-1' },
+            },
+          })
+        );
+      },
+    });
+
+    await request('/api/me');
+
+    const headers = fetch.mock.calls[0]?.[1]?.headers as Headers;
+    expect(headers.get('Authorization')).toBe('Bearer restored-token');
   });
 });
 

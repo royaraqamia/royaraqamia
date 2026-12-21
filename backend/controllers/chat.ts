@@ -666,7 +666,8 @@ export async function deleteChatMessage(
 export async function getChatAttachment(
   identity: SessionIdentity,
   conversationId: string,
-  attachmentId: string
+  attachmentId: string,
+  download = false
 ): Promise<HttpResult> {
   return mapHandlerError(
     async () => {
@@ -674,7 +675,8 @@ export async function getChatAttachment(
       const file = await createSupabaseChatService(supabase).attachmentUrl(
         userId,
         conversationId,
-        attachmentId
+        attachmentId,
+        download
       );
 
       return jsonResult(
@@ -761,6 +763,33 @@ export async function getChatMedia(
         storagePath
       );
       return { status: 302, redirect: url };
+    },
+    { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.downloadFailed) }
+  );
+}
+
+/**
+ * The explicit download form of a generated media descriptor: the same
+ * membership-checked signed URL as `getChatMedia`, but with an attachment
+ * disposition and the display name, handed to the page as JSON so the native
+ * shell can stream it without a browser or player handoff.
+ */
+export async function getChatMediaDownload(
+  identity: SessionIdentity,
+  conversationId: string,
+  storagePath: string,
+  name: string | null
+): Promise<HttpResult> {
+  return mapHandlerError(
+    async () => {
+      const { userId, supabase } = identity;
+      const url = await createSupabaseChatService(supabase).mediaUrl(
+        userId,
+        conversationId,
+        storagePath,
+        name
+      );
+      return jsonResult(200, { success: true, url }, { headers: NO_STORE });
     },
     { mapError: chatFailure(CHAT_THREAD_SERVER_COPY.downloadFailed) }
   );

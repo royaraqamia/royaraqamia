@@ -49,6 +49,7 @@ export const VOICE_COPY = {
   retry: 'إعادة المحاولة',
   /** The floating player. */
   player: 'مشغّل الصوت',
+  openPlayer: 'فتح في المشغّل',
   closePlayer: 'إغلاق المشغّل',
   returnToMessage: 'العودة إلى الرسالة',
 } as const;

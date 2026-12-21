@@ -21,6 +21,7 @@ import {
   getChatAttachmentQuota,
   getChatAttachmentUrl,
   getChatAttachmentUrls,
+  getChatMediaDownloadUrl,
   getChatMessages,
   getChatThread,
   inviteChatMembers,
@@ -183,9 +184,14 @@ export interface ChatThreadState {
   /** Re-arms every refused line and flushes again. */
   retrySend: () => void;
   /** Where a chip opens from: the bytes on the device, or a signed URL. */
-  attachmentUrl: (attachment: ChatAttachment) => Promise<string | null>;
+  attachmentUrl: (
+    attachment: ChatAttachment,
+    options?: { download?: boolean }
+  ) => Promise<string | null>;
   /** Generated media from the private media store, else the route (then cached). */
   mediaUrl: (media: ChatMedia) => Promise<string | null>;
+  /** The explicit attachment-disposition URL for a generated media download. */
+  mediaDownloadUrl: (media: ChatMedia) => Promise<string | null>;
   edit: (messageId: string, body: string) => Promise<boolean>;
   /** The tombstone's refusal sentence, or `null` once the message is gone. */
   remove: (messageId: string) => Promise<string | null>;
@@ -1078,7 +1084,10 @@ export function useChatThread(
    * once is readable offline after that.
    */
   const attachmentUrl = useCallback(
-    async (attachment: ChatAttachment): Promise<string | null> => {
+    async (
+      attachment: ChatAttachment,
+      options: { download?: boolean } = {}
+    ): Promise<string | null> => {
       const store = storeRef.current;
       const localKey = localAttachmentMediaKey(attachment.id);
       const cacheKey = attachmentMediaKey(attachment.id);
@@ -1086,6 +1095,16 @@ export function useChatThread(
       if (store) {
         const blob = await store.getMedia(localKey ?? cacheKey);
         if (blob) return URL.createObjectURL(blob);
+      }
+
+      // A download always asks for the attachment disposition, even for an
+      // image that is inline for drawing; the cached page URL must not leak
+      // into a save action.
+      if (options.download) {
+        const file = await getChatAttachmentUrl(conversationId, attachment.id, {
+          download: true,
+        });
+        return file?.url ?? null;
       }
 
       // The page's own read already signed this file (#2302); a fresh entry
@@ -1128,6 +1147,17 @@ export function useChatThread(
     },
     [conversationId]
   );
+
+  const mediaDownloadUrl = useCallback(async (media: ChatMedia): Promise<string | null> => {
+    const store = storeRef.current;
+    const key = generatedMediaKey(media.url);
+    if (store) {
+      const cached = await store.getMedia(key);
+      if (cached) return URL.createObjectURL(cached);
+    }
+    const downloaded = await getChatMediaDownloadUrl(media);
+    return downloaded ?? media.url;
+  }, []);
 
   const resolveAction = useCallback(
     async (actionId: string, answer: 'confirm' | 'reject'): Promise<string | null> => {
@@ -1196,6 +1226,7 @@ export function useChatThread(
     retrySend,
     attachmentUrl,
     mediaUrl,
+    mediaDownloadUrl,
     edit,
     remove,
     respond,

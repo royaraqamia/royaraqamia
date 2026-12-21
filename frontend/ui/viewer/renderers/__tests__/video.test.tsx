@@ -122,6 +122,13 @@ function loadMetadata(video: FakeVideo, duration = 120) {
   });
 }
 
+async function openPlayerOptions(): Promise<HTMLElement> {
+  const trigger = screen.getByRole('button', { name: 'خيارات المشغّل' });
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  fireEvent.pointerUp(trigger, { button: 0 });
+  return await screen.findByRole('menu');
+}
+
 describe('ViewerVideo', () => {
   it('draws the custom transport, speed, mute and completed/resume controls', async () => {
     const { video } = renderVideo();
@@ -132,7 +139,6 @@ describe('ViewerVideo', () => {
     expect(screen.getByRole('slider', { name: 'شريط تقدّم الفيديو' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'رجوع 10 ثوانٍ' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'تقدّم 10 ثوانٍ' })).toBeInTheDocument();
-    expect(screen.getByRole('combobox', { name: 'السرعة' })).toHaveValue('1');
     expect(screen.getByRole('button', { name: 'كتم الصوت' })).toBeInTheDocument();
     expect(screen.getByText('0:00 / 2:00')).toBeInTheDocument();
 
@@ -153,9 +159,8 @@ describe('ViewerVideo', () => {
     expect(video.muted).toBe(true);
     expect(screen.getByRole('button', { name: 'إلغاء كتم الصوت' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'السرعة' }), {
-      target: { value: '1.5' },
-    });
+    await openPlayerOptions();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '1.5x' }));
     expect(video.playbackRate).toBe(1.5);
   });
 
@@ -168,17 +173,16 @@ describe('ViewerVideo', () => {
     video.__textTracks = fakeTracks();
     loadMetadata(video);
 
-    const select = await screen.findByRole('combobox', { name: 'الترجمة' });
-    expect(select).toHaveValue('0');
     await waitFor(() => expect(video.__textTracks![0]!.mode).toBe('showing'));
     expect(video.__textTracks![1]!.mode).toBe('disabled');
-    expect(within(select).getByRole('option', { name: 'English' })).toBeInTheDocument();
-
-    fireEvent.change(select, { target: { value: '1' } });
+    const menu = await openPlayerOptions();
+    expect(within(menu).getByRole('menuitemradio', { name: 'English' })).toBeInTheDocument();
+    fireEvent.click(within(menu).getByRole('menuitemradio', { name: 'English' }));
     expect(video.__textTracks![0]!.mode).toBe('disabled');
     expect(video.__textTracks![1]!.mode).toBe('showing');
 
-    fireEvent.change(select, { target: { value: 'off' } });
+    const reopened = await openPlayerOptions();
+    fireEvent.click(within(reopened).getByRole('menuitemradio', { name: 'إيقاف' }));
     expect(video.__textTracks![0]!.mode).toBe('disabled');
     expect(video.__textTracks![1]!.mode).toBe('disabled');
   });
@@ -359,13 +363,11 @@ describe('ViewerVideo', () => {
     const { video } = renderVideo();
     loadMetadata(video);
 
-    const pip = await screen.findByRole('button', { name: 'صورة داخل صورة' });
-    fireEvent.click(pip);
+    await openPlayerOptions();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'صورة داخل صورة' }));
     await waitFor(() => expect(requestPictureInPicture).toHaveBeenCalled());
-    expect(
-      await screen.findByRole('button', { name: 'إغلاق الصورة داخل الصورة' })
-    ).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'إغلاق الصورة داخل الصورة' }));
+    const reopened = await openPlayerOptions();
+    fireEvent.click(within(reopened).getByRole('menuitem', { name: 'إغلاق الصورة داخل الصورة' }));
     await waitFor(() => expect(exitPictureInPicture).toHaveBeenCalled());
 
     expect(session.metadata?.title).toBe('clip.mp4');
@@ -382,13 +384,12 @@ describe('ViewerVideo', () => {
     handlers.get('seekto')?.({ seekTime: 40 });
     expect(video.__time).toBe(40);
 
-    const audioOnly = screen.getByRole('button', { name: 'الصوت فقط' });
-    expect(audioOnly).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(audioOnly);
-    expect(audioOnly).toHaveAttribute('aria-pressed', 'true');
+    const mediaMenu = await openPlayerOptions();
+    fireEvent.click(within(mediaMenu).getByRole('menuitem', { name: 'الصوت فقط' }));
     expect(screen.getByText('الصوت فقط')).toBeInTheDocument();
-    fireEvent.click(audioOnly);
-    expect(audioOnly).toHaveAttribute('aria-pressed', 'false');
+    const audioMenu = await openPlayerOptions();
+    fireEvent.click(within(audioMenu).getByRole('menuitem', { name: 'الصوت فقط' }));
+    expect(screen.queryByText('الصوت فقط')).toBeNull();
   });
 
   it('hands audio-only playback to the native Android media path when available', async () => {
@@ -435,8 +436,8 @@ describe('ViewerVideo', () => {
     const { video } = renderVideo({ id: 'native-1', resolveUrl });
     loadMetadata(video);
 
-    const audioOnly = await screen.findByRole('button', { name: 'الصوت فقط' });
-    fireEvent.click(audioOnly);
+    await openPlayerOptions();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'الصوت فقط' }));
 
     await waitFor(() =>
       expect(player.load).toHaveBeenCalledWith(
@@ -450,7 +451,8 @@ describe('ViewerVideo', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'إيقاف مؤقت' }));
     expect(player.pause).toHaveBeenCalled();
 
-    fireEvent.click(audioOnly);
+    const menu = await openPlayerOptions();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'الصوت فقط' }));
     await waitFor(() => expect(player.stop).toHaveBeenCalled());
   });
 });

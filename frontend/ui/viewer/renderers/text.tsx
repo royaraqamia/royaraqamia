@@ -48,7 +48,7 @@ export function ViewerText({
   return (
     <div className="dialog-scrollbar h-full w-full overflow-auto" aria-label={name}>
       <pre
-        dir="ltr"
+        dir={language ? 'ltr' : 'auto'}
         className="min-w-full whitespace-pre rounded-lg bg-muted/20 p-4 font-mono text-xs leading-6"
       >
         <code>

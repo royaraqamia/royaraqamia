@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
 
+import { saveDownload } from '@/frontend/shared/download';
+
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
 import { focusChatMessage } from '@/frontend/state/chats/chat-audio-focus';
 import { useComposerDraft } from '@/frontend/state/use-composer-draft';
@@ -188,6 +190,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     retrySend,
     attachmentUrl,
     mediaUrl,
+    mediaDownloadUrl,
     edit,
     remove,
     respond,
@@ -351,6 +354,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         ...(attachment.height ? { height: attachment.height } : {}),
         ...(transcript ? { transcript } : {}),
         resolveUrl: () => attachmentUrl(attachment),
+        resolveDownloadUrl: () => attachmentUrl(attachment, { download: true }),
       });
     }
     // Generated media joins the same swipe gallery, stored and still streaming:
@@ -386,6 +390,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           : {}),
         ...(item.transcript ? { transcript: item.transcript } : {}),
         resolveUrl: () => mediaUrl(item),
+        resolveDownloadUrl: () => mediaDownloadUrl(item),
       });
     }
     return [...items.values()];
@@ -398,6 +403,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     user?.id,
     attachmentUrl,
     mediaUrl,
+    mediaDownloadUrl,
   ]);
 
   function openViewerAt(index: number) {
@@ -477,13 +483,7 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   }
 
   if (!thread && readFailed) {
-    return (
-      <ReadFailureNotice
-        failure={{ offline: false, message: CHAT_THREAD_COPY.loadFailed }}
-        variant="block"
-        onRetry={() => void refresh()}
-      />
-    );
+    return <ThreadLoadFailure onRetry={() => void refresh()} />;
   }
 
   if (!thread || thread.kind === 'group') {
@@ -757,21 +757,41 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
    * line is still owed (#1033), otherwise the server's minute-long one.
    */
   async function handleDownload(attachment: ChatAttachment) {
-    const url = await attachmentUrl(attachment);
+    const url = await attachmentUrl(attachment, { download: true });
     if (!url) {
       setNotice(CHAT_THREAD_COPY.downloadFailed);
-      return;
+      throw new Error('download unavailable');
     }
-    window.location.assign(url);
+    try {
+      await saveDownload({
+        url,
+        fileName: attachment.fileName,
+        mimeType: attachment.mimeType,
+      });
+      setNotice(null);
+    } catch (error) {
+      setNotice(CHAT_THREAD_COPY.downloadFailed);
+      throw error;
+    }
   }
 
   async function handleDownloadMedia(media: ChatMedia) {
-    const url = await mediaUrl(media);
+    const url = await mediaDownloadUrl(media);
     if (!url) {
       setNotice(CHAT_THREAD_COPY.downloadFailed);
-      return;
+      throw new Error('download unavailable');
     }
-    window.location.assign(url);
+    try {
+      await saveDownload({
+        url,
+        fileName: chatMediaFileName(media),
+        mimeType: media.mimeType,
+      });
+      setNotice(null);
+    } catch (error) {
+      setNotice(CHAT_THREAD_COPY.downloadFailed);
+      throw error;
+    }
   }
 
   /**
@@ -988,12 +1008,12 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onGrant={grantTool}
         onEditStart={startEdit}
         onDelete={(id) => setConfirm({ kind: 'deleteMessage', messageId: id })}
-        onDownload={(attachment) => void handleDownload(attachment)}
+        onDownload={(attachment) => void handleDownload(attachment).catch(() => undefined)}
         onOpen={openAttachment}
         onOpenMedia={openMedia}
         resolveAttachmentUrl={attachmentUrl}
         resolveMediaUrl={mediaUrl}
-        onDownloadMedia={(media) => void handleDownloadMedia(media)}
+        onDownloadMedia={(media) => void handleDownloadMedia(media).catch(() => undefined)}
         onForwardMessage={forwardSingle}
         selectionMode={selectionMode}
         selectedIds={selectedIdSet}
@@ -1088,8 +1108,16 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           onIndexChange={setViewerIndex}
           onDownload={(item) => {
             const found = threadAttachments.find((row) => row.attachment.id === item.id);
-            if (found) void handleDownload(found.attachment);
-            else void item.resolveUrl().then((url) => url && window.location.assign(url));
+            if (found) return handleDownload(found.attachment);
+            const foundMedia = [
+              ...messages.flatMap((message) => chatMediaList(message.media)),
+              ...(assistant.media ?? []),
+            ].find((media) => `media:${media.url}` === item.id);
+            if (foundMedia) return handleDownloadMedia(foundMedia);
+            return (item.resolveDownloadUrl?.() ?? item.resolveUrl()).then((url) => {
+              if (!url) throw new Error('download unavailable');
+              return saveDownload({ url, fileName: item.fileName, mimeType: item.mimeType });
+            });
           }}
           onForward={(item) => {
             const byMessageId = item.messageId
@@ -1138,6 +1166,36 @@ type Confirm =
   | { kind: 'withdraw' }
   | { kind: 'block' }
   | { kind: 'deleteMessage'; messageId: string };
+
+/** A failed cold read still gives the member the way back out of the screen. */
+function ThreadLoadFailure({ onRetry }: { onRetry: () => void }) {
+  const goBack = useBackAction('/chats');
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex shrink-0 items-center gap-1 border-b border-border/40 px-2 py-2">
+        <button
+          type="button"
+          onClick={goBack}
+          aria-label={CHAT_THREAD_COPY.backToChats}
+          className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-ring"
+        >
+          <ArrowRight className="size-5" aria-hidden="true" />
+        </button>
+        <span className="truncate text-sm font-bold text-foreground">
+          {CHAT_THREAD_COPY.loadFailed}
+        </span>
+      </header>
+      <div className="flex min-h-0 flex-1 items-start justify-center overflow-y-auto p-4">
+        <ReadFailureNotice
+          failure={{ offline: false, message: CHAT_THREAD_COPY.loadFailed }}
+          variant="block"
+          onRetry={onRetry}
+          className="w-full max-w-md"
+        />
+      </div>
+    </div>
+  );
+}
 
 function ThreadHeader({
   thread,

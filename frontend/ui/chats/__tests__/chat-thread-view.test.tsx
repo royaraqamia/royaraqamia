@@ -590,6 +590,13 @@ describe('ChatThreadView voice notes', () => {
  * about it, so the bubble shows the picture rather than a file name they would
  * have to open to recognise. Every other file stays the chip it always was.
  */
+async function openViewerActions(viewer: HTMLElement): Promise<HTMLElement> {
+  const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+  fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+  fireEvent.pointerUp(trigger, { button: 0 });
+  return await screen.findByRole('menu');
+}
+
 describe('ChatThreadView pictures', () => {
   beforeEach(() => {
     hook.messages.current = [];
@@ -668,8 +675,9 @@ describe('ChatThreadView pictures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'فتح تقرير.pdf' }));
 
     const viewer = await screen.findByRole('dialog', { name: 'تقرير.pdf' });
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+    const menu = await openViewerActions(viewer);
+    expect(within(menu).getByRole('menuitem', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
 
   it('opens a generated picture in the same reader with its toolbar', async () => {
@@ -692,8 +700,9 @@ describe('ChatThreadView pictures', () => {
     fireEvent.click(screen.getByRole('button', { name: 'فتح صورة منشأة.webp' }));
 
     const viewer = await screen.findByRole('dialog', { name: 'صورة منشأة.webp' });
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+    const menu = await openViewerActions(viewer);
+    expect(within(menu).getByRole('menuitem', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
 });
 
@@ -768,8 +777,9 @@ describe('ChatThreadView file previews', () => {
       fireEvent.click(await screen.findByRole('button', { name: `فتح ${name}` }));
 
       const viewer = await screen.findByRole('dialog', { name });
-      expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
-      expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+      const menu = await openViewerActions(viewer);
+      expect(within(menu).getByRole('menuitem', { name: 'تنزيل' })).toBeInTheDocument();
+      expect(within(menu).getByRole('menuitem', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
     }
   );
 
@@ -804,8 +814,8 @@ describe('ChatThreadView file previews', () => {
     expect(await screen.findByRole('slider', { name: 'رسالة صوتية' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'فتح voice.wav' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'فتح song.mp3' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'تنزيل voice.wav' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'تنزيل song.mp3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتية' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'إجراءات الملف song.mp3' })).toBeInTheDocument();
     expect(screen.getByText('song.mp3')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).toBeNull();
   });

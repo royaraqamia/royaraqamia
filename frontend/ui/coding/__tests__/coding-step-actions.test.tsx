@@ -147,9 +147,13 @@ describe('a proposed step', () => {
     ).toEqual(['1', '2']);
     await waitFor(() => expect(viewer.querySelector('.hljs-addition')).toBeTruthy());
     expect(viewer.querySelector('.hljs-deletion')).toBeTruthy();
-    expect(within(viewer).getByRole('button', { name: 'نسخ' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'تنزيل' })).toBeInTheDocument();
-    expect(within(viewer).getByRole('button', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
+    const trigger = within(viewer).getByRole('button', { name: 'إجراءات الملف' });
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
+    fireEvent.pointerUp(trigger, { button: 0 });
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: 'نسخ' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'تنزيل' })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: 'إرسال إلى محادثة' })).toBeInTheDocument();
   });
 
   it('mints the diff URL on open and returns it when the reader closes', async () => {

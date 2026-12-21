@@ -29,8 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -63,7 +62,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -370,6 +370,7 @@ fun ViewerMediaPage(
     var controlsVisible by remember(file.uri) { mutableStateOf(true) }
     var locked by remember(file.uri) { mutableStateOf(false) }
     var crop by remember(file.uri) { mutableStateOf(false) }
+    var optionsOpen by remember(file.uri) { mutableStateOf(false) }
     var muted by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(1f) }
     var sleepUntil by remember { mutableLongStateOf(0L) }
@@ -714,7 +715,6 @@ fun ViewerMediaPage(
                     if (current != null) {
                         MediaControlsPanel(
                             controller = current,
-                            file = file,
                             state = ui,
                             scrub = scrub,
                             onScrub = { scrub = it },
@@ -724,32 +724,8 @@ fun ViewerMediaPage(
                                 }
                                 scrub = null
                             },
-                            muted = muted,
-                            onMuteToggle = {
-                                muted = !muted
-                                current.setVolume(if (muted) 0f else 1f)
-                            },
-                            speed = speed,
-                            onSpeed = { value ->
-                                speed = value
-                                current.setPlaybackSpeed(value)
-                            },
-                            sleepRemaining = sleepRemaining,
-                            sleepUntil = sleepUntil,
-                            onSleep = { minutes ->
-                                sleepUntil =
-                                    if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L
-                                if (minutes <= 0) sleepRemaining = 0L
-                            },
                             showVideo = showVideo,
-                            crop = crop,
-                            onCropToggle = { crop = !crop },
-                            locked = locked,
-                            onLock = {
-                                locked = true
-                                controlsVisible = false
-                            },
-                            onTracks = { tracksOpen = true },
+                            onOptions = { optionsOpen = true },
                         )
                     }
                 }
@@ -764,15 +740,52 @@ fun ViewerMediaPage(
             choiceKey = trackChoiceKey,
             onChoiceKey = { trackChoiceKey += 1 },
             onAddSubtitle = {
-                                subtitlePicker.launch(
-                                    arrayOf(
-                                        "text/*",
-                                        "application/x-subrip",
-                                        "application/octet-stream",
-                                    )
-                                )
-                            },
+                subtitlePicker.launch(
+                    arrayOf(
+                        "text/*",
+                        "application/x-subrip",
+                        "application/octet-stream",
+                    )
+                )
+            },
             onDismiss = { tracksOpen = false },
+        )
+    }
+
+    val optionsController = controller
+    if (optionsOpen && optionsController != null) {
+        MediaOptionsDialog(
+            speed = speed,
+            onSpeed = { value ->
+                speed = value
+                optionsController.setPlaybackSpeed(value)
+            },
+            muted = muted,
+            onMuteToggle = {
+                muted = !muted
+                optionsController.setVolume(if (muted) 0f else 1f)
+            },
+            sleepRemaining = sleepRemaining,
+            sleepUntil = sleepUntil,
+            onSleep = { minutes ->
+                sleepUntil =
+                    if (minutes <= 0) 0L else System.currentTimeMillis() + minutes * 60_000L
+                if (minutes <= 0) sleepRemaining = 0L
+            },
+            showVideo = showVideo,
+            crop = crop,
+            onCropToggle = { crop = !crop },
+            locked = locked,
+            onLock = {
+                locked = true
+                controlsVisible = false
+                optionsOpen = false
+            },
+            onTracks = {
+                optionsOpen = false
+                tracksOpen = true
+            },
+            onDismiss = { optionsOpen = false },
         )
     }
 }
@@ -789,29 +802,17 @@ private fun Context.findActivity(): Activity? {
 @Composable
 private fun MediaControlsPanel(
     controller: MediaController,
-    file: ViewerFile,
     state: MediaUiState,
     scrub: Float?,
     onScrub: (Float?) -> Unit,
     onScrubFinished: () -> Unit,
-    muted: Boolean,
-    onMuteToggle: () -> Unit,
-    speed: Float,
-    onSpeed: (Float) -> Unit,
-    sleepRemaining: Long,
-    sleepUntil: Long,
-    onSleep: (Int) -> Unit,
     showVideo: Boolean,
-    crop: Boolean,
-    onCropToggle: () -> Unit,
-    locked: Boolean,
-    onLock: () -> Unit,
-    onTracks: () -> Unit,
+    onOptions: () -> Unit,
 ) {
-    var speedMenu by remember { mutableStateOf(false) }
-    var sleepMenu by remember { mutableStateOf(false) }
     val dark = showVideo
     val content = if (dark) Color.White else MaterialTheme.colorScheme.onBackground
+    val backLabel = vstr(R.string.viewer_media_back_10)
+    val forwardLabel = vstr(R.string.viewer_media_forward_10)
     Surface(
         color = if (dark) Color.Black.copy(alpha = 0.75f) else MaterialTheme.colorScheme.background,
         contentColor = content,
@@ -819,10 +820,9 @@ private fun MediaControlsPanel(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val duration = state.durationMs
-            val sliderMax = duration.coerceAtLeast(1L).toFloat()
+            val sliderMax = state.durationMs.coerceAtLeast(1L).toFloat()
             Slider(
                 value = (scrub ?: state.positionMs.toFloat()).coerceIn(0f, sliderMax),
                 onValueChange = { onScrub(it) },
@@ -855,15 +855,20 @@ private fun MediaControlsPanel(
                     val target = (controller.currentPosition - 10_000L).coerceAtLeast(0L)
                     controller.seekTo(target)
                 }) {
-                    Text(vstr(R.string.viewer_media_back_10), color = content, fontSize = 11.sp)
+                    Text(
+                        text = "\u221210",
+                        color = content,
+                        fontSize = 13.sp,
+                        modifier = Modifier.semantics { contentDescription = backLabel },
+                    )
                 }
-                TextButton(onClick = {
+                Button(onClick = {
                     if (controller.isPlaying) controller.pause() else controller.play()
                 }) {
                     Text(
-                        text = vstr(if (state.playing) R.string.viewer_media_pause else R.string.viewer_media_play),
-                        color = content,
-                        fontWeight = FontWeight.Bold,
+                        text = vstr(
+                            if (state.playing) R.string.viewer_media_pause else R.string.viewer_media_play
+                        )
                     )
                 }
                 TextButton(onClick = {
@@ -873,94 +878,118 @@ private fun MediaControlsPanel(
                         if (duration != C.TIME_UNSET && duration > 0L) next.coerceAtMost(duration) else next
                     )
                 }) {
-                    Text(vstr(R.string.viewer_media_forward_10), color = content, fontSize = 11.sp)
+                    Text(
+                        text = "+10",
+                        color = content,
+                        fontSize = 13.sp,
+                        modifier = Modifier.semantics { contentDescription = forwardLabel },
+                    )
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onMuteToggle) {
+                TextButton(onClick = onOptions) {
                     Text(
-                        text = vstr(if (muted) R.string.viewer_media_unmute else R.string.viewer_media_mute),
+                        text = vstr(R.string.viewer_more),
                         color = content,
-                        fontSize = 11.sp,
+                        fontSize = 12.sp,
                     )
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                verticalAlignment = Alignment.CenterVertically,
+        }
+    }
+}
+
+@Composable
+private fun MediaOptionsDialog(
+    speed: Float,
+    onSpeed: (Float) -> Unit,
+    muted: Boolean,
+    onMuteToggle: () -> Unit,
+    sleepRemaining: Long,
+    sleepUntil: Long,
+    onSleep: (Int) -> Unit,
+    showVideo: Boolean,
+    crop: Boolean,
+    onCropToggle: () -> Unit,
+    locked: Boolean,
+    onLock: () -> Unit,
+    onTracks: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(vstr(R.string.viewer_more)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box {
-                    TextButton(onClick = { speedMenu = true }) {
-                        Text(
-                            text = "${vstr(R.string.viewer_media_speed)} ${ViewerMediaFormat.speedLabel(speed)}",
-                            color = content,
-                            fontSize = 11.sp,
-                        )
+                MediaChoiceRow(
+                    label = vstr(R.string.viewer_media_speed),
+                    options = listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { it to ViewerMediaFormat.speedLabel(it) },
+                    selected = speed,
+                    onSelect = onSpeed,
+                )
+                MediaChoiceRow(
+                    label = if (sleepUntil > 0L) {
+                        "${vstr(R.string.viewer_media_sleep)} ${ViewerMediaFormat.formatClock(sleepRemaining)}"
+                    } else {
+                        vstr(R.string.viewer_media_sleep)
+                    },
+                    options = listOf<Pair<Int, String>>(0 to vstr(R.string.viewer_media_sleep_off)) +
+                        listOf(5, 15, 30, 60).map {
+                            it to vstr(R.string.viewer_media_sleep_minutes, it.toString())
+                        },
+                    selected = null,
+                    onSelect = onSleep,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    TextButton(onClick = onMuteToggle) {
+                        Text(vstr(if (muted) R.string.viewer_media_unmute else R.string.viewer_media_mute))
                     }
-                    DropdownMenu(expanded = speedMenu, onDismissRequest = { speedMenu = false }) {
-                        for (option in listOf(0.75f, 1f, 1.25f, 1.5f, 2f)) {
-                            DropdownMenuItem(
-                                text = { Text(ViewerMediaFormat.speedLabel(option)) },
-                                onClick = {
-                                    speedMenu = false
-                                    onSpeed(option)
-                                },
-                            )
+                    if (showVideo) {
+                        TextButton(onClick = onCropToggle) {
+                            Text(vstr(if (crop) R.string.viewer_media_fit else R.string.viewer_media_crop))
                         }
-                    }
-                }
-                Box {
-                    TextButton(onClick = { sleepMenu = true }) {
-                        val label =
-                            if (sleepUntil > 0L) {
-                                "${vstr(R.string.viewer_media_sleep)} ${ViewerMediaFormat.formatClock(sleepRemaining)}"
-                            } else {
-                                vstr(R.string.viewer_media_sleep)
+                        if (!locked) {
+                            TextButton(onClick = onLock) {
+                                Text(vstr(R.string.viewer_media_lock))
                             }
-                        Text(text = label, color = content, fontSize = 11.sp)
-                    }
-                    DropdownMenu(expanded = sleepMenu, onDismissRequest = { sleepMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(vstr(R.string.viewer_media_sleep_off)) },
-                            onClick = {
-                                sleepMenu = false
-                                onSleep(0)
-                            },
-                        )
-                        for (minutes in listOf(5, 15, 30, 60)) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        vstr(
-                                            R.string.viewer_media_sleep_minutes,
-                                            minutes.toString(),
-                                        )
-                                    )
-                                },
-                                onClick = {
-                                    sleepMenu = false
-                                    onSleep(minutes)
-                                },
-                            )
                         }
                     }
                 }
-                TextButton(onClick = onTracks) {
-                    Text(vstr(R.string.viewer_media_tracks), color = content, fontSize = 11.sp)
+                Button(onClick = onTracks, modifier = Modifier.fillMaxWidth()) {
+                    Text(vstr(R.string.viewer_media_tracks))
                 }
-                if (showVideo) {
-                    TextButton(onClick = onCropToggle) {
-                        Text(
-                            text = vstr(if (crop) R.string.viewer_media_fit else R.string.viewer_media_crop),
-                            color = content,
-                            fontSize = 11.sp,
-                        )
-                    }
-                    if (!locked) {
-                        TextButton(onClick = onLock) {
-                            Text(vstr(R.string.viewer_media_lock), color = content, fontSize = 11.sp)
-                        }
-                    }
-                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(vstr(R.string.viewer_close)) }
+        },
+    )
+}
+
+@Composable
+private fun <T> MediaChoiceRow(
+    label: String,
+    options: List<Pair<T, String>>,
+    selected: T?,
+    onSelect: (T) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.titleSmall)
+        Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            options.forEach { (value, text) ->
+                FilterChip(
+                    selected = selected == value,
+                    onClick = { onSelect(value) },
+                    label = { Text(text) },
+                )
             }
         }
     }
