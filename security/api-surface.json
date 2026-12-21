@@ -515,6 +515,20 @@
       "body": "json",
       "telemetry": "none"
     },
+    "app/api/chats/forward/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "json",
+      "telemetry": "none"
+    },
+    "app/api/chats/forward/targets/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/chats/groups/route.ts": {
       "who": "member",
       "whoAt": "backend/transport/route.ts",
