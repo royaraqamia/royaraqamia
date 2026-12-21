@@ -27,9 +27,7 @@ import {
 import { NewsPrivateSourcesLimitError } from '@/backend/services/news/news-private-sources-service';
 import type { NewsSource, NewsSourceRequest } from '@/shared/contracts/news';
 
-const CATALOGUE: NewsSource[] = [
-  { id: 'aljazeera-ar', name: 'الجزيرة نت', category: 'politics', region: 'arab', tier: 1 },
-];
+const CATALOGUE: NewsSource[] = [{ id: 'aljazeera-ar', name: 'الجزيرة نت', tier: 1 }];
 
 /**
  * A feed `data/news/sources.json` really carries: the file is the subject of the
@@ -59,8 +57,6 @@ function request(overrides: Partial<NewsSourceRequest> = {}): NewsSourceRequest 
     failureDetail: null,
     attempts: 1,
     resolvedAt: '2026-10-30T00:00:00.000Z',
-    category: null,
-    region: null,
     tier: null,
     note: null,
     createdAt: '2026-10-23T00:00:00.000Z',
@@ -98,8 +94,6 @@ function requests(
         status: 'approved',
         kind: input.kind,
         resolvedUrl: input.sourceUrl,
-        category: input.category,
-        region: input.region,
         tier: input.tier,
         note: input.note,
         reviewedAt: '2026-10-25T00:00:00.000Z',
@@ -329,8 +323,6 @@ describe('news source requests service', () => {
 describe('news admin service', () => {
   const approval = {
     name: 'مثال',
-    category: 'world',
-    region: 'world',
     tier: 2,
     note: 'جيد',
     destination: 'private',
@@ -359,8 +351,6 @@ describe('news admin service', () => {
       sourceName: 'example.com',
       sourceUrl: 'https://example.com/rss',
       kind: 'feed',
-      category: 'world',
-      region: 'world',
       tier: 2,
       note: 'جيد',
       reviewedBy: 'admin-1',
@@ -532,9 +522,11 @@ describe('news admin service', () => {
   it('suffixes an id the catalogue already holds, only for a catalogue row', async () => {
     const repo = requests();
 
-    await admin(repo, [
-      { id: 'example-com', name: 'قديم', category: 'world', region: 'world', tier: 2 },
-    ]).approve('request-1', { ...approval, destination: 'catalogue' }, 'admin-1');
+    await admin(repo, [{ id: 'example-com', name: 'قديم', tier: 2 }]).approve(
+      'request-1',
+      { ...approval, destination: 'catalogue' },
+      'admin-1'
+    );
 
     expect(repo.approve).toHaveBeenCalledWith(
       expect.objectContaining({ sourceId: 'example-com-2' })

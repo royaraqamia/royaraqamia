@@ -93,7 +93,6 @@ function body(res: RouteResponse): Record<string, unknown> {
 const SUGGESTION: NewsSearchSuggestion = {
   id: 'story-1',
   headline: 'اتفاق جديد في الشرق',
-  category: 'politics',
   sourceName: 'مصدر تجريبي',
   digestDate: '2026-10-24',
 };
@@ -182,7 +181,6 @@ describe('GET /api/news/search', () => {
 
     expect(hits[0]).toEqual(SUGGESTION);
     expect(Object.keys(hits[0] ?? {}).sort()).toEqual([
-      'category',
       'digestDate',
       'headline',
       'id',

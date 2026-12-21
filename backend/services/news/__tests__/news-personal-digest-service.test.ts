@@ -8,8 +8,6 @@ function story(overrides: Partial<NewsStory> = {}): NewsStory {
   return {
     id: 'story-1',
     position: 1,
-    category: 'politics',
-    region: 'arab',
     headline: 'عنوان',
     summary: 'ملخّص.',
     whyItMatters: null,
@@ -31,7 +29,7 @@ const DAY: NewsDay = {
     model: 'opencode-go/deepseek-v4.1-flash#high',
     publishedAt: '2026-10-23T04:00:00.000Z',
   },
-  stories: [story(), story({ id: 'story-2', position: 2, category: 'tech' })],
+  stories: [story(), story({ id: 'story-2', position: 2 })],
 };
 
 function repository(overrides: Partial<NewsPersonalDigestRepository> = {}) {
@@ -50,8 +48,6 @@ function userSources(ids: string[] = []) {
         name: `مصدر ${index + 1}`,
         url: `https://example.com/${id}`,
         kind: 'telegram' as const,
-        category: 'other' as const,
-        region: 'world' as const,
         status: 'ready' as const,
         failureCount: 0,
         lastError: null,
@@ -72,15 +68,14 @@ describe('personal digest service', () => {
     expect(repo.getByDate).not.toHaveBeenCalled();
   });
 
-  it('reads the requested day and filters it by category', async () => {
+  it('reads the requested day', async () => {
     const repo = repository();
     const day = await createNewsPersonalDigestService(repo, userSources()).get('user-1', {
       date: '2026-10-20',
-      category: 'tech',
     });
 
     expect(repo.getByDate).toHaveBeenCalledWith('user-1', '2026-10-20');
-    expect(day?.stories.map((entry) => entry.id)).toEqual(['story-2']);
+    expect(day?.stories.map((entry) => entry.id)).toEqual(['story-1', 'story-2']);
   });
 
   it('reports nothing for a reader with no digest, so the page falls back', async () => {

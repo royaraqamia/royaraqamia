@@ -1,5 +1,5 @@
-import { NEWS_CATEGORIES, sanitizeNewsQuery } from '@/shared/contracts/news-constants';
-import type { NewsBoard, NewsCategory, NewsDay, NewsSearch } from '@/shared/contracts/news';
+import { sanitizeNewsQuery } from '@/shared/contracts/news-constants';
+import type { NewsBoard, NewsDay, NewsSearch } from '@/shared/contracts/news';
 import { SNAPSHOT_SCREENFUL } from '@/frontend/shared/local-store/snapshot';
 
 /**
@@ -24,15 +24,6 @@ export interface NewsDigestSnapshot {
   dates: string[];
   search: NewsSearch | null;
   hasAnyDigest: boolean;
-  /** The chips the day actually contains, so a stale view keeps its filter row. */
-  categories: NewsCategory[];
-}
-
-/** The categories a set of stories uses, in the page's own order. */
-export function uniqueCategories(values: readonly NewsCategory[]): NewsCategory[] {
-  const seen = new Set<NewsCategory>();
-  for (const value of values) seen.add(value);
-  return NEWS_CATEGORIES.filter((category) => seen.has(category));
 }
 
 /**
@@ -40,34 +31,27 @@ export function uniqueCategories(values: readonly NewsCategory[]): NewsCategory[
  * who asked for them.
  */
 export function toNewsDigestSnapshot(board: NewsBoard, capturedAt: string): NewsDigestSnapshot {
-  const categories = uniqueCategories(
-    board.search
-      ? board.search.hits.map((hit) => hit.category)
-      : (board.day?.stories ?? []).map((story) => story.category)
-  );
-
   return {
     capturedAt,
     day: board.day,
     dates: board.dates,
     search: board.search,
     hasAnyDigest: board.hasAnyDigest,
-    categories,
   };
 }
 
 /**
  * A local answer for a filter or search the reader changed offline.
  *
- * The cached digest is already on the device, so a category, day or search term
- * that this copy can answer is filtered here instead of making the reader wait
- * on a request that cannot leave. A day this copy does not hold answers null,
- * which keeps the page's named failure state rather than showing another day's
+ * The cached digest is already on the device, so a day or search term that this
+ * copy can answer is filtered here instead of making the reader wait on a
+ * request that cannot leave. A day this copy does not hold answers null, which
+ * keeps the page's named failure state rather than showing another day's
  * stories under the requested date.
  */
 export function offlineNewsView(
   snapshot: NewsDigestSnapshot,
-  query: { q: string; category: NewsCategory | null; date: string | null }
+  query: { q: string; date: string | null }
 ): NewsDigestSnapshot | null {
   const datedStories = snapshot.day
     ? snapshot.day.stories.map((story) => ({
@@ -83,13 +67,10 @@ export function offlineNewsView(
   if (query.date && query.date !== baseDate) return null;
 
   const term = sanitizeNewsQuery(query.q).toLowerCase();
-  const matchingCategory = query.category
-    ? datedStories.filter(({ story }) => story.category === query.category)
-    : datedStories;
 
   if (term) {
     const seen = new Set<string>();
-    const hits = matchingCategory
+    const hits = datedStories
       .filter(({ story }) => {
         if (seen.has(story.id)) return false;
         seen.add(story.id);
@@ -103,22 +84,19 @@ export function offlineNewsView(
       day: null,
       search: {
         query: query.q,
-        category: query.category,
         hits,
         truncated: false,
       },
-      categories: uniqueCategories(hits.map((hit) => hit.category)),
     };
   }
 
-  if (!snapshot.day) return query.category ? null : snapshot;
+  if (!snapshot.day) return snapshot;
 
-  const stories = matchingCategory.map(({ story }) => story);
+  const stories = datedStories.map(({ story }) => story);
   return {
     ...snapshot,
     day: { ...snapshot.day, stories },
     search: null,
-    categories: uniqueCategories(stories.map((story) => story.category)),
   };
 }
 

@@ -1,6 +1,4 @@
 import type {
-  NewsCategory,
-  NewsRegion,
   NewsSourceDestination,
   NewsSourceRequest,
   NewsSourceRequestStatus,
@@ -8,10 +6,8 @@ import type {
 
 export type NewsStatusFilter = NewsSourceRequestStatus | 'all';
 
-/** The four facts an Admin sets on a request before approving it, plus the feed. */
+/** The facts an Admin sets on a request before approving it, plus the feed. */
 export interface NewsDraft {
-  category: NewsCategory;
-  region: NewsRegion;
   tier: 1 | 2;
   note: string;
   feedUrl: string;
@@ -21,8 +17,6 @@ export interface NewsDraft {
 /** What an untouched request offers: its resolved facts, or the queue's defaults. */
 export function defaultNewsDraft(request: NewsSourceRequest): NewsDraft {
   return {
-    category: request.category ?? 'world',
-    region: request.region ?? 'world',
     tier: request.tier ?? 2,
     note: '',
     feedUrl: '',

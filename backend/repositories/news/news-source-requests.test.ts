@@ -59,8 +59,6 @@ describe('createNewsSourceRequestsRepository.insert', () => {
         failure_detail: null,
         attempts: 0,
         resolved_at: null,
-        category: null,
-        region: null,
         tier: null,
         note: null,
         created_at: '2026-10-25T00:00:00.000Z',

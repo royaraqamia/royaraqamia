@@ -33,11 +33,7 @@ import { HeroCtaButton, HeroCtaSheen } from '@/frontend/ui/shared/hero-cta-butto
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
 import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-failure';
 import { NEWS_RETENTION_DAYS } from '@/shared/contracts/news-constants';
-import type {
-  NewsBoard as NewsBoardData,
-  NewsCategory,
-  NewsSearchSuggestion,
-} from '@/shared/contracts/news';
+import type { NewsBoard as NewsBoardData, NewsSearchSuggestion } from '@/shared/contracts/news';
 
 const BOARD_ERROR = NEWS_DIGEST_COPY.pageError;
 
@@ -85,7 +81,6 @@ export function NewsBoard() {
   const query = useMemo(
     () => ({
       q: searchParams.get('q') ?? '',
-      category: (searchParams.get('category') as NewsCategory | null) ?? null,
       date: searchParams.get('date') ?? null,
     }),
     [searchParams]
@@ -187,7 +182,6 @@ export function NewsBoard() {
         rows.push({
           id: story.id,
           headline: story.headline,
-          category: story.category,
           sourceName: story.sourceName,
           digestDate: source.day.digest.date,
         });
@@ -199,7 +193,6 @@ export function NewsBoard() {
       rows.push({
         id: hit.id,
         headline: hit.headline,
-        category: hit.category,
         sourceName: hit.sourceName,
         digestDate: hit.digestDate,
       });
@@ -232,11 +225,10 @@ export function NewsBoard() {
 
   return (
     <div className="space-y-4">
-      <NewsSearch query={query.q} category={query.category} fallbackHits={cachedSuggestions} />
+      <NewsSearch query={query.q} fallbackHits={cachedSuggestions} />
 
       <NewsFilters
         date={query.date}
-        category={query.category}
         query={query.q}
         dates={view.dates}
         isSearching={view.search !== null}
@@ -280,7 +272,7 @@ export function NewsBoard() {
               </div>
             ) : (
               <p className="rounded-2xl border border-border/60 bg-card/85 p-6 text-center text-sm text-muted-foreground">
-                {NEWS_DIGEST_COPY.categoryEmpty}
+                {NEWS_DIGEST_COPY.emptyDay}
               </p>
             )}
           </section>

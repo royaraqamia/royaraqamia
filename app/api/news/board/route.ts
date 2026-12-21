@@ -48,17 +48,13 @@ export const GET = defineRoute(
       const params = request.nextUrl.searchParams;
       const query = parseNewsQuery({
         q: params.get('q') ?? undefined,
-        category: params.get('category') ?? undefined,
         date: params.get('date') ?? undefined,
       });
 
       const viewer = await resolveViewer();
       let board: NewsBoard;
       try {
-        board = await loadNewsBoard(
-          { q: query.q, category: query.category, date: query.date },
-          viewer
-        );
+        board = await loadNewsBoard({ q: query.q, date: query.date }, viewer);
       } catch (error) {
         if (error instanceof NewsBoardReadError) {
           return jsonResult(503, { success: false, error: error.message }, { headers: NO_STORE });

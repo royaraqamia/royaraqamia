@@ -5,24 +5,20 @@ import type {
   ApprovedNewsSource,
   NewsSourcesRepository,
 } from '@/backend/repositories/news/news-sources-repository';
-import type { NewsCategory, NewsRegion, NewsSource } from '@/shared/contracts/news';
+import type { NewsSource } from '@/shared/contracts/news';
 
 type SourceRow = Pick<
   Database['public']['Tables']['news_sources']['Row'],
-  'id' | 'name' | 'url' | 'category' | 'region' | 'tier'
+  'id' | 'name' | 'url' | 'tier'
 >;
 
-const SOURCE_COLUMNS = 'id, name, url, category, region, tier';
+const SOURCE_COLUMNS = 'id, name, url, tier';
 
 function mapSource(row: SourceRow): ApprovedNewsSource {
   return {
     id: row.id,
     name: row.name,
     url: row.url,
-    // The check constraints in 20261024140000 are the authority; the casts only
-    // carry that fact through the untyped `text` columns.
-    category: row.category as NewsCategory,
-    region: row.region as NewsRegion,
     tier: row.tier === 2 ? 2 : 1,
   };
 }
@@ -31,8 +27,6 @@ function toNewsSource(source: ApprovedNewsSource): NewsSource {
   return {
     id: source.id,
     name: source.name,
-    category: source.category,
-    region: source.region,
     tier: source.tier,
   };
 }

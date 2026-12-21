@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Lock, Newspaper } from 'lucide-react';
+import { Check, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 
 import {
@@ -17,25 +17,9 @@ import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { ApiError } from '@/frontend/transport/http';
-import { NEWS_CATEGORIES } from '@/shared/contracts/news-constants';
-import type { NewsCategory, NewsRegion, NewsSource } from '@/shared/contracts/news';
+import type { NewsSource } from '@/shared/contracts/news';
 
 import { ACCOUNT_NEWS_PREFERENCES_COPY } from './account-news-preferences-copy';
-
-const CATEGORY_LABELS: Record<NewsCategory, string> = {
-  tech: ACCOUNT_NEWS_PREFERENCES_COPY.categoryTech,
-  politics: ACCOUNT_NEWS_PREFERENCES_COPY.categoryPolitics,
-  religion: ACCOUNT_NEWS_PREFERENCES_COPY.categoryReligion,
-  economy: ACCOUNT_NEWS_PREFERENCES_COPY.categoryEconomy,
-  world: ACCOUNT_NEWS_PREFERENCES_COPY.categoryWorld,
-  other: ACCOUNT_NEWS_PREFERENCES_COPY.categoryOther,
-};
-
-const REGION_LABELS: Record<NewsRegion, string> = {
-  arab: ACCOUNT_NEWS_PREFERENCES_COPY.regionArab,
-  islamic: ACCOUNT_NEWS_PREFERENCES_COPY.regionIslamic,
-  world: ACCOUNT_NEWS_PREFERENCES_COPY.regionWorld,
-};
 
 function PageHeading() {
   return (
@@ -197,63 +181,41 @@ export function NewsPreferences() {
     <div data-visual="news-preferences-list" className="space-y-6">
       <PageHeading />
 
-      {NEWS_CATEGORIES.map((category) => {
-        const group = (sources ?? []).filter((source) => source.category === category);
-        if (group.length === 0) return null;
+      <div className="flex flex-col gap-2">
+        {(sources ?? []).map((source, index) => {
+          const checked = selected.has(source.id);
 
-        return (
-          <section key={category} aria-labelledby={`news-sources-${category}`}>
-            <h2
-              id={`news-sources-${category}`}
-              className="mb-2 flex items-center gap-2 text-sm font-bold text-foreground"
+          return (
+            <button
+              key={source.id}
+              type="button"
+              aria-pressed={checked}
+              data-visual={index === 0 ? 'source-row' : undefined}
+              onClick={() => toggle(source.id)}
+              className={cn(
+                'flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-start transition-safe focus-ring',
+                checked
+                  ? 'border-primary/40 bg-primary/10 text-foreground'
+                  : 'border-border/50 bg-card/60 text-muted-foreground hover:border-border'
+              )}
             >
-              <Newspaper className="size-4 text-primary" aria-hidden="true" />
-              {CATEGORY_LABELS[category]}
-            </h2>
+              <span className="min-w-0 truncate text-sm font-bold">{source.name}</span>
 
-            <div className="flex flex-col gap-2">
-              {group.map((source, index) => {
-                const checked = selected.has(source.id);
-
-                return (
-                  <button
-                    key={source.id}
-                    type="button"
-                    aria-pressed={checked}
-                    data-visual={index === 0 ? 'source-row' : undefined}
-                    onClick={() => toggle(source.id)}
-                    className={cn(
-                      'flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-start transition-safe focus-ring',
-                      checked
-                        ? 'border-primary/40 bg-primary/10 text-foreground'
-                        : 'border-border/50 bg-card/60 text-muted-foreground hover:border-border'
-                    )}
-                  >
-                    <span className="flex min-w-0 flex-col">
-                      <span className="truncate text-sm font-bold">{source.name}</span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {REGION_LABELS[source.region]}
-                      </span>
-                    </span>
-
-                    <span
-                      className={cn(
-                        'flex size-6 shrink-0 items-center justify-center rounded-full border',
-                        checked
-                          ? 'border-white/20 bg-linear-to-r from-purple-600 via-violet-600 to-indigo-600 text-white shadow-[0_6px_16px_-8px_rgba(147,51,234,0.6)]'
-                          : 'border-border/70 bg-background'
-                      )}
-                      aria-hidden="true"
-                    >
-                      {checked ? <Check className="size-3.5" /> : null}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+              <span
+                className={cn(
+                  'flex size-6 shrink-0 items-center justify-center rounded-full border',
+                  checked
+                    ? 'border-white/20 bg-linear-to-r from-purple-600 via-violet-600 to-indigo-600 text-white shadow-[0_6px_16px_-8px_rgba(147,51,234,0.6)]'
+                    : 'border-border/70 bg-background'
+                )}
+                aria-hidden="true"
+              >
+                {checked ? <Check className="size-3.5" /> : null}
+              </span>
+            </button>
+          );
+        })}
+      </div>
 
       <div className="flex flex-wrap items-center gap-3">
         <HeroCtaButton type="button" onClick={() => void save()} disabled={saving}>

@@ -15,14 +15,7 @@ const DATES = ['2026-10-26', '2026-10-25'];
 
 function renderFilters(overrides: Partial<Parameters<typeof NewsFilters>[0]> = {}) {
   return render(
-    <NewsFilters
-      date={null}
-      category={null}
-      query=""
-      dates={DATES}
-      isSearching={false}
-      {...overrides}
-    />
+    <NewsFilters date={null} query="" dates={DATES} isSearching={false} {...overrides} />
   );
 }
 
@@ -65,16 +58,15 @@ describe('NewsFilters', () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith('/news', { scroll: false }));
   });
 
-  it('keeps the query and the category when the day changes (#639)', async () => {
-    renderFilters({ query: 'اتفاق', category: 'politics', date: '2026-10-26' });
+  it('keeps the query when the day changes (#639)', async () => {
+    renderFilters({ query: 'اتفاق', date: '2026-10-26' });
 
     fireEvent.click(screen.getByRole('button', { name: 'الأحدث' }));
 
     await waitFor(() =>
-      expect(replace).toHaveBeenCalledWith(
-        '/news?q=%D8%A7%D8%AA%D9%81%D8%A7%D9%82&category=politics',
-        { scroll: false }
-      )
+      expect(replace).toHaveBeenCalledWith('/news?q=%D8%A7%D8%AA%D9%81%D8%A7%D9%82', {
+        scroll: false,
+      })
     );
   });
 
@@ -86,11 +78,7 @@ describe('NewsFilters', () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  /**
-   * The chips read as a second navigation above a digest that is read top to
-   * bottom, so the strip is gone. `?category=` is still honoured from a shared
-   * link, which the test above pins.
-   */
+  /** The chips read as a second navigation above a digest, so the strip is gone. */
   it('draws no categories strip', () => {
     const { container } = renderFilters();
 

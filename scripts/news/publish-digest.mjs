@@ -80,8 +80,6 @@ export async function publishDigest({ config, digest, dryRun = false, log = cons
   const base = `${config.url}/rest/v1`;
   const storyRows = digest.stories.map((story) => ({
     position: story.position,
-    category: story.category,
-    region: story.region,
     headline_ar: story.headline_ar,
     summary_ar: story.summary_ar,
     why_it_matters_ar: story.why_it_matters_ar,

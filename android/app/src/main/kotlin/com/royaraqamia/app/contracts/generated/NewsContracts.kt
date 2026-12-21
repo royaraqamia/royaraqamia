@@ -20,27 +20,8 @@ data class NewsSourcesResponse(
 data class NewsSourcesResponseSourcesItem(
     val id: String,
     val name: String,
-    val category: NewsSourcesResponseSourcesItemCategory,
-    val region: NewsSourcesResponseSourcesItemRegion,
     val tier: Long,
 )
-
-@Serializable
-enum class NewsSourcesResponseSourcesItemCategory {
-    @SerialName("tech") TECH,
-    @SerialName("politics") POLITICS,
-    @SerialName("religion") RELIGION,
-    @SerialName("economy") ECONOMY,
-    @SerialName("world") WORLD,
-    @SerialName("other") OTHER,
-}
-
-@Serializable
-enum class NewsSourcesResponseSourcesItemRegion {
-    @SerialName("arab") ARAB,
-    @SerialName("islamic") ISLAMIC,
-    @SerialName("world") WORLD,
-}
 
 @Serializable
 data class NewsSourceSelectionResponse(
@@ -119,8 +100,6 @@ data class NewsSourceRequestResponseRequest(
     val failureDetail: String?,
     val attempts: Long,
     val resolvedAt: String?,
-    val category: NewsSourceRequestResponseRequestCategory?,
-    val region: NewsSourceRequestResponseRequestRegion?,
     val tier: Long?,
     val note: String?,
     val createdAt: String,
@@ -150,23 +129,6 @@ enum class NewsSourceRequestResponseRequestFailure {
     @SerialName("no-feed") NO_FEED,
     @SerialName("unreachable") UNREACHABLE,
     @SerialName("quota") QUOTA,
-}
-
-@Serializable
-enum class NewsSourceRequestResponseRequestCategory {
-    @SerialName("tech") TECH,
-    @SerialName("politics") POLITICS,
-    @SerialName("religion") RELIGION,
-    @SerialName("economy") ECONOMY,
-    @SerialName("world") WORLD,
-    @SerialName("other") OTHER,
-}
-
-@Serializable
-enum class NewsSourceRequestResponseRequestRegion {
-    @SerialName("arab") ARAB,
-    @SerialName("islamic") ISLAMIC,
-    @SerialName("world") WORLD,
 }
 
 @Serializable
@@ -214,8 +176,6 @@ data class NewsBoardResponseBoardDayDigest(
 data class NewsBoardResponseBoardDayStoriesItem(
     val id: String,
     val position: Long,
-    val category: NewsBoardResponseBoardDayStoriesItemCategory,
-    val region: NewsBoardResponseBoardDayStoriesItemRegion,
     val headline: String,
     val summary: String,
     val whyItMatters: String?,
@@ -226,46 +186,16 @@ data class NewsBoardResponseBoardDayStoriesItem(
 )
 
 @Serializable
-enum class NewsBoardResponseBoardDayStoriesItemCategory {
-    @SerialName("tech") TECH,
-    @SerialName("politics") POLITICS,
-    @SerialName("religion") RELIGION,
-    @SerialName("economy") ECONOMY,
-    @SerialName("world") WORLD,
-    @SerialName("other") OTHER,
-}
-
-@Serializable
-enum class NewsBoardResponseBoardDayStoriesItemRegion {
-    @SerialName("arab") ARAB,
-    @SerialName("islamic") ISLAMIC,
-    @SerialName("world") WORLD,
-}
-
-@Serializable
 data class NewsBoardResponseBoardSearch(
     val query: String,
-    val category: NewsBoardResponseBoardSearchCategory?,
     val hits: List<NewsBoardResponseBoardSearchHitsItem>,
     val truncated: Boolean,
 )
 
 @Serializable
-enum class NewsBoardResponseBoardSearchCategory {
-    @SerialName("tech") TECH,
-    @SerialName("politics") POLITICS,
-    @SerialName("religion") RELIGION,
-    @SerialName("economy") ECONOMY,
-    @SerialName("world") WORLD,
-    @SerialName("other") OTHER,
-}
-
-@Serializable
 data class NewsBoardResponseBoardSearchHitsItem(
     val id: String,
     val position: Long,
-    val category: NewsBoardResponseBoardSearchHitsItemCategory,
-    val region: NewsBoardResponseBoardSearchHitsItemRegion,
     val headline: String,
     val summary: String,
     val whyItMatters: String?,
@@ -275,23 +205,6 @@ data class NewsBoardResponseBoardSearchHitsItem(
     val sourcePublishedAt: String?,
     val digestDate: String,
 )
-
-@Serializable
-enum class NewsBoardResponseBoardSearchHitsItemCategory {
-    @SerialName("tech") TECH,
-    @SerialName("politics") POLITICS,
-    @SerialName("religion") RELIGION,
-    @SerialName("economy") ECONOMY,
-    @SerialName("world") WORLD,
-    @SerialName("other") OTHER,
-}
-
-@Serializable
-enum class NewsBoardResponseBoardSearchHitsItemRegion {
-    @SerialName("arab") ARAB,
-    @SerialName("islamic") ISLAMIC,
-    @SerialName("world") WORLD,
-}
 
 @Serializable
 data class NewsBoardResponseBoardPreferences(
@@ -321,8 +234,6 @@ data class NewsBoardResponseBoardSharedDayDigest(
 data class NewsBoardResponseBoardSharedDayStoriesItem(
     val id: String,
     val position: Long,
-    val category: NewsBoardResponseBoardSharedDayStoriesItemCategory,
-    val region: NewsBoardResponseBoardSharedDayStoriesItemRegion,
     val headline: String,
     val summary: String,
     val whyItMatters: String?,
@@ -331,23 +242,6 @@ data class NewsBoardResponseBoardSharedDayStoriesItem(
     val sourceUrl: String,
     val sourcePublishedAt: String?,
 )
-
-@Serializable
-enum class NewsBoardResponseBoardSharedDayStoriesItemCategory {
-    @SerialName("tech") TECH,
-    @SerialName("politics") POLITICS,
-    @SerialName("religion") RELIGION,
-    @SerialName("economy") ECONOMY,
-    @SerialName("world") WORLD,
-    @SerialName("other") OTHER,
-}
-
-@Serializable
-enum class NewsBoardResponseBoardSharedDayStoriesItemRegion {
-    @SerialName("arab") ARAB,
-    @SerialName("islamic") ISLAMIC,
-    @SerialName("world") WORLD,
-}
 
 @Serializable
 data class NewsBoardResponseBoardCards(

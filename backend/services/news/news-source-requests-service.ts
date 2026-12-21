@@ -353,8 +353,6 @@ export function createNewsAdminService({
             sourceName: request.name,
             sourceUrl: feedUrl,
             kind,
-            category: input.category,
-            region: input.region,
             tier: input.tier,
             note: input.note ?? null,
             reviewedBy,

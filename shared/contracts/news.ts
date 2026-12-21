@@ -1,12 +1,10 @@
 import { z } from 'zod';
 
 import {
-  NEWS_CATEGORIES,
   NEWS_DATE_PATTERN,
   NEWS_MAX_SELECTED_SOURCES,
   NEWS_OWNED_SOURCE_STATES,
   NEWS_PRIVATE_SOURCE_STATUSES,
-  NEWS_REGIONS,
   NEWS_SEARCH_QUERY_MAX_LENGTH,
   NEWS_SOURCE_DESTINATIONS,
   NEWS_SOURCE_ID_PATTERN,
@@ -26,19 +24,13 @@ export * from './news-constants';
  * workflow validates the model's output against its own copy of the story shape
  * in `scripts/news/validate-digest.mjs`; that copy is deliberately not imported
  * from here because the script runs before `node_modules` holds a TypeScript
- * build step, but the categories and regions below are what both sides agree on.
+ * build step.
  */
-
-export type NewsCategory = (typeof NEWS_CATEGORIES)[number];
-
-export type NewsRegion = (typeof NEWS_REGIONS)[number];
 
 /** One story's stored shape, camelCased for the client boundary. */
 export interface NewsStory {
   id: string;
   position: number;
-  category: NewsCategory;
-  region: NewsRegion;
   headline: string;
   summary: string;
   whyItMatters: string | null;
@@ -60,8 +52,6 @@ export interface NewsStory {
 export interface NewsSource {
   id: string;
   name: string;
-  category: NewsCategory;
-  region: NewsRegion;
   tier: 1 | 2;
 }
 
@@ -113,8 +103,6 @@ export interface NewsSourceRequest {
   /** How many worker runs have tried; a stuck row is visible in the queue. */
   attempts: number;
   resolvedAt: string | null;
-  category: NewsCategory | null;
-  region: NewsRegion | null;
   tier: 1 | 2 | null;
   note: string | null;
   createdAt: string;
@@ -137,8 +125,6 @@ export interface NewsPrivateSource {
   name: string;
   url: string;
   kind: NewsSourceKind;
-  category: NewsCategory;
-  region: NewsRegion;
   status: NewsPrivateSourceStatus;
   /** Consecutive failed fetches; 0 once the feed answers again. */
   failureCount: number;
@@ -210,8 +196,6 @@ export type NewsSourceRequestInput = z.infer<typeof newsSourceRequestSchema>;
  * catalogue every reader is offered.
  */
 export const newsSourceApprovalSchema = z.object({
-  category: z.enum(NEWS_CATEGORIES),
-  region: z.enum(NEWS_REGIONS),
   tier: z.union([z.literal(1), z.literal(2)]).default(2),
   note: z.string().trim().max(NEWS_SOURCE_NOTE_MAX).optional(),
   feedUrl: z.string().trim().max(NEWS_SOURCE_URL_MAX).optional(),
@@ -254,7 +238,6 @@ export interface NewsSearchHit extends NewsStory {
 
 export interface NewsSearch {
   query: string;
-  category: NewsCategory | null;
   hits: NewsSearchHit[];
   /** True when more hits exist than the page asked for. */
   truncated: boolean;
@@ -336,8 +319,6 @@ export interface NewsPreferencesEffect {
 const newsStorySchema = z.object({
   id: z.string(),
   position: z.number().int(),
-  category: z.enum(NEWS_CATEGORIES),
-  region: z.enum(NEWS_REGIONS),
   headline: z.string(),
   summary: z.string(),
   whyItMatters: z.string().nullable(),
@@ -373,7 +354,6 @@ export const newsBoardResponseSchema = z.object({
     search: z
       .object({
         query: z.string(),
-        category: z.enum(NEWS_CATEGORIES).nullable(),
         hits: z.array(newsSearchHitSchema),
         truncated: z.boolean(),
       })
@@ -428,7 +408,6 @@ export type NewsSearchQuery = z.infer<typeof newsSearchQuerySchema>;
 export interface NewsSearchSuggestion {
   id: string;
   headline: string;
-  category: NewsCategory;
   sourceName: string;
   digestDate: string;
 }
@@ -440,7 +419,6 @@ export interface NewsSearchSuggestions {
 
 export const newsQuerySchema = z.object({
   q: z.string().trim().max(NEWS_SEARCH_QUERY_MAX_LENGTH).optional().catch(undefined),
-  category: z.enum(NEWS_CATEGORIES).optional().catch(undefined),
   date: z.string().regex(NEWS_DATE_PATTERN).optional().catch(undefined),
 });
 
@@ -461,8 +439,6 @@ export const newsSourcesResponseSchema = z.object({
     z.object({
       id: z.string(),
       name: z.string(),
-      category: z.enum(NEWS_CATEGORIES),
-      region: z.enum(NEWS_REGIONS),
       tier: z.number().int(),
     })
   ),
@@ -522,8 +498,6 @@ export const newsSourceRequestResponseSchema = z.object({
       failureDetail: z.string().nullable(),
       attempts: z.number().int(),
       resolvedAt: z.string().nullable(),
-      category: z.enum(NEWS_CATEGORIES).nullable(),
-      region: z.enum(NEWS_REGIONS).nullable(),
       tier: z.number().int().nullable(),
       note: z.string().nullable(),
       createdAt: z.string(),

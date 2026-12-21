@@ -5,40 +5,11 @@ import { formatCalendarDate } from '@/shared/date-display';
 import { DEFAULT_DATE_CALENDAR, type DateCalendar } from '@/shared/date-calendar';
 import { toLatinDigits } from './text';
 import type {
-  NewsCategory,
   NewsPrivateSourceStatus,
-  NewsRegion,
   NewsSourceRequestFailure,
   NewsSourceRequestStatus,
 } from './news';
 
-export const NEWS_CATEGORIES = [
-  'tech',
-  'politics',
-  'religion',
-  'economy',
-  'world',
-  'other',
-] as const;
-
-export const NEWS_REGIONS = ['arab', 'islamic', 'world'] as const;
-
-export const NEWS_CATEGORY_LABELS: Record<NewsCategory, string> = {
-  tech: 'تقنية',
-  politics: 'سياسة',
-  religion: 'دين',
-  economy: 'اقتصاد',
-  world: 'العالم',
-  other: 'منوّع',
-};
-
-export const NEWS_REGION_LABELS: Record<NewsRegion, string> = {
-  arab: 'العالم العربي',
-  islamic: 'العالم الإسلامي',
-  world: 'العالم',
-};
-
-/** The narrowest and widest digest the workflow is allowed to publish. */
 export const NEWS_DIGEST_MIN_STORIES = 8;
 
 export const NEWS_DIGEST_MAX_STORIES = 12;
@@ -205,14 +176,6 @@ export const NEWS_SEARCH_SUGGESTION_LIMIT = 8;
 export const NEWS_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export const NEWS_SEARCH_QUERY_MAX_LENGTH = 80;
-
-export function isNewsCategory(value: string): value is NewsCategory {
-  return (NEWS_CATEGORIES as readonly string[]).includes(value);
-}
-
-export function isNewsRegion(value: string): value is NewsRegion {
-  return (NEWS_REGIONS as readonly string[]).includes(value);
-}
 
 /**
  * Reduces a typed query to what may reach PostgREST.

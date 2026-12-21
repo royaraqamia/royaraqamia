@@ -1,8 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Tables } from '@/backend/models/database.types';
 import type {
-  NewsCategory,
-  NewsRegion,
   NewsRepository,
   SearchStoriesInput,
   StoredDigest,
@@ -19,8 +17,6 @@ type StorySelectRow = Pick<
   | 'id'
   | 'digest_id'
   | 'position'
-  | 'category'
-  | 'region'
   | 'headline_ar'
   | 'summary_ar'
   | 'why_it_matters_ar'
@@ -32,7 +28,7 @@ type StorySelectRow = Pick<
 
 /** Columns a story read needs; kept in one place for the day and search reads. */
 const STORY_COLUMNS =
-  'id, digest_id, position, category, region, headline_ar, summary_ar, why_it_matters_ar, source_id, source_name, source_url, source_published_at';
+  'id, digest_id, position, headline_ar, summary_ar, why_it_matters_ar, source_id, source_name, source_url, source_published_at';
 
 function mapDigest(row: DigestRow): StoredDigest {
   return {
@@ -50,10 +46,6 @@ function mapStory(row: StorySelectRow): StoredStory {
   return {
     id: row.id,
     position: row.position,
-    // The check constraints in 20261023130000 are the authority; the casts only
-    // carry that fact through the untyped `text` columns.
-    category: row.category as NewsCategory,
-    region: row.region as NewsRegion,
     headline: row.headline_ar,
     summary: row.summary_ar,
     whyItMatters: row.why_it_matters_ar,
@@ -87,16 +79,13 @@ export function createNewsRepository(supabase: SupabaseClient<Database>): NewsRe
       return data ? mapDigest(data) : null;
     },
 
-    async listStories(digestId: string, category: NewsCategory | null): Promise<StoredStory[]> {
-      let query = supabase
+    async listStories(digestId: string): Promise<StoredStory[]> {
+      const { data, error } = await supabase
         .from('news_stories')
         .select(STORY_COLUMNS)
         .eq('digest_id', digestId)
         .order('position', { ascending: true });
 
-      if (category) query = query.eq('category', category);
-
-      const { data, error } = await query;
       if (error) throw new Error(error.message);
       return (data ?? []).map(mapStory);
     },
@@ -128,13 +117,11 @@ export function createNewsRepository(supabase: SupabaseClient<Database>): NewsRe
 
     async searchStories(input: SearchStoriesInput): Promise<StoryWithDay[]> {
       const pattern = `%${input.query}%`;
-      let query = supabase
+      const query = supabase
         .from('news_stories')
         .select(`${STORY_COLUMNS}, news_digests!inner (digest_date)`)
         .order('source_published_at', { ascending: false, nullsFirst: false })
         .limit(input.limit);
-
-      if (input.category) query = query.eq('category', input.category);
 
       // The trigram GIN in 20261023130000 is what makes this a reasonable query
       // over the retained month; `sanitizeNewsQuery` is what keeps the filter

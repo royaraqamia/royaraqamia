@@ -1,30 +1,10 @@
+import { Newspaper } from 'lucide-react';
+
 import { formatDigestDayShort } from '@/shared/contracts/news-constants';
-import { ArrowUpLeft } from 'lucide-react';
-
-import { cn } from '@/frontend/shared/cn';
-import { NEWS_CATEGORY_ICONS, NEWS_CATEGORY_TONES, formatRelativeTime } from './news-format';
+import { CollapsibleText } from '@/frontend/ui/shared/collapsible-text';
 import { NEWS_STORY_COPY } from './news-story-copy';
-import {
-  type NewsCategory,
-  type NewsRegion,
-  type NewsSearchHit,
-  type NewsStory,
-} from '@/shared/contracts/news';
-
-const CATEGORY_LABELS: Record<NewsCategory, string> = {
-  tech: NEWS_STORY_COPY.categoryTech,
-  politics: NEWS_STORY_COPY.categoryPolitics,
-  religion: NEWS_STORY_COPY.categoryReligion,
-  economy: NEWS_STORY_COPY.categoryEconomy,
-  world: NEWS_STORY_COPY.categoryWorld,
-  other: NEWS_STORY_COPY.categoryOther,
-};
-
-const REGION_LABELS: Record<NewsRegion, string> = {
-  arab: NEWS_STORY_COPY.regionArab,
-  islamic: NEWS_STORY_COPY.regionIslamic,
-  world: NEWS_STORY_COPY.regionWorld,
-};
+import { formatRelativeTime, sourceDomain } from './news-format';
+import { type NewsSearchHit, type NewsStory } from '@/shared/contracts/news';
 
 interface StoryCardProps {
   story: NewsStory | NewsSearchHit;
@@ -39,10 +19,10 @@ function isSearchHit(story: NewsStory | NewsSearchHit): story is NewsSearchHit {
 /**
  * One story in the digest.
  *
- * The card is a plain server component: nothing here is interactive beyond the
- * outbound link, so nothing needs to ship to the client. The summary is the
- * model's Arabic text as published — the page never rewrites it, and the source
- * link is the reader's way back to the original.
+ * The card follows the Community post card's shell — source row at the top,
+ * summary as the body, and a muted footer carrying the publication time and the
+ * digest day. The whole card opens the original article, while the source row
+ * stays a link of its own so a reader can see where the story came from.
  *
  * One field the digest still carries is deliberately not drawn: `whyItMatters`.
  * Two paragraphs of commentary on every card made the digest long enough that a
@@ -50,48 +30,85 @@ function isSearchHit(story: NewsStory | NewsSearchHit): story is NewsSearchHit {
  * producing it, so nothing downstream has to change when it comes back.
  */
 export function StoryCard({ story, digestDate }: StoryCardProps) {
-  const CategoryIcon = NEWS_CATEGORY_ICONS[story.category];
   const relative = formatRelativeTime(story.sourcePublishedAt);
   const day = digestDate ?? (isSearchHit(story) ? story.digestDate : undefined);
+  const domain = sourceDomain(story.sourceUrl);
+  const sourceAria = NEWS_STORY_COPY.sourceAria.replace('{sourceName}', story.sourceName);
 
   return (
     <article
       data-visual="news-story"
-      className="cv-auto group rounded-2xl border border-border/60 bg-card/85 p-5 shadow-sm transition-colors hover:border-border"
+      className="group/community relative flex flex-col justify-between rounded-3xl border border-border bg-muted/20 overflow-hidden transition-safe duration-500 ease-out hover:border-border hover:bg-muted/40 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-background/60 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/50"
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-bold',
-            NEWS_CATEGORY_TONES[story.category]
+      <div
+        data-visual="news-story-content"
+        className="flex-1 flex flex-col justify-between p-6 sm:p-7 relative"
+      >
+        <div>
+          <a
+            href={story.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={sourceAria}
+            className="relative z-20 mb-3 flex w-fit items-center gap-2.5 rounded-full transition-safe duration-150 ease-out hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          >
+            <span className="relative inline-flex size-7 shrink-0">
+              <span
+                aria-hidden="true"
+                className="flex size-7 items-center justify-center rounded-full bg-primary/15 text-primary ring-2 ring-primary/20 transition-transform duration-200 hover:scale-105"
+              >
+                <Newspaper className="size-3.5" />
+              </span>
+            </span>
+            <span className="flex min-w-0 flex-col text-start">
+              <span className="truncate text-xs font-bold text-foreground">{story.sourceName}</span>
+              {domain ? (
+                <span className="truncate text-[11px] font-medium text-muted-foreground">
+                  {domain}
+                </span>
+              ) : null}
+            </span>
+          </a>
+
+          <a
+            href={story.sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={sourceAria}
+            className="absolute inset-0 z-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
+          />
+
+          {story.summary && (
+            <CollapsibleText
+              lines={4}
+              className="mt-3 text-sm text-muted-foreground leading-relaxed font-normal"
+              buttonClassName="relative z-20 text-primary hover:text-primary/90"
+              expandLabel={NEWS_STORY_COPY.expand}
+              collapseLabel={NEWS_STORY_COPY.collapse}
+            >
+              {story.summary}
+            </CollapsibleText>
           )}
-        >
-          <CategoryIcon className="h-3.5 w-3.5" aria-hidden="true" />
-          {CATEGORY_LABELS[story.category]}
-        </span>
-        <span className="text-[11px] font-medium text-muted-foreground">
-          {REGION_LABELS[story.region]}
-        </span>
-      </div>
+        </div>
 
-      <h3 className="mt-3 text-lg font-extrabold leading-snug text-foreground">{story.headline}</h3>
-      <p className="mt-2 text-sm leading-7 text-muted-foreground">{story.summary}</p>
-
-      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="font-bold text-foreground/80">{story.sourceName}</span>
-        {relative ? <span>· {relative}</span> : null}
-        {day ? <span>· {formatDigestDayShort(day)}</span> : null}
-        <a
-          href={story.sourceUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          data-visual="news-story-source"
-          aria-label={NEWS_STORY_COPY.sourceAria.replace('{sourceName}', story.sourceName)}
-          className="ms-auto inline-flex items-center gap-1 rounded-lg px-2 py-1 font-bold text-primary transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        <div
+          data-visual="news-story-footer"
+          className="-mx-6 -mb-6 mt-6 bg-muted/20 px-6 pb-2.5 pt-3 sm:-mx-7 sm:-mb-7 sm:px-7"
         >
-          {NEWS_STORY_COPY.source}
-          <ArrowUpLeft className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+            {relative ? (
+              <time dateTime={story.sourcePublishedAt ?? undefined} className="font-medium">
+                {relative}
+              </time>
+            ) : null}
+            {relative && day ? (
+              <span aria-hidden="true" className="opacity-40">
+                ·
+              </span>
+            ) : null}
+            {day ? <span>{formatDigestDayShort(day)}</span> : null}
+          </div>
+        </div>
       </div>
     </article>
   );

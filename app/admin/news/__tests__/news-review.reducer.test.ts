@@ -20,8 +20,6 @@ function request(patch: Partial<NewsSourceRequest> = {}): NewsSourceRequest {
     failureDetail: null,
     attempts: 1,
     resolvedAt: '2026-01-01T00:00:00.000Z',
-    category: 'tech',
-    region: 'world',
     tier: 1,
     note: null,
     createdAt: '2026-01-01T00:00:00.000Z',
@@ -96,8 +94,6 @@ describe('the queue', () => {
 describe('the per-row draft', () => {
   it('offers the resolved facts as the untouched draft', () => {
     expect(defaultNewsDraft(request())).toEqual({
-      category: 'tech',
-      region: 'world',
       tier: 1,
       note: '',
       feedUrl: '',
@@ -106,9 +102,7 @@ describe('the per-row draft', () => {
   });
 
   it('falls back to the queue defaults for an unresolved request', () => {
-    expect(defaultNewsDraft(request({ category: null, region: null, tier: null }))).toMatchObject({
-      category: 'world',
-      region: 'world',
+    expect(defaultNewsDraft(request({ tier: null }))).toMatchObject({
       tier: 2,
     });
   });
@@ -126,7 +120,7 @@ describe('the per-row draft', () => {
     });
 
     expect(second.drafts['req-1']).toMatchObject({
-      category: 'tech',
+      tier: 1,
       feedUrl: 'https://example.com/rss',
       note: 'موثوق',
     });

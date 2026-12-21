@@ -3,10 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import type { NewsUserSourcesRepository } from '@/backend/repositories/news/news-user-sources-repository';
 import type {
-  NewsCategory,
   NewsPrivateSource,
   NewsPrivateSourceStatus,
-  NewsRegion,
   NewsSourceKind,
 } from '@/shared/contracts/news';
 
@@ -16,8 +14,6 @@ type UserSourceRow = Pick<
   | 'name'
   | 'url'
   | 'kind'
-  | 'category'
-  | 'region'
   | 'status'
   | 'failure_count'
   | 'last_error'
@@ -26,18 +22,16 @@ type UserSourceRow = Pick<
 >;
 
 const SOURCE_COLUMNS =
-  'id, name, url, kind, category, region, status, failure_count, last_error, last_checked_at, created_at';
+  'id, name, url, kind, status, failure_count, last_error, last_checked_at, created_at';
 
 function mapSource(row: UserSourceRow): NewsPrivateSource {
   return {
     id: row.id,
     name: row.name,
     url: row.url,
-    // The check constraints in 20261030150000 are the authority; the casts only
-    // carry that fact through the untyped `text` columns.
+    // The check constraints in 20261030150000 are the authority; the cast only
+    // carries that fact through the untyped `text` column.
     kind: row.kind as NewsSourceKind,
-    category: row.category as NewsCategory,
-    region: row.region as NewsRegion,
     status: row.status as NewsPrivateSourceStatus,
     failureCount: row.failure_count,
     lastError: row.last_error,

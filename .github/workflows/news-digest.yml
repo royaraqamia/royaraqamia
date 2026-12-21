@@ -311,10 +311,10 @@ jobs:
               "",
               digest.lede,
               "",
-              "| # | " + "Category".padEnd(8) + " | Headline | Source |",
-              "| - | -------- | -------- | ------ |",
+              "| # | Headline | Source |",
+              "| - | -------- | ------ |",
               ...digest.stories.map((story) =>
-                "| " + story.position + " | " + story.category + " | " + story.headline_ar + " | " + story.source_name + " |"
+                "| " + story.position + " | " + story.headline_ar + " | " + story.source_name + " |"
               ),
             ];
             fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");

@@ -1,4 +1,4 @@
-import type { NewsCategory, NewsDigest, NewsRegion, NewsStory } from '@/shared/contracts/news';
+import type { NewsDigest, NewsStory } from '@/shared/contracts/news';
 
 /**
  * The digest as the repository hands it to the service: the contract's shape with
@@ -17,7 +17,6 @@ export interface StoryWithDay extends StoredStory {
 export interface SearchStoriesInput {
   /** Already sanitized by the caller (`sanitizeNewsQuery`). */
   query: string;
-  category: NewsCategory | null;
   limit: number;
 }
 
@@ -27,7 +26,7 @@ export interface NewsRepository {
 
   getDigestByDate(date: string): Promise<StoredDigest | null>;
 
-  listStories(digestId: string, category: NewsCategory | null): Promise<StoredStory[]>;
+  listStories(digestId: string): Promise<StoredStory[]>;
 
   /**
    * One story by id, with the day it was published on.
@@ -46,4 +45,4 @@ export interface NewsRepository {
   listRecentSourceUrls(sinceIso: string): Promise<string[]>;
 }
 
-export type { NewsCategory, NewsDigest, NewsRegion, NewsStory };
+export type { NewsDigest, NewsStory };

@@ -2964,7 +2964,6 @@ export type Database = {
       news_source_requests: {
         Row: {
           attempts: number;
-          category: string | null;
           created_at: string;
           failure: string | null;
           failure_detail: string | null;
@@ -2972,7 +2971,6 @@ export type Database = {
           kind: string | null;
           name: string;
           note: string | null;
-          region: string | null;
           resolved_at: string | null;
           resolved_url: string | null;
           reviewed_at: string | null;
@@ -2986,7 +2984,6 @@ export type Database = {
         };
         Insert: {
           attempts?: number;
-          category?: string | null;
           created_at?: string;
           failure?: string | null;
           failure_detail?: string | null;
@@ -2994,7 +2991,6 @@ export type Database = {
           kind?: string | null;
           name: string;
           note?: string | null;
-          region?: string | null;
           resolved_at?: string | null;
           resolved_url?: string | null;
           reviewed_at?: string | null;
@@ -3008,7 +3004,6 @@ export type Database = {
         };
         Update: {
           attempts?: number;
-          category?: string | null;
           created_at?: string;
           failure?: string | null;
           failure_detail?: string | null;
@@ -3016,7 +3011,6 @@ export type Database = {
           kind?: string | null;
           name?: string;
           note?: string | null;
-          region?: string | null;
           resolved_at?: string | null;
           resolved_url?: string | null;
           reviewed_at?: string | null;
@@ -3034,14 +3028,12 @@ export type Database = {
         Row: {
           approved_at: string;
           approved_by: string | null;
-          category: string;
           created_at: string;
           enabled: boolean;
           fresh_hours: number | null;
           id: string;
           kind: string;
           name: string;
-          region: string;
           request_id: string | null;
           tier: number;
           url: string;
@@ -3049,14 +3041,12 @@ export type Database = {
         Insert: {
           approved_at?: string;
           approved_by?: string | null;
-          category: string;
           created_at?: string;
           enabled?: boolean;
           fresh_hours?: number | null;
           id: string;
           kind?: string;
           name: string;
-          region: string;
           request_id?: string | null;
           tier?: number;
           url: string;
@@ -3064,14 +3054,12 @@ export type Database = {
         Update: {
           approved_at?: string;
           approved_by?: string | null;
-          category?: string;
           created_at?: string;
           enabled?: boolean;
           fresh_hours?: number | null;
           id?: string;
           kind?: string;
           name?: string;
-          region?: string;
           request_id?: string | null;
           tier?: number;
           url?: string;
@@ -3119,7 +3107,6 @@ export type Database = {
       };
       news_user_sources: {
         Row: {
-          category: string;
           created_at: string;
           failure_count: number;
           fresh_hours: number | null;
@@ -3128,7 +3115,6 @@ export type Database = {
           last_checked_at: string | null;
           last_error: string | null;
           name: string;
-          region: string;
           request_id: string | null;
           status: string;
           tier: number;
@@ -3137,7 +3123,6 @@ export type Database = {
           user_id: string;
         };
         Insert: {
-          category?: string;
           created_at?: string;
           failure_count?: number;
           fresh_hours?: number | null;
@@ -3146,7 +3131,6 @@ export type Database = {
           last_checked_at?: string | null;
           last_error?: string | null;
           name: string;
-          region?: string;
           request_id?: string | null;
           status?: string;
           tier?: number;
@@ -3155,7 +3139,6 @@ export type Database = {
           user_id: string;
         };
         Update: {
-          category?: string;
           created_at?: string;
           failure_count?: number;
           fresh_hours?: number | null;
@@ -3164,7 +3147,6 @@ export type Database = {
           last_checked_at?: string | null;
           last_error?: string | null;
           name?: string;
-          region?: string;
           request_id?: string | null;
           status?: string;
           tier?: number;
@@ -3176,13 +3158,11 @@ export type Database = {
       };
       news_user_stories: {
         Row: {
-          category: string;
           created_at: string;
           digest_id: string;
           headline_ar: string;
           id: string;
           position: number;
-          region: string;
           source_id: string;
           source_name: string;
           source_published_at: string | null;
@@ -3191,13 +3171,11 @@ export type Database = {
           why_it_matters_ar: string | null;
         };
         Insert: {
-          category: string;
           created_at?: string;
           digest_id: string;
           headline_ar: string;
           id?: string;
           position: number;
-          region: string;
           source_id: string;
           source_name: string;
           source_published_at?: string | null;
@@ -3206,13 +3184,11 @@ export type Database = {
           why_it_matters_ar?: string | null;
         };
         Update: {
-          category?: string;
           created_at?: string;
           digest_id?: string;
           headline_ar?: string;
           id?: string;
           position?: number;
-          region?: string;
           source_id?: string;
           source_name?: string;
           source_published_at?: string | null;
@@ -3224,13 +3200,11 @@ export type Database = {
       };
       news_stories: {
         Row: {
-          category: string;
           created_at: string;
           digest_id: string;
           headline_ar: string;
           id: string;
           position: number;
-          region: string;
           source_id: string;
           source_name: string;
           source_published_at: string | null;
@@ -3239,13 +3213,11 @@ export type Database = {
           why_it_matters_ar: string | null;
         };
         Insert: {
-          category: string;
           created_at?: string;
           digest_id: string;
           headline_ar: string;
           id?: string;
           position: number;
-          region: string;
           source_id: string;
           source_name: string;
           source_published_at?: string | null;
@@ -3254,13 +3226,11 @@ export type Database = {
           why_it_matters_ar?: string | null;
         };
         Update: {
-          category?: string;
           created_at?: string;
           digest_id?: string;
           headline_ar?: string;
           id?: string;
           position?: number;
-          region?: string;
           source_id?: string;
           source_name?: string;
           source_published_at?: string | null;
@@ -5447,7 +5417,6 @@ export type Database = {
         Args: { p_kind: string; p_request_id: string; p_resolved_url: string };
         Returns: {
           attempts: number;
-          category: string | null;
           created_at: string;
           failure: string | null;
           failure_detail: string | null;
@@ -5455,7 +5424,6 @@ export type Database = {
           kind: string | null;
           name: string;
           note: string | null;
-          region: string | null;
           resolved_at: string | null;
           resolved_url: string | null;
           reviewed_at: string | null;
@@ -5468,11 +5436,9 @@ export type Database = {
       };
       approve_news_source_request: {
         Args: {
-          p_category: string;
           p_destination?: string;
           p_kind?: string;
           p_note: string | null;
-          p_region: string;
           p_request_id: string;
           p_reviewed_by: string;
           p_source_id: string;
@@ -5482,7 +5448,6 @@ export type Database = {
         };
         Returns: {
           attempts: number;
-          category: string | null;
           created_at: string;
           failure: string | null;
           failure_detail: string | null;
@@ -5490,7 +5455,6 @@ export type Database = {
           kind: string | null;
           name: string;
           note: string | null;
-          region: string | null;
           resolved_at: string | null;
           resolved_url: string | null;
           reviewed_at: string | null;

@@ -6,7 +6,7 @@
 -- run that fails *after* its delete must leave the previous digest, its stories
 -- and its `story_count` exactly as they were.
 --
--- The bad story is refused by `news_stories.category`'s check, which is the shape
+-- The bad story is refused by `news_stories.position`'s check, which is the shape
 -- a real failure takes: a model output the validator missed, or a schema the
 -- digest still assumes. It fails on the second story, so the first one is already
 -- inserted when the exception is raised - the delete and a partial insert both
@@ -37,14 +37,14 @@ select is(
         ),
         jsonb_build_array(
           jsonb_build_object(
-            'position', 1, 'category', 'politics', 'region', 'arab',
+            'position', 1,
             'headline_ar', 'خبر أول', 'summary_ar', 'ملخص الخبر الأول.',
             'why_it_matters_ar', null, 'source_id', 'source-a',
             'source_name', 'المصدر أ', 'source_url', 'https://example.com/a',
             'source_published_at', '2026-10-23T04:00:00.000Z'
           ),
           jsonb_build_object(
-            'position', 2, 'category', 'tech', 'region', 'world',
+            'position', 2,
             'headline_ar', 'خبر ثان', 'summary_ar', 'ملخص الخبر الثاني.',
             'why_it_matters_ar', 'لماذا يهم.', 'source_id', 'source-b',
             'source_name', 'المصدر ب', 'source_url', 'https://example.com/b',
@@ -94,15 +94,15 @@ select throws_ok(
       ),
       jsonb_build_array(
         jsonb_build_object(
-          'position', 1, 'category', 'tech', 'region', 'world',
+          'position', 1,
           'headline_ar', 'خبر بديل', 'summary_ar', 'ملخص بديل.',
           'why_it_matters_ar', null, 'source_id', 'source-c',
           'source_name', 'المصدر ج', 'source_url', 'https://example.com/c',
           'source_published_at', null
         ),
         jsonb_build_object(
-          'position', 2, 'category', 'sport', 'region', 'world',
-          'headline_ar', 'خبر مرفوض', 'summary_ar', 'تصنيف غير مسموح.',
+          'position', 0,
+          'headline_ar', 'خبر مرفوض', 'summary_ar', 'موضع غير مسموح.',
           'why_it_matters_ar', null, 'source_id', 'source-d',
           'source_name', 'المصدر د', 'source_url', 'https://example.com/d',
           'source_published_at', null
@@ -153,7 +153,7 @@ select is(
         ),
         jsonb_build_array(
           jsonb_build_object(
-            'position', 1, 'category', 'economy', 'region', 'arab',
+            'position', 1,
             'headline_ar', 'خبر ثالث', 'summary_ar', 'ملخص الخبر الثالث.',
             'why_it_matters_ar', null, 'source_id', 'source-e',
             'source_name', 'المصدر هـ', 'source_url', 'https://example.com/e',

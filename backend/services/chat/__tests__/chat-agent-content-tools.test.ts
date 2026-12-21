@@ -83,8 +83,6 @@ function story(position: number, headline: string): NewsStory {
   return {
     id: `00000000-0000-4000-8000-00000000000${position}`,
     position,
-    category: 'economy',
-    region: 'arab',
     headline,
     summary: 'ملخّص الخبر.',
     whyItMatters: 'لأنه يخصّ العضو.',
@@ -168,7 +166,7 @@ describe('the news reads (#1429)', () => {
     const answer = (await chatAgentTool('get_latest_news')!.run({}, turnContext())) as {
       date: string;
       cards: { cap: number; total: number; shown: number } | null;
-      stories: Array<{ id: string; category: string; headline: string }>;
+      stories: Array<{ id: string; headline: string }>;
     };
 
     expect(answer.date).toBe('2026-11-16');
@@ -190,12 +188,9 @@ describe('the news reads (#1429)', () => {
     expect(service.getBoard).toHaveBeenCalledWith({}, { sourceIds: ['example'] });
   });
 
-  it('asks the service for one category only when the model named one', async () => {
-    const service = newsService();
-
-    await chatAgentTool('get_latest_news')!.run({ category: 'tech' }, turnContext());
-
-    expect(service.getBoard).toHaveBeenCalledWith({ category: 'tech' }, { sourceIds: [] });
+  it('refuses a category argument the tool no longer accepts', () => {
+    const tool = chatAgentTool('get_latest_news')!;
+    expect(tool.schema.safeParse({ category: 'tech' }).success).toBe(false);
   });
 
   it('says the day is empty rather than inventing stories', async () => {
@@ -223,15 +218,11 @@ describe('the news reads (#1429)', () => {
     )) as {
       found: boolean;
       date: string;
-      category: string;
-      region: string;
       source_url: string;
     };
 
     expect(answer.found).toBe(true);
     expect(answer.date).toBe('2026-11-16');
-    expect(answer.category).toBe('اقتصاد');
-    expect(answer.region).toBe('العالم العربي');
     expect(answer.source_url).toBe('https://example.com/story');
   });
 

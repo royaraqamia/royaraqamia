@@ -659,8 +659,8 @@ const PREPARE: Record<
     await page.locator('[data-visual="news-story"]').first().waitFor({ timeout: 30_000 });
     // The pinned date survives the redirect from `/news`; without it the page
     // would record whatever the nightly workflow published this morning.
-    await expect(page.locator('[data-visual="news-story"] h3')).toHaveText(
-      'خبر تجريبي لبوابة القياس'
+    await expect(page.locator('[data-visual="news-story"]')).toContainText(
+      'ملخّص الخبر التجريبي الذي تقيسه البوابة على الشاشتين.'
     );
     await page.evaluate(() => document.fonts.ready);
   },

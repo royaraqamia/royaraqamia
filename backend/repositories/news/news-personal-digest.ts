@@ -2,22 +2,18 @@
 
 import type { Database } from '@/backend/models/database.types';
 import type { NewsPersonalDigestRepository } from '@/backend/repositories/news/news-personal-digest-repository';
-import type { NewsCategory, NewsDay, NewsRegion, NewsStory } from '@/shared/contracts/news';
+import type { NewsDay, NewsStory } from '@/shared/contracts/news';
 
 type UserDigestRow = Database['public']['Tables']['news_user_digests']['Row'];
 type UserStoryRow = Database['public']['Tables']['news_user_stories']['Row'];
 
 const STORY_COLUMNS =
-  'id, position, category, region, headline_ar, summary_ar, why_it_matters_ar, source_id, source_name, source_url, source_published_at';
+  'id, position, headline_ar, summary_ar, why_it_matters_ar, source_id, source_name, source_url, source_published_at';
 
 function mapStory(row: UserStoryRow): NewsStory {
   return {
     id: row.id,
     position: row.position,
-    // The check constraints in 20261024160000 are the authority; the casts only
-    // carry that fact through the untyped `text` columns.
-    category: row.category as NewsCategory,
-    region: row.region as NewsRegion,
     headline: row.headline_ar,
     summary: row.summary_ar,
     whyItMatters: row.why_it_matters_ar,

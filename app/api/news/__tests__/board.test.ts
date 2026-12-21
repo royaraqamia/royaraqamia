@@ -38,7 +38,6 @@ vi.mock('@/backend/loaders/news', () => {
     loadNewsBoard: (params: unknown, viewer?: unknown) => mockLoadNewsBoard(params, viewer),
     parseNewsQuery: (params: Record<string, string | undefined>) => ({
       q: params.q,
-      category: params.category,
       date: params.date,
     }),
   };
@@ -118,8 +117,6 @@ function story(id: string): NewsStory {
   return {
     id,
     position: 1,
-    category: 'tech',
-    region: 'world',
     headline: `خبر ${id}`,
     summary: 'ملخّص',
     whyItMatters: null,
@@ -148,16 +145,11 @@ beforeEach(() => {
  */
 describe('GET /api/news/board', () => {
   it('serves the shared digest as a public read', async () => {
-    const res = (await boardGET(
-      request({ date: '2026-10-25', category: 'tech' })
-    )) as unknown as RouteResponse;
+    const res = (await boardGET(request({ date: '2026-10-25' }))) as unknown as RouteResponse;
 
     expect(res.status).toBe(200);
     expect(res.headers['Cache-Control']).toBe('public, max-age=0, must-revalidate');
-    expect(mockLoadNewsBoard).toHaveBeenCalledWith(
-      { q: undefined, category: 'tech', date: '2026-10-25' },
-      null
-    );
+    expect(mockLoadNewsBoard).toHaveBeenCalledWith({ q: undefined, date: '2026-10-25' }, null);
   });
 
   it('refuses a snapshot for a merged list', async () => {
@@ -199,10 +191,7 @@ describe('GET /api/news/board', () => {
   it('ignores the retired view parameter', async () => {
     await boardGET(request({ view: 'public', q: 'اتفاق' }));
 
-    expect(mockLoadNewsBoard).toHaveBeenCalledWith(
-      { q: 'اتفاق', category: undefined, date: undefined },
-      null
-    );
+    expect(mockLoadNewsBoard).toHaveBeenCalledWith({ q: 'اتفاق', date: undefined }, null);
   });
 
   it('cuts the day to the plan’s cards and says how many were hidden', async () => {
@@ -261,7 +250,6 @@ describe('GET /api/news/board', () => {
       ...SHARED_BOARD,
       search: {
         query: 'اتفاق',
-        category: null,
         hits: [
           { ...story('s-1'), digestDate: '2026-10-25' },
           { ...story('s-2'), digestDate: '2026-10-24' },

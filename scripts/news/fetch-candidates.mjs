@@ -166,7 +166,7 @@ async function loadPrivateSources(env = process.env) {
 
   const endpoint =
     `${url}/rest/v1/news_user_sources` +
-    `?select=id,user_id,name,url,kind,category,region,tier,fresh_hours,failure_count` +
+    `?select=id,user_id,name,url,kind,tier,fresh_hours,failure_count` +
     `&status=eq.ready&order=created_at.asc`;
 
   try {
@@ -265,8 +265,6 @@ export async function collectPrivateCandidates({
             excerpt: excerpt(item.excerpt, 320),
             sourceId: owner.id,
             sourceName: owner.name,
-            category: owner.category,
-            region: owner.region,
             tier: owner.tier,
             // Which reader this belongs to. The shared digest never sees these.
             userId: owner.userId,
@@ -343,7 +341,7 @@ async function loadApprovedSources(env = process.env) {
   const key = env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return [];
 
-  const endpoint = `${url}/rest/v1/news_sources?select=id,name,url,kind,category,region,tier,fresh_hours&enabled=is.true`;
+  const endpoint = `${url}/rest/v1/news_sources?select=id,name,url,kind,tier,fresh_hours&enabled=is.true`;
 
   try {
     const response = await fetch(endpoint, {
@@ -419,8 +417,6 @@ export async function collectCandidates({
         excerpt: excerpt(item.excerpt, 320),
         sourceId: source.id,
         sourceName: source.name,
-        category: source.category,
-        region: source.region,
         tier: source.tier,
       });
     }

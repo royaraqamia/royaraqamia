@@ -1,10 +1,6 @@
 'use client';
 
-import {
-  NEWS_RETENTION_DAYS,
-  sanitizeNewsQuery,
-  NEWS_CATEGORY_LABELS,
-} from '@/shared/contracts/news-constants';
+import { NEWS_RETENTION_DAYS, sanitizeNewsQuery } from '@/shared/contracts/news-constants';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { ArrowUpLeft, Loader2, Newspaper, Search, X } from 'lucide-react';
@@ -13,11 +9,7 @@ import { ReadFailureNotice, toReadFailure } from '@/frontend/ui/shared/read-fail
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import { newsHref } from '@/frontend/ui/news/news-url';
 import { request } from '@/frontend/transport/http';
-import type {
-  NewsCategory,
-  NewsSearchSuggestion,
-  NewsSearchSuggestions,
-} from '@/shared/contracts/news';
+import type { NewsSearchSuggestion, NewsSearchSuggestions } from '@/shared/contracts/news';
 import { formatDigestDayShort } from '@/frontend/ui/news/news-format';
 import { newsSearchInitialState, newsSearchReducer } from '@/frontend/ui/news/news-search.reducer';
 
@@ -26,8 +18,6 @@ const SEARCH_ERROR = 'تعذَّر تحميل نتائج البحث. أعد ال
 interface NewsSearchProps {
   /** The committed query, which the URL owns. */
   query: string;
-  /** The active category chip, kept when a search is committed. */
-  category: NewsCategory | null;
   /**
    * True while the page is showing a snapshot (#555): the field stays in the
    * page so the reader sees which query the rows answered, but committing one
@@ -53,7 +43,7 @@ interface NewsSearchProps {
  * applies, exactly as it does to every other card. Committing a term drops the
  * selected day, because the search spans every retained day (`NewsFilters`).
  */
-export function NewsSearch({ query, category, disabled = false, fallbackHits }: NewsSearchProps) {
+export function NewsSearch({ query, disabled = false, fallbackHits }: NewsSearchProps) {
   const router = useRouter();
   const pathname = usePathname();
 
@@ -65,9 +55,9 @@ export function NewsSearch({ query, category, disabled = false, fallbackHits }: 
   const commitQuery = useCallback(
     (next: string) => {
       if (disabled) return;
-      router.push(newsHref(pathname, { q: next, category }), { scroll: false });
+      router.push(newsHref(pathname, { q: next }), { scroll: false });
     },
-    [category, disabled, pathname, router]
+    [disabled, pathname, router]
   );
 
   // Keep the field in step with the URL (back/forward, a cleared query).
@@ -290,8 +280,7 @@ export function NewsSearch({ query, category, disabled = false, fallbackHits }: 
                             {hit.headline}
                           </span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {NEWS_CATEGORY_LABELS[hit.category]} · {hit.sourceName} ·{' '}
-                            {formatDigestDayShort(hit.digestDate)}
+                            {hit.sourceName} · {formatDigestDayShort(hit.digestDate)}
                           </span>
                         </span>
                         <ArrowUpLeft

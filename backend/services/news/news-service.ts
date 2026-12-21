@@ -80,12 +80,11 @@ function narrowToSelectedSources(
  * news.
  */
 export function createNewsService(repository: NewsRepository): NewsService {
-  async function search(query: NewsQuery, term: string): Promise<NewsSearch> {
+  async function search(term: string): Promise<NewsSearch> {
     // One extra row answers "is there more than this page", without a second
     // count query.
     const rows = await repository.searchStories({
       query: term,
-      category: query.category ?? null,
       limit: NEWS_SEARCH_LIMIT + 1,
     });
 
@@ -93,7 +92,6 @@ export function createNewsService(repository: NewsRepository): NewsService {
 
     return {
       query: term,
-      category: query.category ?? null,
       hits: truncated ? rows.slice(0, NEWS_SEARCH_LIMIT) : rows,
       truncated,
     };
@@ -108,7 +106,7 @@ export function createNewsService(repository: NewsRepository): NewsService {
       : await repository.getLatestDigest();
     if (!digest) return { day: null, preferences: null };
 
-    const stories = await repository.listStories(digest.id, query.category ?? null);
+    const stories = await repository.listStories(digest.id);
     const narrowed = narrowToSelectedSources(stories, sourceIds);
     return { day: { digest, stories: narrowed.stories }, preferences: narrowed.preferences };
   }
@@ -127,7 +125,7 @@ export function createNewsService(repository: NewsRepository): NewsService {
         return {
           day: null,
           dates,
-          search: await search(query, term),
+          search: await search(term),
           hasAnyDigest: dates.length > 0,
           preferences: null,
           sharedDay: null,
@@ -155,7 +153,6 @@ export function createNewsService(repository: NewsRepository): NewsService {
 
       return repository.searchStories({
         query: sanitized,
-        category: null,
         limit: NEWS_SEARCH_SUGGESTION_LIMIT,
       });
     },

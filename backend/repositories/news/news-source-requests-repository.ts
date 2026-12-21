@@ -1,6 +1,4 @@
 import type {
-  NewsCategory,
-  NewsRegion,
   NewsSourceDestination,
   NewsSourceKind,
   NewsSourceRequest,
@@ -28,8 +26,6 @@ export interface ApproveNewsSourceRequest {
   sourceName: string;
   sourceUrl: string;
   kind: NewsSourceKind;
-  category: NewsCategory;
-  region: NewsRegion;
   tier: 1 | 2;
   note: string | null;
   reviewedBy: string;
