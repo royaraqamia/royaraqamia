@@ -20,7 +20,10 @@ audio, video, PDF, HTML, Markdown, `.env`, APK and Office documents, with every 
 with, Share, multiple share, SAF picker, folder browsing, remote links, a default-app shortcut),
 full offline use and explicit online use. The owner also chose three additions to the initial
 recommendation: `.env` files are editable, the viewer speaks Arabic and English with a light theme,
-and APK archives can be installed through the system installer.
+and APK archives can be installed through the system installer. After comparing the plan with
+mature viewer brands, the owner set the bar at **balanced premium**: common files should feel as
+complete as mature viewers, while specialty formats use an honest hand-off rather than adding a
+whole second engine.
 
 Three facts from the existing tree shape the decision:
 
@@ -40,27 +43,36 @@ Three facts from the existing tree shape the decision:
 
 1. **A separate OS entry point, not a product route.** Add an exported Compose
    `FileViewerActivity` plus a dedicated `:fileviewer` document host in the existing application.
-   It accepts only granted `content://` URIs: `ACTION_VIEW` and share for any MIME type, plus an
-   internal SAF picker, folder-grant and launcher-shortcut entry. It rejects `file://`, http(s), resource
-   and non-content URIs. Remote URLs are opened explicitly inside the viewer, never by claiming a
+   It accepts only granted `content://` URIs: `ACTION_VIEW` and share for the curated supported
+   types, or for any type when the opt-in universal fallback is enabled, plus an internal SAF
+   picker, folder-grant and launcher-shortcut entry. It rejects `file://`, http(s), resource and
+   non-content URIs. Remote URLs are opened explicitly inside the viewer, never by claiming a
    browser filter. The launcher `ShellActivity`, bundled document and app routes do not change, and
    the viewer is not a product surface in `screens.json`, `parity-plan.json` or `NativeSurfaces`.
 
 2. **The renderer follows the content's real engine.** Native Compose draws images, text and
-   `.env`, the APK inspector and the unknown-file fallback. Media3 draws audio and video, including
-   background audio and video picture-in-picture. A hardened document host draws only formats whose
-   correct engine is a browser: PDF through the existing PDF.js viewer, HTML, SVG, Markdown and
-   local Office extraction. The document host is never the app's Capacitor WebView or MainActivity
+   `.env`, the APK screen and the unknown-file fallback. Media3 draws audio and video with mature
+   player controls: gestures, lock, aspect ratio, track selection, subtitles, background audio and
+   picture-in-picture. A native PDF engine, with PDFium as the phase 0 candidate, is the target for
+   OS-opened PDFs: text selection/copy, outline/bookmarks, search, night and single/continuous
+   modes. PDF.js remains the React viewer's engine and is not the OS viewer's default. A hardened
+   document host draws only formats whose correct engine is a browser: HTML/SVG, the full offline
+   Markdown reader (GFM, highlighting, math, Mermaid, frontmatter, outline/search, source toggle)
+   and local Office preview. The document host is never the app's Capacitor WebView or MainActivity
    WebView, has no JavaScript bridge to app code, shares no app cookie jar or session, loads only
    bundled viewer assets plus the selected file, and blocks network and file access by default.
 
-3. **Broad filters, fail-closed classification.** Because the product requires the app to appear
-   for any file's Open-with menu, the manifest claims `*/*` for view and share on `content`
-   streams. The viewer classifies by extension, MIME type and content signature, never by the
-   sender's MIME claim alone, and routes unsupported or malformed content to the fallback screen.
-   Every incoming URI is validated and counted before display; no intent is forwarded, and no URI
-   grant is persisted unless the user explicitly keeps it or uses a SAF picker that grants it.
-   No broad storage permission or file scan is added.
+3. **Curated filters by default, a universal fallback by choice.** The shipped manifest filters
+   cover supported MIME types and extensions; the in-app picker reaches anything else. Android
+   reports `.env` and many unknown files inconsistently, so a viewer setting "Appear for all files"
+   enables a separate exported `*/*` fallback component for users who want رؤيَة in every Open-with
+   menu. Universal mode is off by default because an entry on every file is chooser noise; when it
+   is on, the first frame is still the native host or its fallback. The viewer classifies by
+   extension, MIME type and content signature, never by the sender's MIME claim alone, and routes
+   unsupported or malformed content to the fallback screen. Every incoming URI is validated and
+   counted before display; no intent is forwarded, and no URI grant is persisted unless the user
+   explicitly keeps it or uses a SAF picker that grants it. No broad storage permission or file
+   scan is added.
 
 4. **SAF grants, bounded caches and local-only memory.** Local files are read through the grant
    Android gave the viewer; temporary app-private copies are allowed only when a renderer needs a
@@ -76,19 +88,24 @@ Three facts from the existing tree shape the decision:
    - **`.env` can be edited.** Values are masked until revealed; editing opens a separate mode with
      an explicit Save, never autosave. Save writes through a write URI grant or a Save As picker,
      preserves the original if the write fails, and blocks screenshots and Recents previews.
-   - **An APK can be installed.** Inspection is read-only and is the default. Installation is a
-     separate action through Android's PackageInstaller with its own confirmation, showing the
-     archive's SHA-256 and signing certificate; the viewer never installs silently and makes no
-     "safe" claim. The existing `REQUEST_INSTALL_PACKAGES` permission remains self-update's for
-     direct distribution; a future Play-distributed variant must declare this core feature or
-     exclude it.
+   - **An APK can be installed.** Opening an APK leads with Install as the primary action and puts
+     the package details, permissions and signing fingerprints below it. Installation goes through
+     Android's PackageInstaller with its own confirmation, showing the archive's SHA-256 and
+     signing certificate; the viewer never installs silently and makes no "safe" claim. The
+     existing `REQUEST_INSTALL_PACKAGES` permission remains self-update's for direct distribution;
+     a future Play-distributed variant must declare this core feature or exclude it.
 
 6. **Offline first; online is explicit.** Every supported local type opens, renders and plays with
    the radio off. Remote file URLs are an explicit viewer action; authenticated URLs come only
    from an explicit caller flow and are never stored with their credentials. Downloading for
-   offline use is a named action with a size confirmation and a quota. Remote assets inside local
-   HTML or Markdown load only after a per-file opt-in. Local files are never uploaded to the site
-   for extraction, and no recents or playback history syncs through the account.
+   offline use is a named action with a size confirmation and a quota. HTML opens in a safe mode
+   with scripts and network off, and a visible one-tap action can reload it as a web page after a
+   warning; Markdown is rendered locally with math and diagrams, no server. Remote assets inside
+   local HTML or Markdown load only after a per-file opt-in, optionally remembered for that file.
+   Local files are never uploaded to the site for extraction, and no recents or playback history
+   syncs through the account. Office documents are a local preview with an explicit open-in-
+   another-app hand-off, not a promise of full slide or page fidelity; AVI and codecs Media3 cannot
+   play hand off the same way rather than adding a second software video stack.
 
 7. **The 2026 platform baseline is part of the gate.** Use Compose-first UI, Media3 1.11.1's Compose
    UI modules, Coil 3.7.0 (or the current stable verified in the first phase), edge-to-edge insets
@@ -107,16 +124,18 @@ Three facts from the existing tree shape the decision:
 
 - **Reuse the existing React viewer in the app's main WebView.** Rejected: untrusted files would
   enter the document that holds the member's session and JavaScript bridges, and the WebView still
-  could not draw native background media, an APK inspector or a local editor safely.
-- **A Kotlin/Compose renderer for every format.** Rejected: HTML, PDF and Office need a layout or
-  document engine; a native PDF engine either loses PDF.js features or adds a large native
-  dependency under the 16 KB page-size rule. Native where Android is strong, isolated WebView where
-  a document engine is the real renderer is both safer and smaller.
+  could not draw native background media, an APK install/details screen or a local editor safely.
+- **A Kotlin/Compose renderer for every format.** Rejected: HTML and Office need a layout or
+  document engine, and even the gated native PDF engine is a large native dependency under the
+  16 KB page-size rule. Native where Android is strong, isolated WebView where a document engine is
+  the real renderer is both safer and smaller.
 - **One isolated WebView application for every file.** Rejected: native images, local video,
-  background audio, APK inspection and editing do not need Chromium's startup and memory cost.
-- **Exact MIME and extension filters only.** Rejected by the product requirement that the app
-  appear for any file. The broad claim is paired with signature checks and a fallback so it cannot
-  route unsupported bytes into a rich renderer.
+  background audio, the APK install/details screen and editing do not need Chromium's startup and
+  memory cost.
+- **Universal `*/*` by default.** Rejected: an entry on every file is chooser noise. Universal mode
+  is an explicit setting; ordinary filters cover supported types and the in-app picker reaches the
+  rest, each paired with signature checks and a fallback so unsupported bytes never enter a rich
+  renderer.
 - **Broad storage permissions or a file-manager surface.** Rejected: SAF is the current Android
   model and the viewer does not need to own the device's filesystem.
 
@@ -129,11 +148,17 @@ Three facts from the existing tree shape the decision:
 - There are two viewer implementations until convergence: the React viewer for the web and bundled
   document, and the native viewer for OS-opened files. Shared fixtures and the capability table
   keep classification and policy aligned; neither is forced into the other client's parity gate.
-- A universal `*/*` claim puts رؤيَة in every app chooser. The fallback screen, signature checks and
-  intent validation are therefore product-critical, not edge cases.
+- A viewer entry enabled for every file puts رؤيَة in every app chooser. Because universal mode is
+  now an explicit opt-in, its fallback screen, signature checks and intent validation are still
+  product-critical for the users who enable it and for unknown files opened from the in-app picker.
 - Installing arbitrary APKs is the highest-risk action in the feature. It is allowed only through
   the system installer and only after the phase 4 security gate; direct distribution keeps the
   existing update permission, while a Play variant would need a separate policy decision.
+- The native PDF engine is gated by licence, APK size, 16 KB alignment and security maintenance.
+  If no candidate passes, the owner chooses between PDF.js in the document host (with its measured
+  performance cost) and an explicit open-in-another-app PDF fallback; PDF.js stays in the React
+  viewer either way. Office preview and codec hand-off are the named Balanced premium limits, not
+  hidden gaps.
 - The API 26-27 WebView fallback is weaker isolation than API 28+. Native categories remain fully
   isolated on every supported API; the reduced mode is documented and tested rather than implied.
 - `.env`, APK and document security boundaries must be exercised with hostile fixtures, not just
@@ -146,7 +171,10 @@ Three facts from the existing tree shape the decision:
 - **App-wide English or a light shell theme.** The owner asked for English and light in the viewer;
   the existing app shell remains Arabic and dark until a separate product decision.
 - **Replacing or deleting the React viewer** or any site surface.
-- **Exact third-party decoders** for TIFF, HEIC/HEIF on API 26-27, AVI or exotic codecs. Each is
-  accepted only after the phase 0 licence, security, 16 KB alignment and format-support check.
+- **Exact PDF engine build, third-party decoders and codecs** for TIFF, HEIC/HEIF on API 26-27,
+  AVI or exotic codecs. Each is accepted only after the phase 0 licence, security, 16 KB alignment
+  and format-support check; a codec that cannot pass hands off.
+- **Full Office rendering, PDF forms/signing/annotation, and a second software video stack**;
+  Balanced premium stops at local Office preview, PDF reading tools and media codec hand-off.
 - **Cloud-synced recents, bookmarks or accounts**; the feature is local-first and account-free by
   default.
