@@ -33,5 +33,15 @@
             android:exported="true"
             android:theme="@style/AppTheme.NoActionBarLaunch" />
 
+        <!--
+          The device-test bridge harness (ADR-0297 Phase 6 follow-on): a tiny
+          debug-only BridgeActivity that registers FileViewerPlugin and loads
+          `bridge-harness.html` from the Capacitor local server, so the emulator
+          test can prove real Capacitor injection reaches the native viewer.
+        -->
+        <activity
+            android:name=".debug.BridgeHarnessActivity"
+            android:exported="false" />
+
     </application>
 </manifest>

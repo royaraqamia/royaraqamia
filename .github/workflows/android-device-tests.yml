@@ -47,12 +47,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: API 35
+          - label: API 26 · 4 KB pages
+            api-level: 26
+            target: google_apis
+            expected-page-size: 4096
+          - label: API 28 · 4 KB pages
+            api-level: 28
+            target: google_apis
+            expected-page-size: 4096
+          - label: API 35 · 4 KB pages
             api-level: 35
             target: google_apis
             expected-page-size: 4096
           - label: API 35 · 16 KB pages
             api-level: 35
+            target: google_apis_ps16k
+            expected-page-size: 16384
+          - label: API 36 · 4 KB pages
+            api-level: 36
+            target: google_apis
+            expected-page-size: 4096
+          - label: API 36 · 16 KB pages
+            api-level: 36
             target: google_apis_ps16k
             expected-page-size: 16384
 
@@ -120,7 +136,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: device-tests-${{ matrix.target }}
+          name: device-tests-${{ matrix.api-level }}-${{ matrix.target }}
           path: |
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
