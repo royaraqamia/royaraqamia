@@ -326,10 +326,10 @@ dependencies {
     // package writes. See `variables.gradle` for why this is a dependency and not
     // a hand-written encoder.
     implementation "com.google.zxing:core:$zxingVersion"
-    // The feed's pictures (#658): a cover image, and the publisher's avatar when
-    // they have one. The library owns the memory cache, the request cancellation
-    // and the disk cache; the app owns only the crop it asks for.
-    implementation "io.coil-kt:coil-compose:$coilVersion"
+    // The device file viewer's image stage (#2697): local URIs and platform
+    // decoders, no network module; the old Coil 2 artifact was unused native code.
+    implementation "io.coil-kt.coil3:coil-compose:$coil3Version"
+    implementation "androidx.compose.material:material-icons-core:$materialIconsCoreVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
     // The IME lives in its own library module but ships in this APK (ADR-0219).

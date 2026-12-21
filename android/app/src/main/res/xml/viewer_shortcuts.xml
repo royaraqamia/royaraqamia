@@ -1,0 +1,25 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="viewer_open_file"
+        android:shortcutLongLabel="@string/viewer_shortcut_open_file"
+        android:shortcutShortLabel="@string/viewer_shortcut_open_file">
+        <intent
+            android:action="com.royaraqamia.app.viewer.action.OPEN_PICKER"
+            android:targetClass="com.royaraqamia.app.viewer.FileViewerActivity"
+            android:targetPackage="com.royaraqamia.app" />
+    </shortcut>
+
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="viewer_settings"
+        android:shortcutLongLabel="@string/viewer_shortcut_settings"
+        android:shortcutShortLabel="@string/viewer_shortcut_settings">
+        <intent
+            android:action="com.royaraqamia.app.viewer.action.SETTINGS"
+            android:targetClass="com.royaraqamia.app.viewer.FileViewerActivity"
+            android:targetPackage="com.royaraqamia.app" />
+    </shortcut>
+</shortcuts>

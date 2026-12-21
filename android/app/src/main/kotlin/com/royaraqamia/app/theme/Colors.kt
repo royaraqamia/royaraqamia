@@ -2,6 +2,7 @@ package com.royaraqamia.app.theme
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 
 /**
  * Material 3's colour scheme, built from the token palette (ADR-0089).
@@ -59,4 +60,46 @@ fun royColorScheme(): ColorScheme =
         surfaceContainer = RoyColors.card,
         surfaceContainerHigh = RoyColors.popover,
         surfaceContainerHighest = RoyColors.muted,
+    )
+
+/**
+ * The viewer's light scheme: the same token roles as [royColorScheme], read
+ * from the light palette. The shell stays dark; only the device file viewer
+ * switches to this when the user chooses Light or follows a light system.
+ */
+fun royLightColorScheme(): ColorScheme =
+    lightColorScheme(
+        primary = RoyLightColors.primary,
+        onPrimary = RoyLightColors.primaryForeground,
+        primaryContainer = RoyLightColors.selected,
+        onPrimaryContainer = RoyLightColors.selectedForeground,
+        inversePrimary = RoyLightColors.primary,
+        secondary = RoyLightColors.secondary,
+        onSecondary = RoyLightColors.secondaryForeground,
+        secondaryContainer = RoyLightColors.accent,
+        onSecondaryContainer = RoyLightColors.accentForeground,
+        tertiary = RoyLightColors.info,
+        onTertiary = RoyLightColors.infoForeground,
+        tertiaryContainer = RoyLightColors.accentIndigo,
+        onTertiaryContainer = RoyLightColors.accentIndigoForeground,
+        background = RoyLightColors.background,
+        onBackground = RoyLightColors.foreground,
+        surface = RoyLightColors.card,
+        onSurface = RoyLightColors.cardForeground,
+        surfaceVariant = RoyLightColors.muted,
+        onSurfaceVariant = RoyLightColors.mutedForeground,
+        surfaceTint = RoyLightColors.primary,
+        inverseSurface = RoyLightColors.foreground,
+        inverseOnSurface = RoyLightColors.background,
+        error = RoyLightColors.destructive,
+        onError = RoyLightColors.destructiveForeground,
+        outline = RoyLightColors.border,
+        outlineVariant = RoyLightColors.input,
+        surfaceDim = RoyLightColors.background,
+        surfaceBright = RoyLightColors.popover,
+        surfaceContainerLowest = RoyLightColors.background,
+        surfaceContainerLow = RoyLightColors.card,
+        surfaceContainer = RoyLightColors.card,
+        surfaceContainerHigh = RoyLightColors.popover,
+        surfaceContainerHighest = RoyLightColors.muted,
     )

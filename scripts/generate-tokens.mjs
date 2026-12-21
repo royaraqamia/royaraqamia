@@ -18,8 +18,8 @@
  *     the same colours, type steps, spacing and radii as plain Kotlin constants
  *     the Compose theme reads;
  *   - `android/app/src/main/kotlin/com/royaraqamia/app/theme/ThemeColors.kt` —
- *     those colours in Compose's own `Color`, so the theme cannot name one the
- *     tokens do not have.
+ *     those colours in Compose's own `Color`, plus the light palette the device
+ *     file viewer reads, so the theme cannot name one the tokens do not have.
  *
  * Every output is committed, so a pull request that edits the token without
  * regenerating fails CI (`npm run check:tokens`), and a stylesheet that
@@ -622,6 +622,20 @@ export function renderKotlin(tokens) {
   }
 
   lines.push('    }', '');
+  if (tokens.colorLight) {
+    lines.push(
+      '    /**',
+      '     * The light palette, for the viewer screen only. The app shell keeps the',
+      '     * dark [Colors] palette; the viewer chooses between the two.',
+      '     */',
+      '    object LightColors {'
+    );
+    for (const name of Object.keys(tokens.color)) {
+      const value = tokens.colorLight[name] ?? tokens.color[name];
+      lines.push(`        const val ${camelCase(name)}: Long = ${hslToArgb(value)}`);
+    }
+    lines.push('    }', '');
+  }
   lines.push('    /** The one base radius; the CSS scale derives from it in `app/theme.css`. */');
   lines.push('    object Radii {');
   for (const [name, value] of Object.entries(tokens.radius)) {
@@ -720,9 +734,8 @@ export function renderThemeColors(tokens) {
     ' * the generated resources and the Java the shell still carries read; this is',
     ' * that file in `Color`, which is what the theme and every screen read.',
     ' *',
-    ' * The site is dark only — `app/global.css` declares its palette once in `:root`',
-    ' * rather than under a `.dark` class (ADR-0054) — so there is one of these and no',
-    ' * light sibling to keep in step.',
+    ' * The Android shell stays on the dark palette; the light palette exists for',
+    ' * the device file viewer, which chooses between both.',
     ' */',
     'object RoyColors {',
   ];
@@ -733,6 +746,19 @@ export function renderThemeColors(tokens) {
   }
 
   lines.push('}', '');
+
+  if (tokens.colorLight) {
+    lines.push(
+      '/** The light palette for the viewer, from the same token source. */',
+      'object RoyLightColors {'
+    );
+    for (const name of Object.keys(tokens.color)) {
+      const field = camelCase(name);
+      lines.push(`    val ${field} = Color(DesignTokens.LightColors.${field}.toInt())`);
+    }
+    lines.push('}', '');
+  }
+
   return lines.join('\n');
 }
 

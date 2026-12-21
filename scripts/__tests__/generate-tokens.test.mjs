@@ -363,11 +363,14 @@ describe('renderCss', () => {
     expect(values.size).toBe(changed.length);
   });
 
-  it('keeps the Kotlin theme on the dark palette', () => {
-    expect(renderKotlin(tokens)).toContain(
-      `const val background: Long = ${hslToArgb(tokens.color.background)}`
+  it('keeps the shell on the dark palette and adds the light viewer palette', () => {
+    const kotlin = renderKotlin(tokens);
+    expect(kotlin).toContain('object Colors {');
+    expect(kotlin).toContain(`const val background: Long = ${hslToArgb(tokens.color.background)}`);
+    expect(kotlin).toContain('object LightColors {');
+    expect(kotlin).toContain(
+      `const val background: Long = ${hslToArgb(tokens.colorLight.background)}`
     );
-    expect(renderKotlin(tokens)).not.toContain(hslToArgb(tokens.colorLight.background));
   });
 });
 
@@ -436,12 +439,24 @@ describe('renderThemeColors', () => {
     expect(kotlin).toContain('object RoyColors {');
   });
 
-  it('names every colour the palette has, and no other', () => {
+  it('names every colour the dark palette has, and no other', () => {
+    const dark = kotlin.match(/object RoyColors \{([\s\S]*?)\n\}/)?.[1] ?? '';
     const emitted = [
-      ...kotlin.matchAll(/^ {4}val (\w+) = Color\(DesignTokens\.Colors\.(\w+)\.toInt\(\)\)$/gm),
+      ...dark.matchAll(/^ {4}val (\w+) = Color\(DesignTokens\.Colors\.(\w+)\.toInt\(\)\)$/gm),
     ];
     expect(emitted.map((match) => match[1])).toEqual(Object.keys(tokens.color).map(camelCase));
     // Compose reads one token through another: no value is written twice.
+    for (const [, field, source] of emitted) {
+      expect(source).toBe(field);
+    }
+  });
+
+  it('emits the light palette for the viewer from the same token fields', () => {
+    const light = kotlin.match(/object RoyLightColors \{([\s\S]*?)\n\}/)?.[1] ?? '';
+    const emitted = [
+      ...light.matchAll(/^ {4}val (\w+) = Color\(DesignTokens\.LightColors\.(\w+)\.toInt\(\)\)$/gm),
+    ];
+    expect(emitted.map((match) => match[1])).toEqual(Object.keys(tokens.color).map(camelCase));
     for (const [, field, source] of emitted) {
       expect(source).toBe(field);
     }

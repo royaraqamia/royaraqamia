@@ -61,6 +61,35 @@ class ThemeTest {
     }
 
     @Test
+    fun `the viewer light scheme fills its roles from the light tokens`() {
+        val scheme = royLightColorScheme()
+
+        assertEquals(color(DesignTokens.LightColors.primary), scheme.primary)
+        assertEquals(color(DesignTokens.LightColors.primaryForeground), scheme.onPrimary)
+        assertEquals(color(DesignTokens.LightColors.selected), scheme.primaryContainer)
+        assertEquals(color(DesignTokens.LightColors.selectedForeground), scheme.onPrimaryContainer)
+        assertEquals(color(DesignTokens.LightColors.background), scheme.background)
+        assertEquals(color(DesignTokens.LightColors.foreground), scheme.onBackground)
+        assertEquals(color(DesignTokens.LightColors.card), scheme.surface)
+        assertEquals(color(DesignTokens.LightColors.cardForeground), scheme.onSurface)
+        assertEquals(color(DesignTokens.LightColors.muted), scheme.surfaceVariant)
+        assertEquals(color(DesignTokens.LightColors.mutedForeground), scheme.onSurfaceVariant)
+        assertEquals(color(DesignTokens.LightColors.destructive), scheme.error)
+        assertEquals(color(DesignTokens.LightColors.info), scheme.tertiary)
+    }
+
+    @Test
+    fun `viewer text roles clear AA in both palettes`() {
+        for (scheme in listOf(royColorScheme(), royLightColorScheme())) {
+            assertTrue(contrast(scheme.onBackground, scheme.background) >= 4.5f)
+            assertTrue(contrast(scheme.onSurface, scheme.surface) >= 4.5f)
+            assertTrue(contrast(scheme.onSurfaceVariant, scheme.background) >= 4.5f)
+            assertTrue(contrast(scheme.onPrimaryContainer, scheme.primaryContainer) >= 4.5f)
+            assertTrue(contrast(scheme.background, scheme.background) >= 1f)
+        }
+    }
+
+    @Test
     fun `a fluid step clamps the way the stylesheet does`() {
         // `h1` is `clamp(2rem, 5vw, 4rem)` in the token source.
         assertEquals(32f.sp, fluidSp(320f, 32f, 5f, 64f))

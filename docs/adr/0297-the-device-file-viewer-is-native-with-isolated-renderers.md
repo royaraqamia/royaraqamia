@@ -32,8 +32,9 @@ Three facts from the existing tree shape the decision:
   document, with a 20 MiB release-APK budget written before bundling and a real 1.18.0 APK of
   22,273,081 bytes under the 50 MB upload ceiling.
 - Media3 is pinned at 1.8.0, Coil at 2.7.0 and the system WebView floor at 111. In December 2026
-  Media3's stable release is 1.11.1 with Compose-first UI modules, Coil 3.7.0 is current, Android 16
-  enforces edge-to-edge drawing and predictive back, and Google Play's 16 KB page-size compatibility
+  Media3's stable release is 1.11.1 with Compose-first UI modules, Coil 3.7.0 is the latest upstream
+  release (the app pins 3.4.0 below to stay on compileSdk 36), Android 16 enforces edge-to-edge
+  drawing and predictive back, and Google Play's 16 KB page-size compatibility
   requirement reaches native libraries on 1 February 2027.
 - ADR-0246 rejected a Kotlin viewer for in-app chat files because the WebView could draw every one
   and a second UI would need the parity and visual gates. That argument does not apply to an
@@ -109,7 +110,8 @@ Three facts from the existing tree shape the decision:
    play hand off the same way rather than adding a second software video stack.
 
 7. **The 2026 platform baseline is part of the gate.** Use Compose-first UI, Media3 1.11.1's Compose
-   UI modules, Coil 3.7.0 (or the current stable verified in the first phase), edge-to-edge insets
+   UI modules, Coil 3.4.0 (the compileSdk-36/Kotlin-2.2-compatible pin; 3.6+ needs
+   compileSdk 37 and 3.5 needs Kotlin 2.4), edge-to-edge insets
    and predictive back on API 36, responsive layouts without orientation locks above 600 dp,
    baseline profiles, and no native library that is not vetted for 16 KB page sizes. WebView-backed
    content keeps the existing WebView 111 floor; a separate process with its own WebView data
