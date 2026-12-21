@@ -1074,8 +1074,11 @@ describe('ChatThreadView assistant', () => {
 
     expect(await screen.findByRole('textbox', { name: 'اكتب سؤالك...' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'ترقية الخطة' })).toBeNull();
-    // The count is the plan gate's, and it is the free day's own numbers.
-    expect(toastSpies.info).toHaveBeenCalledWith('المتبقي اليوم: 1 من 10', expect.anything());
+    // The count is the plan gate's, and it is the free day's own numbers. It
+    // arrives with the allowance read, after the field has already mounted.
+    await waitFor(() =>
+      expect(toastSpies.info).toHaveBeenCalledWith('المتبقي اليوم: 1 من 10', expect.anything())
+    );
   });
 
   it('names the spent day instead of drawing a composer', async () => {
