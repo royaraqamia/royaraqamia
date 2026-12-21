@@ -162,10 +162,10 @@ class DocumentViewerActivity : ComponentActivity() {
     }
 
     private fun prepareProcessWebView() {
-        runCatching { WebView.setWebContentsDebuggingEnabled(false) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { WebView.setDataDirectorySuffix("fileviewer") }
         }
+        runCatching { WebView.setWebContentsDebuggingEnabled(false) }
         runCatching { CookieManager.getInstance().setAcceptCookie(false) }
     }
 

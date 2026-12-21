@@ -551,7 +551,7 @@ object ViewerApk {
                 PackageManager.GET_RECEIVERS or
                 PackageManager.GET_PROVIDERS or
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    PackageManager.GET_SIGNING_CERTIFICATES
+                    PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
                 } else {
                     PackageManager.GET_SIGNATURES
                 }
@@ -693,7 +693,7 @@ object ViewerApk {
 
     @Suppress("DEPRECATION")
     private fun extractSigners(info: PackageInfo): List<ApkSigner> {
-        val signatures =
+        val modern =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 val signing = info.signingInfo
                 when {
@@ -706,8 +706,10 @@ object ViewerApk {
                         }
                 }
             } else {
-                info.signatures?.filterNotNull().orEmpty().toList()
+                emptyList()
             }
+        val signatures =
+            modern.ifEmpty { info.signatures?.filterNotNull().orEmpty().toList() }
         return signatures
             .mapNotNull { signature ->
                 val encoded = signatureBytes(signature) ?: return@mapNotNull null
