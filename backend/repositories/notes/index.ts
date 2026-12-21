@@ -8,6 +8,7 @@ import type {
 } from '@/backend/repositories/notes/notes-repository';
 import { guardRepositoryMethods } from '@/backend/shared/repository-error';
 import type { Note, NotesSyncSnapshot } from '@/shared/contracts/notes';
+import { advanceSyncCursor } from '@/shared/contracts/sync';
 
 type NoteRow = Database['public']['Tables']['notes']['Row'];
 
@@ -48,18 +49,6 @@ function toNote(row: NoteRow): Note {
   };
 }
 
-/** The pull's cursor: the newest stamp in the page, or the one it started from. */
-function newestCursor(
-  stamps: Array<string | null | undefined>,
-  since?: string | null
-): string | null {
-  let cursor = since ?? null;
-  for (const stamp of stamps) {
-    if (typeof stamp === 'string' && (cursor === null || stamp > cursor)) cursor = stamp;
-  }
-  return cursor;
-}
-
 export function createNotesRepository(supabase: SupabaseClient<Database>): NotesRepository {
   return guardRepositoryMethods<NotesRepository>({
     async getSyncSnapshot(userId: string, since?: string | null): Promise<NotesSyncSnapshot> {
@@ -74,9 +63,9 @@ export function createNotesRepository(supabase: SupabaseClient<Database>): Notes
       const rows = (data ?? []) as NoteRow[];
       return {
         notes: rows.map(toNote),
-        cursor: newestCursor(
-          rows.map((row) => row.server_updated_at),
-          since
+        cursor: advanceSyncCursor(
+          since ?? null,
+          rows.map((row) => row.server_updated_at)
         ),
       };
     },

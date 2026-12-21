@@ -18,6 +18,7 @@ import type {
 } from '@/backend/services/spendtrack/spendtrack-service';
 import type { RecurringExpenseInput } from '@/shared/contracts/spendtrack';
 import { SPENDTRACK_BUDGET_SERVER_COPY } from '@/backend/services/spendtrack/budget-copy';
+import { parseSyncCursor } from '@/shared/contracts/sync';
 
 const SPENDTRACK_LAYOUT_REVALIDATION: RevalidationHint[] = [
   { path: '/spendtrack', type: 'layout' },
@@ -78,9 +79,14 @@ export async function getExpenses(query: URLSearchParams): Promise<HttpResult> {
  * including tombstones so another device's deletes land here. Uncapped.
  */
 export async function syncSpendtrack(query: URLSearchParams): Promise<HttpResult> {
+  const parsed = parseSyncCursor(query.get('since'));
+  if (!parsed.ok) {
+    return jsonResult(400, { success: false, error: 'تاريخ المزامنة غير صالح.' });
+  }
+  const since = parsed.since;
+
   return withAuthenticatedUser(
     async ({ userId, supabase }) => {
-      const since = query.get('since');
       const snapshot = await createSpendtrackService(supabase).getSyncSnapshot(userId, since);
       return jsonResult(200, snapshot);
     },

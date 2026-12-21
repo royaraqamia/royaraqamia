@@ -340,6 +340,17 @@ describe('SupabaseHabitRepository — offline write contract', () => {
       expect(page.logs.map((row) => row.id)).toEqual(['l-1', 'l-2']);
     });
 
+    it('getSyncData fails the pull when either page query fails', async () => {
+      const dbError = { message: 'db down', code: 'PGRST500' };
+
+      for (const failingTable of ['habits', 'habit_logs']) {
+        const { client } = makeClient({ [failingTable]: { data: null, error: dbError } });
+        const repo = new SupabaseHabitRepository(client, 'u-1');
+
+        await expect(repo.getSyncData()).rejects.toBe(dbError);
+      }
+    });
+
     it('deleteHabit tombstones with last-write-wins on updated_at', async () => {
       const { client, calls } = makeClient({ habits: { data: [habitRow], error: null } });
       const repo = new SupabaseHabitRepository(client, 'u-1');
