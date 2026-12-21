@@ -88,6 +88,63 @@ describe('scheduled job health', () => {
     expect(report.problems[0]?.detail).toContain('3 hours ago');
   });
 
+  it('fails when the catalogue probe queue backlog is growing', () => {
+    const report = evaluateJobHealth([row()], NOW, undefined, {
+      dueCount: 69488,
+      oldestEligibleAt: '2026-11-14T00:00:00.000Z',
+      arrivalsPerDay: 962,
+      drainedPerDay: 200,
+      lastDrainedAt: '2026-11-22T04:45:00.000Z',
+      storeVisible: 130,
+      unverified: 69488,
+    });
+
+    expect(report.healthy).toBe(false);
+    expect(report.problems).toMatchObject([
+      { jobname: 'mcp-catalog-probe-queue', reason: 'catalog-probe-backlog' },
+    ]);
+    expect(report.problems[0]?.detail).toContain('69488 due row(s)');
+    expect(report.problems[0]?.detail).toContain('962.0/day vs drain 200.0/day');
+    expect(report.catalogProbeQueue.storeVisible).toBe(130);
+  });
+
+  it('fails when the catalogue probe queue drain is stale', () => {
+    const report = evaluateJobHealth([row()], NOW, undefined, {
+      dueCount: 10,
+      oldestEligibleAt: '2026-11-20T00:00:00.000Z',
+      arrivalsPerDay: 1,
+      drainedPerDay: 2,
+      lastDrainedAt: '2026-11-20T00:00:00.000Z',
+      storeVisible: 130,
+      unverified: 10,
+    });
+
+    expect(report.problems).toMatchObject([
+      { jobname: 'mcp-catalog-probe-queue', reason: 'catalog-probe-backlog' },
+    ]);
+    expect(report.problems[0]?.detail).toContain('last drain 2 days ago');
+  });
+
+  it('passes a probe queue that drains at least as fast as it arrives', () => {
+    const report = evaluateJobHealth([row()], NOW, undefined, {
+      dueCount: 100,
+      oldestEligibleAt: '2026-11-22T04:00:00.000Z',
+      arrivalsPerDay: 962,
+      drainedPerDay: 1000,
+      lastDrainedAt: '2026-11-22T04:45:00.000Z',
+      storeVisible: 130,
+      unverified: 69488,
+    });
+
+    expect(report.healthy).toBe(true);
+    expect(report.problems).toEqual([]);
+    expect(report.catalogProbeQueue).toMatchObject({
+      dueCount: 100,
+      storeVisible: 130,
+      unverified: 69488,
+    });
+  });
+
   it('formats ages with ASCII digits at every boundary', () => {
     expect(formatAge(45)).toBe('45 seconds');
     expect(formatAge(90)).toBe('1 minutes');

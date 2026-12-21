@@ -133,6 +133,47 @@ export interface McpCatalogListRow {
   probed_at: string | null;
 }
 
+/** A catalogue row claimed from the probe queue under a lease (#2704). */
+export interface McpCatalogClaimedRow extends McpCatalogListRow {
+  lease_token: string;
+  attempts: number;
+}
+
+/** One probe outcome as the runner reports it against its lease. */
+export interface McpCatalogProbeResultInput {
+  registryName: string;
+  leaseToken: string;
+  state: 'ready' | 'waiting' | 'done';
+  connectable: boolean | null;
+  reason: string | null;
+  authMode: string | null;
+  iconUrl: string | null;
+  iconMime: string | null;
+  outcome: string | null;
+  skipReason: string | null;
+  skipDetail: string | null;
+  nextProbeAt: string;
+}
+
+/** The probe queue's observable invariant (#2704). */
+export interface McpCatalogProbeQueueMetrics {
+  dueCount: number;
+  oldestEligibleAt: string | null;
+  arrivalsPerDay: number;
+  drainedPerDay: number;
+  lastDrainedAt: string | null;
+  storeVisible: number;
+  unverified: number;
+  trend: Array<{
+    day: string;
+    backlog: number;
+    arrivals: number;
+    drained: number;
+    storeVisible: number | null;
+    unverified: number | null;
+  }>;
+}
+
 /** What a probe needs: the address, the mode it measures in, and whether the verdict is due. */
 export interface McpCatalogAddressRecord {
   registry_name: string;
@@ -493,6 +534,30 @@ export interface McpMarketplaceRepository {
    * passed over: re-checking it is how a withdrawal is found.
    */
   listAgentCandidates(limit: number, skip?: readonly string[]): Promise<McpCatalogListRow[]>;
+
+  /**
+   * Leases a batch of due probe rows from the durable queue (#2704). The
+   * deterministic probe path is bounded by `limit` (up to 2,000), not by the
+   * model's 20-row candidate cap; a second claim cannot take the same page.
+   */
+  claimAgentCandidates(limit: number, leaseSeconds: number): Promise<McpCatalogClaimedRow[]>;
+
+  /** The probed-and-connectable rows the sourcing/model step may work on. */
+  listReadyAgentCandidates(limit: number): Promise<McpCatalogListRow[]>;
+
+  /** Records one claimed page's deterministic probe outcomes under its leases. */
+  settleCatalogProbeBatch(results: McpCatalogProbeResultInput[]): Promise<number>;
+
+  /** Moves a queue row after a catalogue act (verify, withdraw, skip, mark, copy). */
+  touchCatalogProbeQueue(
+    registryName: string,
+    state: 'ready' | 'waiting' | 'done',
+    nextProbeAt: string,
+    outcome: string | null
+  ): Promise<void>;
+
+  /** The queue backlog, oldest-eligible age, arrivals/drain rates and trend. */
+  catalogProbeQueueMetrics(): Promise<McpCatalogProbeQueueMetrics>;
 
   /**
    * The three counts the console and the run summary share (#1293, half 3):
@@ -1070,6 +1135,69 @@ export function createMcpMarketplaceRepository(
       return rows
         .filter((row) => row.verified_at !== null || !passedOver.has(row.registry_name))
         .slice(0, limit);
+    },
+
+    async claimAgentCandidates(limit, leaseSeconds) {
+      const { data, error } = await supabase.rpc('claim_mcp_catalog_probe_batch', {
+        p_limit: limit,
+        p_lease_seconds: leaseSeconds,
+      });
+      if (error) throw error;
+      return (data ?? []) as unknown as McpCatalogClaimedRow[];
+    },
+
+    async listReadyAgentCandidates(limit) {
+      const { data, error } = await supabase.rpc('list_mcp_catalog_probe_ready', {
+        p_limit: limit,
+      });
+      if (error) throw error;
+      return (data ?? []) as unknown as McpCatalogListRow[];
+    },
+
+    async settleCatalogProbeBatch(results) {
+      const { data, error } = await supabase.rpc('settle_mcp_catalog_probe_batch', {
+        p_results: results as unknown as Json,
+      });
+      if (error) throw error;
+      return Number(data ?? 0);
+    },
+
+    async touchCatalogProbeQueue(registryName, state, nextProbeAt, outcome) {
+      const { error } = await supabase.rpc('touch_mcp_catalog_probe_queue', {
+        p_registry_name: registryName,
+        p_state: state,
+        p_next_probe_at: nextProbeAt,
+        p_outcome: outcome,
+      });
+      if (error) throw error;
+    },
+
+    async catalogProbeQueueMetrics() {
+      const { data, error } = await supabase.rpc('mcp_catalog_probe_queue_metrics');
+      if (error) throw error;
+      const row = (Array.isArray(data) ? data[0] : null) as {
+        due_count: number;
+        oldest_eligible_at: string | null;
+        arrivals_per_day: number;
+        drained_per_day: number;
+        last_drained_at: string | null;
+        store_visible: number;
+        unverified: number;
+        trend: unknown;
+      } | null;
+      const trend = Array.isArray(row?.trend)
+        ? (row?.trend as McpCatalogProbeQueueMetrics['trend'])
+        : [];
+      return {
+        dueCount: Number(row?.due_count ?? 0),
+        oldestEligibleAt: row?.oldest_eligible_at ?? null,
+        arrivalsPerDay: Number(row?.arrivals_per_day ?? 0),
+        drainedPerDay: Number(row?.drained_per_day ?? 0),
+        lastDrainedAt: row?.last_drained_at ?? null,
+        storeVisible: Number(row?.store_visible ?? 0),
+        unverified: Number(row?.unverified ?? 0),
+        trend,
+      };
     },
 
     async catalogCoverage() {

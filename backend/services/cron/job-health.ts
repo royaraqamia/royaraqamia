@@ -1,4 +1,5 @@
 import type {
+  CatalogProbeQueueHealth,
   ScheduledJobHealthRepository,
   ScheduledJobHealthRow,
 } from '@/backend/repositories/cron/job-health-repository';
@@ -9,7 +10,8 @@ export type JobHealthProblemReason =
   | 'not_scheduled'
   | 'never_succeeded'
   | 'stale'
-  | 'agent-backlog';
+  | 'agent-backlog'
+  | 'catalog-probe-backlog';
 
 /** The scheduled assistant queue's backlog, read beside the cron jobs. */
 export interface AgentTaskHealth {
@@ -35,17 +37,25 @@ export interface JobHealthJob {
   failures7d: number;
 }
 
+export interface CatalogProbeQueueHealthReport extends CatalogProbeQueueHealth {
+  oldestEligibleAgeSeconds: number | null;
+}
+
 export interface JobHealthReport {
   healthy: boolean;
   checkedAt: string;
   jobs: JobHealthJob[];
   problems: JobHealthProblem[];
   agentTasks: AgentTaskHealth;
+  catalogProbeQueue: CatalogProbeQueueHealthReport;
 }
 
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE;
 const SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
+
+/** A daily probe job that has not drained anything for this long is dark. */
+const PROBE_DRAIN_STALE_SECONDS = 26 * SECONDS_PER_HOUR;
 
 /** A coarse, ASCII-digit age for the alarm body. Only ever called with >= 0. */
 export function formatAge(seconds: number): string {
@@ -66,7 +76,16 @@ export function formatAge(seconds: number): string {
 export function evaluateJobHealth(
   rows: ScheduledJobHealthRow[],
   now: Date = new Date(),
-  backlog: { dueCount: number; oldestDueAt: string | null } = { dueCount: 0, oldestDueAt: null }
+  backlog: { dueCount: number; oldestDueAt: string | null } = { dueCount: 0, oldestDueAt: null },
+  probeQueue: CatalogProbeQueueHealth = {
+    dueCount: 0,
+    oldestEligibleAt: null,
+    arrivalsPerDay: 0,
+    drainedPerDay: 0,
+    lastDrainedAt: null,
+    storeVisible: 0,
+    unverified: 0,
+  }
 ): JobHealthReport {
   const problems: JobHealthProblem[] = [];
   const jobs: JobHealthJob[] = [];
@@ -74,6 +93,16 @@ export function evaluateJobHealth(
   const oldestDueAgeSeconds = Number.isNaN(oldestDue)
     ? null
     : Math.max(0, Math.floor((now.getTime() - oldestDue) / 1000));
+  const oldestEligible = probeQueue.oldestEligibleAt
+    ? Date.parse(probeQueue.oldestEligibleAt)
+    : Number.NaN;
+  const oldestEligibleAgeSeconds = Number.isNaN(oldestEligible)
+    ? null
+    : Math.max(0, Math.floor((now.getTime() - oldestEligible) / 1000));
+  const lastDrained = probeQueue.lastDrainedAt ? Date.parse(probeQueue.lastDrainedAt) : Number.NaN;
+  const drainAgeSeconds = Number.isNaN(lastDrained)
+    ? null
+    : Math.max(0, Math.floor((now.getTime() - lastDrained) / 1000));
 
   if (rows.length === 0) {
     problems.push({
@@ -93,6 +122,24 @@ export function evaluateJobHealth(
       reason: 'agent-backlog',
       detail: `agent-tasks has ${backlog.dueCount} due row(s), oldest due ${age}`,
     });
+  }
+
+  if (probeQueue.dueCount > 0) {
+    const drainStale = drainAgeSeconds === null || drainAgeSeconds > PROBE_DRAIN_STALE_SECONDS;
+    const growing = probeQueue.arrivalsPerDay > probeQueue.drainedPerDay;
+    if (drainStale || growing) {
+      const drain = drainAgeSeconds === null ? 'never' : `${formatAge(drainAgeSeconds)} ago`;
+      problems.push({
+        jobid: 0,
+        jobname: 'mcp-catalog-probe-queue',
+        reason: 'catalog-probe-backlog',
+        detail:
+          `catalogue probe queue has ${probeQueue.dueCount} due row(s), oldest eligible ` +
+          `${oldestEligibleAgeSeconds === null ? 'unknown' : `${formatAge(oldestEligibleAgeSeconds)} ago`}; ` +
+          `arrivals ${probeQueue.arrivalsPerDay.toFixed(1)}/day vs drain ` +
+          `${probeQueue.drainedPerDay.toFixed(1)}/day, last drain ${drain}`,
+      });
+    }
   }
 
   for (const row of rows) {
@@ -159,6 +206,10 @@ export function evaluateJobHealth(
       oldestDueAt: backlog.oldestDueAt,
       oldestDueAgeSeconds,
     },
+    catalogProbeQueue: {
+      ...probeQueue,
+      oldestEligibleAgeSeconds,
+    },
   };
 }
 
@@ -166,10 +217,11 @@ export class ScheduledJobHealthService {
   constructor(private readonly repository: ScheduledJobHealthRepository) {}
 
   async check(now: Date = new Date()): Promise<JobHealthReport> {
-    const [rows, backlog] = await Promise.all([
+    const [rows, backlog, probeQueue] = await Promise.all([
       this.repository.rows(),
       this.repository.agentTaskBacklog(),
+      this.repository.catalogProbeQueue(),
     ]);
-    return evaluateJobHealth(rows, now, backlog);
+    return evaluateJobHealth(rows, now, backlog, probeQueue);
   }
 }

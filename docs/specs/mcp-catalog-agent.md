@@ -7,11 +7,22 @@ standing between the probe and the publish.
 
 ## The loop
 
+0. **`probe`** (`node scripts/mcp-catalog-agent.mjs probe`) claims a batch of
+   due rows from the durable probe queue (`claim_mcp_catalog_probe_batch`,
+   default 1,000, max 2,000) under a lease, measures each through the same
+   probe and egress code a member's connect flow uses, and reports the page's
+   outcomes against the lease (`settle_mcp_catalog_probe_batch`). A
+   deterministic probe batch is independent of the model's 20-row candidate
+   cap (#2704). Rows that cannot publish are recorded as skips and scheduled by
+   `next_probe_at`; connectable rows become `ready` supply for the sourcing
+   step. New active mirror rows are enqueued by the sync trigger, so the queue
+   advances by `next_probe_at` instead of re-walking the table head.
 1. **`plan`** (`node scripts/mcp-catalog-agent.mjs plan`) asks the scoped
-   endpoint for a capped page of candidates, measures each through the same probe
-   and egress code a member's connect flow uses, and writes `plan.json` in a
-   directory it makes for the run (`mkdtemp`, published as the step's `dir`
-   output). It writes nothing to the store.
+   endpoint for a capped page of `ready` candidates, measures each through the
+   same probe and egress code a member's connect flow uses, and writes
+   `plan.json` in a directory it makes for the run (`mkdtemp`, published as the
+   step's `dir` output). Its `sourcing` list names only the probed-connectable
+   rows that still need a mark or copy. It writes nothing to the store.
 2. **The sourcing step** is one DeepSeek 4.1 Flash run. It reads that `plan.json`
    and writes `decisions.json` beside it: marks from the three allowed
    sources, and `title_override` / `name_ar` / `description_ar` as transforms of
@@ -99,14 +110,24 @@ have measured and written nothing while reporting success.
 ## Variables and secrets
 
 Repository **variables**: `MCP_CATALOG_AGENT_ENABLED`, `MCP_CATALOG_AGENT_URL`,
-`MCP_CATALOG_AGENT_CAP`, `MCP_CATALOG_AGENT_PUBLISH_CAP`,
-`MCP_CATALOG_AGENT_EGRESS_BUDGET`.
+`MCP_CATALOG_AGENT_PROBE_BATCH`, `MCP_CATALOG_AGENT_CAP`,
+`MCP_CATALOG_AGENT_PUBLISH_CAP`, `MCP_CATALOG_AGENT_EGRESS_BUDGET`.
 
 In use since step 4: `ENABLED=true`, `CAP=20`, `PUBLISH_CAP=20`,
-`EGRESS_BUDGET=20`, `URL` unset (the default is production). A scheduled run
-takes its caps from those variables; a dispatch may override the cap for one run
-with the `cap` input. Turning `ENABLED` off stops the writes without touching the
-workflow.
+`EGRESS_BUDGET=20`, `PROBE_BATCH=1000`, `URL` unset (the default is
+production). A scheduled run takes its caps from those variables; a dispatch
+may override the model cap for one run with the `cap` input. Turning `ENABLED`
+off stops the writes without touching the workflow.
+
+## The queue's invariant
+
+`mcp_catalog_probe_queue_metrics()` (also served by the scoped endpoint's
+`metrics` action) reports the due backlog, oldest-eligible age, arrivals/day,
+drain/day, store-visible rows and the unverified backlog, plus a seven-day
+trend captured daily by `mcp-catalog-probe-queue-metrics`. `/api/cron/job-health`
+turns red (`catalog-probe-backlog`) when the probe queue has due rows and either
+its daily arrivals exceed its drain or its last drain is stale; the daily
+probe batch is sized above the mirror's ~960 rows/day arrival rate.
 
 Repository **secrets**: `MCP_CATALOG_AGENT_TOKEN` (the endpoint's only
 credential; empty refuses every request), `OPENCODE_API_KEY`,

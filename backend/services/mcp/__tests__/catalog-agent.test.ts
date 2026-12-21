@@ -74,21 +74,42 @@ function staticClient(): McpStaticClientMap {
 function build(
   overrides: {
     rows?: McpCatalogListRow[];
+    claimed?: Array<McpCatalogListRow & { lease_token: string; attempts: number }>;
     server?: McpCatalogListRow | null;
-    recentSkips?: string[];
-    onCandidates?: (limit: number, skip: readonly string[]) => void;
+    onCandidates?: (limit: number) => void;
+    onClaim?: (limit: number, leaseSeconds: number) => void;
+    settled?: number;
   } = {}
 ) {
   const adminUpdate = vi.fn(async () => undefined);
   const recordCatalogEvent = vi.fn(async () => undefined);
   const saveCatalogProbe = vi.fn(async () => undefined);
-  const recentSkips = vi.fn(async () => overrides.recentSkips ?? []);
+  const settleCatalogProbeBatch = vi.fn(async () => overrides.settled ?? 0);
+  const touchCatalogProbeQueue = vi.fn(async () => undefined);
+  const listReadyAgentCandidates = vi.fn(async (limit: number) => {
+    overrides.onCandidates?.(limit);
+    return overrides.rows ?? [row()];
+  });
+  const claimAgentCandidates = vi.fn(async (limit: number, leaseSeconds: number) => {
+    overrides.onClaim?.(limit, leaseSeconds);
+    return overrides.claimed ?? [];
+  });
+  const catalogProbeQueueMetrics = vi.fn(async () => ({
+    dueCount: 69488,
+    oldestEligibleAt: '2026-11-14T00:00:00.000Z',
+    arrivalsPerDay: 962,
+    drainedPerDay: 1000,
+    lastDrainedAt: NOW.toISOString(),
+    storeVisible: 130,
+    unverified: 69488,
+    trend: [],
+  }));
   const repository = {
-    listAgentCandidates: async (limit: number, skip: readonly string[] = []) => {
-      overrides.onCandidates?.(limit, skip);
-      return overrides.rows ?? [row()];
-    },
-    listRecentSkips: recentSkips,
+    listReadyAgentCandidates,
+    claimAgentCandidates,
+    settleCatalogProbeBatch,
+    touchCatalogProbeQueue,
+    catalogProbeQueueMetrics,
     catalogCoverage: async () => ({ eligible: 1, published: 0, waiting: 0 }),
     getCatalogServer: async () => (overrides.server === undefined ? row() : overrides.server),
     recordCatalogEvent,
@@ -103,22 +124,84 @@ function build(
     now: () => NOW,
   });
 
-  return { service, adminUpdate, recordCatalogEvent, saveCatalogProbe, recentSkips };
+  return {
+    service,
+    adminUpdate,
+    recordCatalogEvent,
+    saveCatalogProbe,
+    settleCatalogProbeBatch,
+    touchCatalogProbeQueue,
+    listReadyAgentCandidates,
+    claimAgentCandidates,
+  };
 }
 
 describe('the candidates', () => {
-  it('passes over the rows a recent run recorded as waiting, for a week', async () => {
-    const calls: Array<{ limit: number; skip: readonly string[] }> = [];
-    const { service, recentSkips } = build({
-      recentSkips: ['agency.ottobot/contractor-license-changes'],
-      onCandidates: (limit, skip) => calls.push({ limit, skip }),
+  it('hands out only the probed-and-connectable ready supply', async () => {
+    const calls: number[] = [];
+    const { service, listReadyAgentCandidates } = build({
+      onCandidates: (limit) => calls.push(limit),
     });
 
     await service.candidates(5);
 
-    // Seven days before NOW: the cooldown, not the run's own clock.
-    expect(recentSkips).toHaveBeenCalledWith('2026-11-07T12:00:00.000Z');
-    expect(calls).toEqual([{ limit: 5, skip: ['agency.ottobot/contractor-license-changes'] }]);
+    expect(listReadyAgentCandidates).toHaveBeenCalledWith(5);
+    expect(calls).toEqual([5]);
+  });
+
+  it('leases a probe batch independent of the model cap and settles it under the lease', async () => {
+    const claims: Array<{ limit: number; leaseSeconds: number }> = [];
+    const { service, claimAgentCandidates, settleCatalogProbeBatch } = build({
+      claimed: [
+        {
+          ...row({ registry_name: 'com.example/a', verified_at: null }),
+          lease_token: 'lease-a',
+          attempts: 1,
+        },
+        {
+          ...row({ registry_name: 'com.example/b', verified_at: null }),
+          lease_token: 'lease-b',
+          attempts: 1,
+        },
+      ],
+      settled: 2,
+      onClaim: (limit, leaseSeconds) => claims.push({ limit, leaseSeconds }),
+    });
+
+    const page = await service.claim(1000, 900);
+    expect(claims).toEqual([{ limit: 1000, leaseSeconds: 900 }]);
+    expect(claimAgentCandidates).toHaveBeenCalledWith(1000, 900);
+    expect(page.candidates.map((candidate) => candidate.leaseToken)).toEqual([
+      'lease-a',
+      'lease-b',
+    ]);
+
+    const settled = await service.recordProbe(
+      page.candidates.map((candidate) => ({
+        registryName: candidate.registryName,
+        leaseToken: candidate.leaseToken,
+        state: 'ready' as const,
+        connectable: true,
+        reason: null,
+        authMode: 'oauth' as const,
+        iconUrl: null,
+        iconMime: null,
+        outcome: 'publishable',
+        skipReason: null,
+        skipDetail: null,
+      }))
+    );
+
+    expect(settled).toEqual({ settled: 2 });
+    expect(settleCatalogProbeBatch).toHaveBeenCalledWith([
+      expect.objectContaining({
+        registryName: 'com.example/a',
+        leaseToken: 'lease-a',
+        state: 'ready',
+        nextProbeAt: '2026-11-21T12:00:00.000Z',
+      }),
+      expect.objectContaining({ registryName: 'com.example/b', leaseToken: 'lease-b' }),
+    ]);
   });
 
   it('hands out the reviewed client’s public half and the callback it is registered with', async () => {

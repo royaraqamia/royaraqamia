@@ -2363,6 +2363,81 @@ export type Database = {
         };
         Relationships: [];
       };
+      mcp_catalog_probe_queue: {
+        Row: {
+          attempts: number;
+          created_at: string;
+          last_outcome: string | null;
+          last_probed_at: string | null;
+          last_skip_reason: string | null;
+          lease_expires_at: string | null;
+          lease_token: string | null;
+          next_probe_at: string;
+          registry_name: string;
+          state: string;
+          updated_at: string;
+        };
+        Insert: {
+          attempts?: number;
+          created_at?: string;
+          last_outcome?: string | null;
+          last_probed_at?: string | null;
+          last_skip_reason?: string | null;
+          lease_expires_at?: string | null;
+          lease_token?: string | null;
+          next_probe_at?: string;
+          registry_name: string;
+          state?: string;
+          updated_at?: string;
+        };
+        Update: {
+          attempts?: number;
+          created_at?: string;
+          last_outcome?: string | null;
+          last_probed_at?: string | null;
+          last_skip_reason?: string | null;
+          lease_expires_at?: string | null;
+          lease_token?: string | null;
+          next_probe_at?: string;
+          registry_name?: string;
+          state?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
+      mcp_catalog_probe_queue_daily: {
+        Row: {
+          arrivals: number;
+          backlog: number;
+          captured_at: string;
+          day: string;
+          drained: number;
+          oldest_eligible_at: string | null;
+          store_visible: number;
+          unverified: number;
+        };
+        Insert: {
+          arrivals?: number;
+          backlog?: number;
+          captured_at?: string;
+          day: string;
+          drained?: number;
+          oldest_eligible_at?: string | null;
+          store_visible?: number;
+          unverified?: number;
+        };
+        Update: {
+          arrivals?: number;
+          backlog?: number;
+          captured_at?: string;
+          day?: string;
+          drained?: number;
+          oldest_eligible_at?: string | null;
+          store_visible?: number;
+          unverified?: number;
+        };
+        Relationships: [];
+      };
       mcp_catalog_sync_state: {
         Row: {
           cursor: string | null;
@@ -4971,6 +5046,102 @@ export type Database = {
           updated_at: string;
           user_id: string;
         }[];
+      };
+      claim_mcp_catalog_probe_batch: {
+        Args: { p_lease_seconds?: number; p_limit?: number };
+        Returns: {
+          api_key_header: string | null;
+          api_key_prefix: string | null;
+          attempts: number;
+          auth_mode: string;
+          blocked_at: string | null;
+          blocked_reason: string | null;
+          connectable: boolean | null;
+          connectable_reason: string | null;
+          description: string | null;
+          description_ar: string | null;
+          featured_rank: number | null;
+          fetched_at: string;
+          icon_override: string | null;
+          lease_token: string;
+          name_ar: string | null;
+          probe_auth_mode: string | null;
+          probe_icon_mime: string | null;
+          probe_icon_url: string | null;
+          probed_at: string | null;
+          published_at: string | null;
+          registry_icon_mime: string | null;
+          registry_icon_url: string | null;
+          registry_name: string;
+          remote_override: string | null;
+          remote_url: string;
+          status: string;
+          title: string | null;
+          title_override: string | null;
+          verified_at: string | null;
+          version: string | null;
+        }[];
+      };
+      list_mcp_catalog_probe_ready: {
+        Args: { p_limit?: number };
+        Returns: {
+          api_key_header: string | null;
+          api_key_prefix: string | null;
+          auth_mode: string;
+          blocked_at: string | null;
+          blocked_reason: string | null;
+          connectable: boolean | null;
+          connectable_reason: string | null;
+          description: string | null;
+          description_ar: string | null;
+          featured_rank: number | null;
+          fetched_at: string;
+          icon_override: string | null;
+          name_ar: string | null;
+          probe_auth_mode: string | null;
+          probe_icon_mime: string | null;
+          probe_icon_url: string | null;
+          probed_at: string | null;
+          published_at: string | null;
+          registry_icon_mime: string | null;
+          registry_icon_url: string | null;
+          registry_name: string;
+          remote_override: string | null;
+          remote_url: string;
+          status: string;
+          title: string | null;
+          title_override: string | null;
+          verified_at: string | null;
+          version: string | null;
+        }[];
+      };
+      mcp_catalog_probe_queue_metrics: {
+        Args: never;
+        Returns: {
+          arrivals_7d: number;
+          arrivals_per_day: number;
+          drained_7d: number;
+          drained_per_day: number;
+          due_count: number;
+          last_drained_at: string | null;
+          oldest_eligible_at: string | null;
+          store_visible: number;
+          trend: Json;
+          unverified: number;
+        }[];
+      };
+      settle_mcp_catalog_probe_batch: {
+        Args: { p_results: Json };
+        Returns: number;
+      };
+      touch_mcp_catalog_probe_queue: {
+        Args: {
+          p_next_probe_at?: string | null;
+          p_outcome?: string | null;
+          p_registry_name: string;
+          p_state: string;
+        };
+        Returns: undefined;
       };
       reap_agent_tasks: {
         Args: Record<string, never>;

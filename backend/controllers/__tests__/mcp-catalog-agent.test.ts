@@ -4,10 +4,25 @@ const candidates = vi.fn(async () => ({
   candidates: [],
   coverage: { eligible: 0, published: 0, waiting: 0 },
 }));
+const claim = vi.fn(async () => ({
+  candidates: [],
+  coverage: { eligible: 0, published: 0, waiting: 0 },
+}));
+const recordProbe = vi.fn(async () => ({ settled: 0 }));
+const metrics = vi.fn(async () => ({
+  dueCount: 0,
+  oldestEligibleAt: null,
+  arrivalsPerDay: 0,
+  drainedPerDay: 0,
+  lastDrainedAt: null,
+  storeVisible: 0,
+  unverified: 0,
+  trend: [],
+}));
 const act = vi.fn(async () => undefined);
 
 vi.mock('@/backend/config/mcp', () => ({
-  createDefaultMcpCatalogAgentService: () => ({ candidates, act }),
+  createDefaultMcpCatalogAgentService: () => ({ candidates, claim, recordProbe, metrics, act }),
 }));
 
 import { authenticateMcpCatalogAgent, runMcpCatalogAgent } from '../mcp-catalog-agent';
@@ -26,6 +41,9 @@ describe('the catalogue agent door', () => {
   beforeEach(() => {
     process.env.MCP_CATALOG_AGENT_TOKEN = TOKEN;
     candidates.mockClear();
+    claim.mockClear();
+    recordProbe.mockClear();
+    metrics.mockClear();
     act.mockClear();
   });
 
@@ -62,6 +80,43 @@ describe('the catalogue agent door', () => {
 
     expect(result).toMatchObject({ status: 200 });
     expect(candidates).toHaveBeenCalledWith(3);
+  });
+
+  it('hands out a claimed probe batch and its lease', async () => {
+    const result = await runMcpCatalogAgent({ action: 'claim', limit: 1000 });
+
+    expect(result).toMatchObject({ status: 200 });
+    expect(claim).toHaveBeenCalledWith(1000, 900);
+  });
+
+  it('reports a probe page and reads queue metrics', async () => {
+    const result = await runMcpCatalogAgent({
+      action: 'report',
+      results: [
+        {
+          registryName: 'com.github/mcp',
+          leaseToken: 'lease-1',
+          state: 'waiting',
+          connectable: false,
+          skipReason: 'check_failed',
+        },
+      ],
+    });
+    expect(result).toMatchObject({ status: 200 });
+    expect(recordProbe).toHaveBeenCalledWith([
+      expect.objectContaining({ registryName: 'com.github/mcp', state: 'waiting' }),
+    ]);
+
+    const metricsResult = await runMcpCatalogAgent({ action: 'metrics' });
+    expect(metricsResult).toMatchObject({ status: 200 });
+    expect(metrics).toHaveBeenCalled();
+  });
+
+  it('refuses a probe batch larger than the queue ceiling', async () => {
+    const result = await runMcpCatalogAgent({ action: 'claim', limit: 2001 });
+
+    expect(result).toMatchObject({ status: 400 });
+    expect(claim).not.toHaveBeenCalled();
   });
 
   it('refuses a verb the capability does not have', async () => {
