@@ -41,7 +41,6 @@ import { useDismissThenNavigate } from '@/frontend/ui/shared/dismiss-then-naviga
 import { AssistantComposer } from '@/frontend/ui/chats/chat-assistant-composer';
 import { ChatAudioInline } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import type { ChatComposerMode } from '@/frontend/ui/chats/chat-composer';
-import { ChatForwardDialog } from '@/frontend/ui/chats/chat-forward-dialog';
 import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
 import { ChatSelectionBar } from '@/frontend/ui/chats/chat-selection-bar';
 import { PendingMessageRow } from '@/frontend/ui/chats/pending-message-row';
@@ -84,6 +83,13 @@ const NO_UPLOADED: ChatAttachmentInput[] = [];
 /** The viewer's PDF and highlight code is loaded only when a file is opened. */
 const FileViewer = dynamic(
   () => import('@/frontend/ui/viewer/file-viewer').then((module) => module.FileViewer),
+  { ssr: false }
+);
+
+/** The forward picker is fetched on the first forward, never on the panel's first frame. */
+const ChatForwardDialog = dynamic(
+  () =>
+    import('@/frontend/ui/chats/chat-forward-dialog').then((module) => module.ChatForwardDialog),
   { ssr: false }
 );
 
