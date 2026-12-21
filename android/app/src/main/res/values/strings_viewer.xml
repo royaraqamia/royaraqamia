@@ -19,10 +19,10 @@
     <string name="viewer_theme_system">حسب النظام</string>
     <string name="viewer_theme_light">فاتح</string>
     <string name="viewer_theme_dark">داكن</string>
-    <string name="viewer_appear_all">الظهور لكل الملفات</string>
-    <string name="viewer_appear_all_summary">أضف رؤيَة إلى قائمة «الفتح باستخدام» لكل أنواع الملفات.</string>
+    <string name="viewer_appear_all">الظهور لكل الملفَّات</string>
+    <string name="viewer_appear_all_summary">أضف رؤيَة إلى قائمة «الفتح باستخدام» لكل أنواع الملفَّات.</string>
     <string name="viewer_appear_all_note">قد تحتاج القائمة إلى لحظة لتحديث الخيار.</string>
-    <string name="viewer_clear_recents">مسح الملفات الأخيرة</string>
+    <string name="viewer_clear_recents">مسح الملفَّات الأخيرة</string>
     <plurals name="viewer_recents_count">
         <item quantity="zero">لا توجد ملفات أخيرة محفوظة.</item>
         <item quantity="one">ملف أخير محفوظ: %1$s</item>
@@ -31,15 +31,15 @@
         <item quantity="many">ملفًا أخيرًا محفوظًا: %1$s</item>
         <item quantity="other">ملف أخير محفوظ: %1$s</item>
     </plurals>
-    <string name="viewer_recents_cleared">تم مسح الملفات الأخيرة.</string>
-    <string name="viewer_recents_note">لا تُحفظ نسخ من الملفات، ولا تُسجَّل ملفات البيئة أو الملفات الحساسة.</string>
+    <string name="viewer_recents_cleared">تم مسح الملفَّات الأخيرة.</string>
+    <string name="viewer_recents_note">لا تُحفظ نسخ من الملفَّات، ولا تُسجَّل ملفات البيئة أو الملفَّات الحساسة.</string>
     <string name="viewer_loading">جاري الفتح…</string>
     <string name="viewer_unable_title">تعذَّر فتح الملف</string>
     <string name="viewer_unable_body">قد يكون الملف محذوفًا أو لا يملك التَّطبيق إذن قراءته.</string>
     <string name="viewer_retry">إعادة المحاولة</string>
     <string name="viewer_file_empty">الملف فارغ.</string>
     <string name="viewer_invalid_request">لم يصل ملف صالح إلى العارض.</string>
-    <string name="viewer_too_many_files">عدد الملفات المحددة أكبر من المسموح.</string>
+    <string name="viewer_too_many_files">عدد الملفَّات المحددة أكبر من المسموح.</string>
     <string name="viewer_unsupported_title">هذا النَّوع غير مدعوم في هذا الإصدار</string>
     <string name="viewer_unsupported_body">يمكنك فتحه في تطبيق آخر أو مشاركته.</string>
     <string name="viewer_share">مشاركة</string>
@@ -145,7 +145,7 @@
     <string name="viewer_pdf_jump">انتقال إلى صفحة</string>
     <string name="viewer_pdf_page_number">رقم الصفحة</string>
     <string name="viewer_pdf_go">انتقال</string>
-    <string name="viewer_pdf_thumbnails">الصور المصغرة</string>
+    <string name="viewer_pdf_thumbnails">الصُّور المصغرة</string>
     <string name="viewer_pdf_text">نص الصفحة</string>
     <string name="viewer_pdf_copy_page">نسخ نص الصفحة</string>
     <string name="viewer_pdf_no_text">لا يوجد نص قابل للنسخ في هذه الصفحة.</string>
@@ -205,7 +205,7 @@
     <string name="viewer_apk_section_sizes">الأحجام</string>
     <string name="viewer_apk_archive_size">حجم الملف</string>
     <string name="viewer_apk_unpacked_size">الحجم بعد فك الضغط</string>
-    <string name="viewer_apk_total_size">إجمالي حجم الملفات</string>
+    <string name="viewer_apk_total_size">إجمالي حجم الملفَّات</string>
     <string name="viewer_apk_total_unpacked_size">إجمالي الحجم بعد فك الضغط</string>
     <string name="viewer_apk_section_splits">الأجزاء</string>
     <string name="viewer_apk_base_part">الأساس</string>
@@ -278,7 +278,7 @@
     <string name="viewer_offline_save_confirm">حفظ نسخة دون اتصال بحجم %1$s من %2$s؟</string>
     <string name="viewer_offline_saved">تم حفظ النسخة دون اتصال.</string>
     <string name="viewer_offline_quota">لا توجد مساحة كافية في علبة التنزيلات دون اتصال.</string>
-    <string name="viewer_offline_limit">بلغ عدد الملفات المحفوظة دون اتصال الحد الأقصى.</string>
+    <string name="viewer_offline_limit">بلغ عدد الملفَّات المحفوظة دون اتصال الحد الأقصى.</string>
     <string name="viewer_offline_failed">تعذَّر حفظ النسخة دون اتصال.</string>
     <string name="viewer_source_remote">ملف بعيد · %1$s</string>
     <string name="viewer_source_offline">نسخة دون اتصال · %1$s</string>

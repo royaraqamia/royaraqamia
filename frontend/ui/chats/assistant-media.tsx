@@ -172,7 +172,6 @@ export function AssistantMedia({
                   onOpen={onOpen ? () => onOpen(item) : undefined}
                   onForward={onForward ? () => onForward(item) : undefined}
                   onJump={onJump}
-                  transcript={item.transcript}
                   transferState={transferState}
                   onRetryTransfer={onRetryTransfer}
                 />

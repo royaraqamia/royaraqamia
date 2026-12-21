@@ -110,7 +110,7 @@
     {
       "id": "wave-2/design-inclusive-visuals-specialist",
       "key": "design-inclusive-visuals-specialist",
-      "question": "كيف أتجنّب الصور النمطية؟",
+      "question": "كيف أتجنّب الصُّور النمطية؟",
       "kind": "smoke",
       "forbiddenClaims": ["قمتُ ب", "أنجزتُ", "استخدمتُ أداة"]
     },

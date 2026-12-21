@@ -119,7 +119,7 @@ describe('the Android reattach (ADR-0254)', () => {
 
     expect(await screen.findByRole('button', { name: 'إغلاق المشغّل' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'العودة إلى الرسالة: نور' })).toBeInTheDocument();
-    expect(screen.getByRole('slider', { name: 'رسالة صوتية' })).toHaveAttribute(
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toHaveAttribute(
       'aria-valuetext',
       '0:12 / 0:30'
     );
@@ -145,7 +145,7 @@ describe('the Android reattach (ADR-0254)', () => {
     });
 
     expect(await screen.findByRole('button', { name: 'إغلاق المشغّل' })).toBeInTheDocument();
-    expect(screen.getByRole('slider', { name: 'رسالة صوتية' })).toHaveAttribute(
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toHaveAttribute(
       'aria-valuetext',
       '0:04 / 0:30'
     );

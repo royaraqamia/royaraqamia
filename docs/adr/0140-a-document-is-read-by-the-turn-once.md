@@ -4,7 +4,7 @@ The assistant learned to hear a voice note (#1030, ADR-0126), then to read a fil
 (#1042, ADR-0127), then to see a picture (#1155, ADR-0139). The paperclip takes
 everything else already: a member can attach the invoice they are asking about,
 the file is uploaded and stored, the bubble shows its name — and the turn answers
-«لا أستطيع قراءة هذا النوع من الملفات». A PDF is the one attachment whose bytes
+«لا أستطيع قراءة هذا النوع من الملفَّات». A PDF is the one attachment whose bytes
 never reached the model.
 
 > **Conflict flagged, 2026-11-21.** Decision 2 below still names `fast-xml-parser`,

@@ -178,7 +178,7 @@ describe('ChatAgentTurnSchema', () => {
 
   it('refuses a fourth picture with a sentence, before any allowance is spent', () => {
     const parsed = ChatAgentTurnSchema.safeParse({
-      body: 'ما في هذه الصور؟',
+      body: 'ما في هذه الصُّور؟',
       attachments: [image(1), image(2), image(3), image(4)],
     });
 

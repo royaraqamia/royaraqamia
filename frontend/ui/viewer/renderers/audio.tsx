@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type SyntheticEvent } from 'react';
-import { FileText, ListMusic, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
+import { ListMusic, Pause, Play, RotateCcw, RotateCw } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import { cachedPeaks, decodeChatAudio, rememberPeaks } from '@/frontend/shared/chat-audio/peaks';
@@ -12,11 +12,7 @@ import {
   saveMediaPosition,
 } from '@/frontend/shared/media-progress';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
-import {
-  AudioSpeedSelect,
-  SleepTimerSelect,
-  useSleepTimer,
-} from '@/frontend/ui/chat-audio/audio-controls';
+import { AudioSpeedSelect } from '@/frontend/ui/chat-audio/audio-controls';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
 import { FILE_VIEWER_COPY } from '../file-viewer-copy';
 
@@ -40,9 +36,9 @@ function clock(ms: number): string {
 }
 
 /**
- * Full-screen audio: waveform scrubbing, ±10s, speed, sleep timer, transcript,
- * played/resume memory, a visible queue across the thread or generated album,
- * and system Media Session transport handlers.
+ * Full-screen audio: waveform scrubbing, ±10s, speed, played/resume memory,
+ * a visible queue across the thread or generated album, and system Media
+ * Session transport handlers.
  *
  * In the Android shell a chat attachment is handed to the media3 service so the
  * same waveform and controls keep running with the WebView paused; generated
@@ -53,7 +49,6 @@ export function ViewerAudio({
   conversationId,
   url,
   name,
-  transcript,
   queue,
   onSelectQueue,
   onError,
@@ -62,7 +57,6 @@ export function ViewerAudio({
   conversationId?: string;
   url: string;
   name: string;
-  transcript?: string | null;
   queue?: readonly ViewerAudioQueueItem[];
   onSelectQueue?: (galleryIndex: number) => void;
   onError?: () => void;
@@ -78,7 +72,6 @@ export function ViewerAudio({
   const [durationMs, setDurationMs] = useState(0);
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
   const [peaks, setPeaks] = useState<number[]>(() => cachedPeaks(id) ?? []);
-  const [showTranscript, setShowTranscript] = useState(false);
   const [queueOpen, setQueueOpen] = useState(false);
 
   const positionRef = useRef(0);
@@ -94,11 +87,6 @@ export function ViewerAudio({
 
   const queueItems = queue ?? NO_QUEUE;
   const activeQueueIndex = queueItems.findIndex((item) => item.id === id);
-  const transcriptText = transcript?.trim() ? transcript.trim() : null;
-
-  const { minutes: sleepMinutes, setMinutes: setSleepMinutes } = useSleepTimer(() => {
-    controlsRef.current.pause();
-  });
 
   positionRef.current = positionMs;
   durationRef.current = durationMs;
@@ -118,7 +106,6 @@ export function ViewerAudio({
     setDurationMs(0);
     setSpeed(1);
     setNativeState(null);
-    setShowTranscript(false);
     setQueueOpen(false);
     const saved = readMediaProgress(id);
     const resume = resumePositionMs(saved, saved?.durationMs ?? 0);
@@ -377,27 +364,9 @@ export function ViewerAudio({
                 {clock(shownPositionMs)} / {clock(shownDurationMs)}
               </span>
             </div>
-            {transcriptText ? (
-              <button
-                type="button"
-                onClick={() => setShowTranscript((current) => !current)}
-                aria-label={
-                  showTranscript
-                    ? AUDIO_CONTROLS_COPY.transcriptHide
-                    : AUDIO_CONTROLS_COPY.transcriptShow
-                }
-                aria-expanded={showTranscript}
-                className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-              >
-                <FileText size={13} aria-hidden="true" />
-                {showTranscript
-                  ? AUDIO_CONTROLS_COPY.transcriptHide
-                  : AUDIO_CONTROLS_COPY.transcriptShow}
-              </button>
-            ) : null}
           </div>
 
-          <div className="flex items-center gap-3" dir="ltr">
+          <div className="flex min-w-0 items-center gap-3" dir="ltr">
             <button
               type="button"
               onClick={() => seek(shownPositionMs - SKIP_MS)}
@@ -440,7 +409,7 @@ export function ViewerAudio({
             />
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <div className="flex items-center gap-2">
               <span>{FILE_VIEWER_COPY.speed}</span>
               <AudioSpeedSelect
@@ -449,7 +418,6 @@ export function ViewerAudio({
                 onChange={(value) => chooseSpeed(value as (typeof SPEEDS)[number])}
               />
             </div>
-            <SleepTimerSelect value={sleepMinutes} onChange={setSleepMinutes} />
           </div>
 
           <audio
@@ -513,20 +481,6 @@ export function ViewerAudio({
             onError={fail}
           />
         </div>
-
-        {transcriptText && showTranscript ? (
-          <section
-            aria-label={AUDIO_CONTROLS_COPY.transcriptTitle}
-            className="rounded-2xl border border-border/60 bg-card/60 p-4"
-          >
-            <h3 className="mb-2 text-xs font-bold text-foreground">
-              {AUDIO_CONTROLS_COPY.transcriptTitle}
-            </h3>
-            <p dir="auto" className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">
-              {transcriptText}
-            </p>
-          </section>
-        ) : null}
 
         {queueItems.length > 1 ? (
           <section

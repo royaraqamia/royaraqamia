@@ -20,9 +20,9 @@ export const ASSISTANT_COPY = {
   /** `{remaining}` and `{cap}` are filled from the server's own numbers. */
   remaining: 'المتبقي اليوم: {remaining} من {cap}',
   /** The composer's microphone, and the clip waiting to be sent. */
-  record: 'تسجيل رسالة صوتية',
+  record: 'تسجيل رسالة صوتيَّة',
   stopRecording: 'إيقاف التسجيل',
-  voiceNote: 'رسالة صوتية',
+  voiceNote: 'رسالة صوتيَّة',
   removeRecording: 'إزالة التسجيل',
   preparingRecording: 'جاري تجهيز التسجيل...',
 } as const;

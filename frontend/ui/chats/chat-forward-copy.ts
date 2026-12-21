@@ -12,7 +12,7 @@
 export const CHAT_FORWARD_COPY = {
   forwardAction: 'تحويل',
   forwardActionCount: 'تحويل ({count})',
-  forwardSelectionTitle: 'تم تحديد {count}',
+  forwardSelectionTitle: 'تمَّ تحديد {count}',
   forwardDescription: 'اختر محادثة أو أكثر لإرسال الرسائل إليها.',
   forwardMessageCount: '{count} رسالة',
   forwardSearchPlaceholder: 'ابحث في المحادثات أو الأشخاص أو الوكلاء',

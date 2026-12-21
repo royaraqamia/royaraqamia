@@ -80,7 +80,6 @@ function renderCard(overrides: Partial<Parameters<typeof ChatAudioCard>[0]> = {}
         threadTitle="نور"
         mine={false}
         resolveUrl={async () => 'blob:tour'}
-        transcript="جولة في المدينة"
         {...overrides}
       />
     </ChatAudioProvider>
@@ -137,7 +136,7 @@ describe('ChatAudioCard', () => {
     );
   });
 
-  it('keeps secondary controls in the shared menu and marks a clip played', async () => {
+  it('keeps secondary controls in the shared menu without transcript or played items', async () => {
     const onDownload = vi.fn();
     renderCard({ onDownload });
     fireEvent.click(screen.getByRole('button', { name: 'تشغيل الملف الصوتي' }));
@@ -156,26 +155,19 @@ describe('ChatAudioCard', () => {
 
     expect(screen.queryByRole('button', { name: 'تقدّم 10 ثوانٍ' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'مؤقت النوم' })).toBeNull();
-    expect(screen.queryByText('جولة في المدينة')).toBeNull();
 
     const trigger = screen.getByRole('button', { name: 'إجراءات الملف tour.mp3' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'عرض النص' }));
-    expect(screen.getByText('جولة في المدينة')).toBeInTheDocument();
-
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.pointerUp(trigger, { button: 0 });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'تعليم كمستمع' }));
-
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.pointerUp(trigger, { button: 0 });
-    expect(await screen.findByRole('menuitem', { name: 'تعليم كغير مستمع' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'حفظ' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'السرعة 1x' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'عرض النص' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'تعليم كمستمع' })).toBeNull();
     fireEvent.click(screen.getByRole('menuitem', { name: 'حفظ' }));
     expect(onDownload).toHaveBeenCalledTimes(1);
   });
 
-  it('adds transcript, played and open-player actions to the voice note menu', async () => {
+  it('adds open-player and speed actions to the voice note menu without removed items', async () => {
     const onOpen = vi.fn();
     const voice: ChatAttachment = {
       id: 'voice-1',
@@ -192,7 +184,6 @@ describe('ChatAudioCard', () => {
           threadTitle="نور"
           mine
           resolveUrl={async () => 'blob:voice'}
-          transcript="رسالة صوتية"
           onOpen={onOpen}
         />
       </ChatAudioProvider>
@@ -213,7 +204,7 @@ describe('ChatAudioCard', () => {
     expect(screen.queryByRole('button', { name: 'تقدّم 10 ثوانٍ' })).toBeNull();
     expect(screen.queryByRole('combobox', { name: 'مؤقت النوم' })).toBeNull();
 
-    const trigger = screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتية' });
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتيَّة' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
     expect(await screen.findByRole('menuitem', { name: 'فتح في المشغّل' })).toBeInTheDocument();
@@ -222,12 +213,10 @@ describe('ChatAudioCard', () => {
 
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
     fireEvent.pointerUp(trigger, { button: 0 });
-    fireEvent.click(await screen.findByRole('menuitem', { name: 'عرض النص' }));
-    expect(screen.getByText('رسالة صوتية')).toBeInTheDocument();
-
-    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });
-    fireEvent.pointerUp(trigger, { button: 0 });
-    expect(await screen.findByRole('menuitem', { name: 'تعليم كمستمع' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'السرعة 1x' })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: 'السرعة 1x' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'عرض النص' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'إخفاء النص' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'تعليم كمستمع' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'تعليم كغير مستمع' })).toBeNull();
   });
 });

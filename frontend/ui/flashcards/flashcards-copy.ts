@@ -71,7 +71,7 @@ export const FLASHCARDS_COPY = {
   deleteFailed: 'تعذّر الحذف. جرّب مرة أخرى.',
   exportDeck: 'تصدير إلى Anki',
   exportDoneTitle: 'تم تصدير «{title}»',
-  exportDoneBody: 'الملف نصي فقط؛ الصور والصوت غير مدعومة.',
+  exportDoneBody: 'الملف نصي فقط؛ الصُّور والصوت غير مدعومة.',
   exportEmpty: 'أضف بطاقة واحدة على الأقل قبل التصدير.',
   exportFailed: 'تعذّر تصدير المجموعة. جرّب مرة أخرى.',
   importDeck: 'استيراد من Anki',

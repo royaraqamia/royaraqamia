@@ -2,6 +2,8 @@
 
 import { Forward, X } from 'lucide-react';
 
+import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
+
 import { CHAT_FORWARD_COPY as COPY } from './chat-forward-copy';
 
 /** The composer's replacement while messages are selected for forwarding. */
@@ -31,15 +33,15 @@ export function ChatSelectionBar({
       <p className="min-w-0 flex-1 truncate text-center text-sm font-bold text-foreground">
         {COPY.forwardSelectionTitle.replace('{count}', String(count))}
       </p>
-      <button
+      <HeroCtaButton
         type="button"
         onClick={onForward}
         disabled={count === 0}
-        className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="h-10 max-sm:h-10 sm:h-10 shrink-0 gap-1.5 px-4 max-sm:px-4 sm:px-4 text-xs max-sm:text-xs sm:text-xs"
       >
         <Forward size={14} aria-hidden="true" />
         {COPY.forwardActionCount.replace('{count}', String(count))}
-      </button>
+      </HeroCtaButton>
     </div>
   );
 }

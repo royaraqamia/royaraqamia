@@ -16,9 +16,9 @@ export const VOICE_COPY = {
    * as the document.
    */
   /** The microphone and the bar it opens. */
-  record: 'تسجيل رسالة صوتية',
+  record: 'تسجيل رسالة صوتيَّة',
   recording: 'جاري التسجيل',
-  notificationTitle: 'جاري تسجيل رسالة صوتية',
+  notificationTitle: 'جاري تسجيل رسالة صوتيَّة',
   releaseToCancel: 'اترك للإلغاء',
   /** The bar's own cancel: one word, as Telegram words it. */
   cancel: 'إلغاء',
@@ -38,7 +38,7 @@ export const VOICE_COPY = {
   preparing: 'جاري تجهيز التسجيل...',
   /** The stream died but the bytes survived; the clip is staged, never sent blind. */
   interruptedKept: 'انقطع التسجيل. أرسل ما تم تسجيله أو أعد المحاولة.',
-  voiceNote: 'رسالة صوتية',
+  voiceNote: 'رسالة صوتيَّة',
   download: 'تنزيل الرسالة الصوتية',
   removeRecording: 'إزالة التسجيل',
   /** The player. */

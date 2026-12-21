@@ -185,7 +185,7 @@ describe('ChatStagedFiles previews', () => {
 
     expect(container.querySelector('[data-chat-waveform]')?.children).toHaveLength(18);
     expect(screen.getByText('0:02')).toBeInTheDocument();
-    expect(screen.queryByText('رسالة صوتية')).toBeNull();
+    expect(screen.queryByText('رسالة صوتيَّة')).toBeNull();
   });
 
   it('draws every type as one fixed square in a single scrolling row', async () => {
