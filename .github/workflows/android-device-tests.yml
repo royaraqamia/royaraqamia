@@ -51,7 +51,7 @@ jobs:
             api-level: 26
             target: google_apis
             expected-page-size: 4096
-            ram-size: ${{ matrix.ram-size }}
+            ram-size: 3072M
           - label: API 28 · 4 KB pages
             api-level: 28
             target: google_apis
@@ -141,7 +141,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           cores: 4
-          ram-size: 3072M
+          ram-size: ${{ matrix.ram-size }}
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
