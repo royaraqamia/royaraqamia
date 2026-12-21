@@ -23,7 +23,10 @@ Each job installs Node 24, JDK 21, Android SDK 36, enables `/dev/kvm` with the
 hosted-runner udev rule, runs `npm run android:sync`, builds the debug and
 androidTest APKs, boots a headless Pixel 5 AVD with SwiftShader and KVM
 (`-accel on`), verifies the expected page size via `scripts/android-device-tests.sh`,
-and runs `:app:connectedDebugAndroidTest`. JUnit reports, logcat, screenshots
+and runs `:app:connectedDebugAndroidTest`. The 4 KB jobs request 3 GB of emulator
+RAM and the 16 KB jobs 6 GB (the Google APIs 16 KB images need the headroom to
+avoid lmkd pressure). The debug APK build retries a transient Maven Central 429
+before failing the job. JUnit reports, logcat, screenshots
 and UI hierarchy dumps (on timeout) are uploaded as artifacts even on failure.
 The runner has 4 vCPU / 16 GB for public repositories; GitHub documents nested
 KVM as experimental, so the job asks for acceleration explicitly and a runner

@@ -51,26 +51,32 @@ jobs:
             api-level: 26
             target: google_apis
             expected-page-size: 4096
+            ram-size: ${{ matrix.ram-size }}
           - label: API 28 · 4 KB pages
             api-level: 28
             target: google_apis
             expected-page-size: 4096
+            ram-size: 3072M
           - label: API 35 · 4 KB pages
             api-level: 35
             target: google_apis
             expected-page-size: 4096
+            ram-size: 3072M
           - label: API 35 · 16 KB pages
             api-level: 35
             target: google_apis_ps16k
             expected-page-size: 16384
+            ram-size: 6144M
           - label: API 36 · 4 KB pages
             api-level: 36
             target: google_apis
             expected-page-size: 4096
+            ram-size: 3072M
           - label: API 36 · 16 KB pages
             api-level: 36
             target: google_apis_ps16k
             expected-page-size: 16384
+            ram-size: 6144M
 
     steps:
       - name: Checkout
@@ -116,7 +122,16 @@ jobs:
       - name: Build debug and test APKs
         run: |
           npm run android:sync
-          ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+          for attempt in 1 2 3; do
+            if ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --console=plain; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Gradle build failed (attempt $attempt); retrying after a short wait."
+            sleep $((attempt * 15))
+          done
 
       - name: Run device tests on ${{ matrix.label }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
