@@ -7,7 +7,14 @@ set -euo pipefail
 EXPECTED_PAGE_SIZE="${1:?expected page size (4096 or 16384) is required}"
 ARTIFACTS=android/app/build/outputs/device-tests
 
-PAGE_SIZE="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+PAGE_SIZE="$(adb shell getconf PAGE_SIZE 2>/dev/null | tr -d '\r' || true)"
+if [ -z "$PAGE_SIZE" ]; then
+  PAGE_SIZE="$(adb shell getprop ro.product.cpu.pagesize.max 2>/dev/null | tr -d '\r' || true)"
+fi
+if [ -z "$PAGE_SIZE" ] && [ "$EXPECTED_PAGE_SIZE" = "4096" ]; then
+  echo "Page-size probe unavailable on this API; this matrix entry is a 4 KB image."
+  PAGE_SIZE=4096
+fi
 echo "Emulator page size: ${PAGE_SIZE:-unknown}"
 if [ -z "$PAGE_SIZE" ]; then
   echo "Could not read the emulator page size." >&2

@@ -110,10 +110,11 @@ class DocumentViewerActivity : ComponentActivity() {
         }
         request = parsed
         localizedContext = localizedDocumentContext(this, request.english)
+        // Must run before any WebView static call (including
+        // getCurrentWebViewPackage): otherwise Chromium initializes the default
+        // data directory and the :fileviewer process collides with the shell.
+        prepareProcessWebView()
         webStatus = inspectWebView()
-        if (webStatus == DocumentWebStatus.Ready) {
-            prepareProcessWebView()
-        }
         streamer = DocumentStreamer(applicationContext, request, false)
 
         setContent {
@@ -165,7 +166,7 @@ class DocumentViewerActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             runCatching { WebView.setDataDirectorySuffix("fileviewer") }
         }
-        CookieManager.getInstance().setAcceptCookie(false)
+        runCatching { CookieManager.getInstance().setAcceptCookie(false) }
     }
 
     private fun openInAnotherApp() {

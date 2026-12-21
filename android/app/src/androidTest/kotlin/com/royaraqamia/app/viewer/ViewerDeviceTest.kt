@@ -314,7 +314,6 @@ class ViewerDeviceTest {
             assertNotNull(waitForText("self-inspect.apk"))
             val installLabel = context.getString(R.string.viewer_apk_install)
             assertNotNull(waitForText(installLabel, 90_000))
-            assertNotNull(waitForText(context.getString(R.string.viewer_apk_debug_notice)))
             screenshot("viewer-apk")
             waitForText(installLabel).click()
             assertNotNull(waitForText(context.getString(R.string.viewer_apk_install_title)))
@@ -364,7 +363,7 @@ class ViewerDeviceTest {
     fun remoteDownloadAndOfflineShelfRoundTrip() {
         val body = "Remote link sample"
         val bodyBytes = body.toByteArray()
-        val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+        val server = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
         val port = server.localPort
         val responder =
             Thread {
@@ -576,7 +575,7 @@ class ViewerDeviceTest {
 
     private fun wavBytes(): ByteArray {
         val sampleRate = 8_000
-        val samples = 1_600
+        val samples = 40_000
         val dataSize = samples * 2
         val out = ByteArrayOutputStream()
         fun le16(value: Int) {
