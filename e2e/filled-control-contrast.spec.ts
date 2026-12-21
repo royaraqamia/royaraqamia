@@ -3,11 +3,13 @@ import { expect, test, type Page } from '@playwright/test';
 /**
  * The gate for issue #1669: a filled control's label must clear AA against the
  * fill it is painted on, and for #2358: a field's `::placeholder` and a plain
- * hint are text too. The measurement is the one the audits used — the computed
- * `color` (or `::placeholder` colour) and the composited background of every
- * control, at 393 x 852 and DPR 2.75, `ar`, in both themes — so a class that
- * reintroduces a light `--primary` fill, or an alpha over `--placeholder`,
- * cannot pass by looking fine at a desktop width or in one theme.
+ * hint are text too. For #2681, a plain text link or badge that paints no fill
+ * of its own is measured against the composited surface beneath it. The
+ * measurement is the one the audits used — the computed `color` (or
+ * `::placeholder` colour) and the composited background of every control, at
+ * 393 x 852 and DPR 2.75, `ar`, in both themes — so a class that reintroduces a
+ * light `--primary` fill, or an alpha over `--placeholder`, cannot pass by
+ * looking fine at a desktop width or in one theme.
  */
 test.use({
   viewport: { width: 393, height: 852 },
@@ -27,6 +29,8 @@ interface Surface {
   hints?: string[];
   /** The surface is expected to carry at least this many placeholders. */
   placeholders?: number;
+  /** The surface is expected to expose at least this many controls or plain-text marks. */
+  controls?: number;
 }
 
 const SURFACES: Surface[] = [
@@ -63,6 +67,12 @@ const SURFACES: Surface[] = [
   {
     name: '/mcp/apps?tab=internal',
     url: '/mcp/apps?tab=internal',
+    placeholders: 1,
+  },
+  {
+    name: '/linksnap/unlock/audit-check',
+    url: '/linksnap/unlock/audit-check',
+    controls: 3,
     placeholders: 1,
   },
 ];
@@ -145,7 +155,15 @@ async function measure(page: Page, hintSelectors: string[]) {
 
       const controls: Measurement[] = [];
       const candidates = new Set<Element>();
-      for (const selector of ['[data-slot="button"]', 'a', 'button', '[class*="bg-selected"]']) {
+      const plainText = 'a, [data-visual$="-badge"], .roy-badge';
+      for (const selector of [
+        '[data-slot="button"]',
+        'a',
+        'button',
+        '[class*="bg-selected"]',
+        '[data-visual$="-badge"]',
+        '.roy-badge',
+      ]) {
         for (const element of document.querySelectorAll(selector)) candidates.add(element);
       }
 
@@ -168,9 +186,14 @@ async function measure(page: Page, hintSelectors: string[]) {
             if (channel[3] > 0) fills.push(channel);
           }
         }
-        if (fills.length === 0) continue;
-
         const surface = surfaceUnder(element);
+        if (fills.length === 0) {
+          // Plain text links and badges paint no fill of their own; measure
+          // their ink against the composited surface they sit on.
+          if (!element.matches(plainText)) continue;
+          controls.push(record(element, surface, channels(style.color), label));
+          continue;
+        }
         for (const raw of fills) {
           const fill = raw[3] < 1 ? over(raw, surface) : raw;
           controls.push(record(element, fill, channels(style.color), label));
@@ -247,8 +270,8 @@ for (const theme of THEMES) {
 
         expect(
           measured.controls.length,
-          `${surface.name}: no filled controls were measured`
-        ).toBeGreaterThan(0);
+          `${surface.name}: expected controls or plain-text marks were not measured`
+        ).toBeGreaterThanOrEqual(surface.controls ?? 1);
         expect(
           measured.placeholders.length,
           `${surface.name}: expected placeholders were not measured`

@@ -61,13 +61,13 @@ export function UnlockLinkForm({ code }: { code: string }) {
 
   return (
     <div
-      className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-slate-50 p-4 font-sans text-slate-900 antialiased selection:bg-amber-500/20 selection:text-amber-800 sm:p-6 lg:p-8 dark:bg-slate-950 dark:text-slate-100 dark:selection:bg-amber-500/30 dark:selection:text-amber-200"
+      className="relative flex min-h-dvh flex-col items-center justify-center overflow-hidden bg-background p-4 font-sans text-foreground antialiased selection:bg-primary/20 selection:text-foreground sm:p-6 lg:p-8"
       dir="rtl"
     >
       <main className="w-full max-w-md">
         <article
           data-visual="unlock-card"
-          className="relative overflow-hidden rounded-3xl border border-slate-200/80 bg-white/80 p-6 shadow-2xl sm:p-8 lg:p-10 dark:border-slate-800/80 dark:bg-slate-900/80"
+          className="relative overflow-hidden rounded-3xl border border-border/80 bg-card p-6 shadow-2xl sm:p-8 lg:p-10"
         >
           <div className="absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-primary/50 to-transparent" />
 
@@ -80,7 +80,7 @@ export function UnlockLinkForm({ code }: { code: string }) {
           <div className="text-center">
             <div
               data-visual="unlock-badge"
-              className="mb-3 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 text-xs font-medium text-primary"
+              className="mb-3 inline-flex items-center gap-2 rounded-full border border-border bg-muted px-3 py-1 text-xs font-medium text-muted-foreground"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-primary" />
               <span>{LINKSNAP_UNLOCK_COPY.badge}</span>
@@ -88,13 +88,13 @@ export function UnlockLinkForm({ code }: { code: string }) {
 
             <h1
               data-visual="unlock-title"
-              className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white"
+              className="text-2xl font-bold tracking-tight text-foreground sm:text-3xl"
             >
               {LINKSNAP_UNLOCK_COPY.title}
             </h1>
             <p
               data-visual="unlock-body"
-              className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400"
+              className="mt-3 text-sm leading-relaxed text-muted-foreground"
             >
               {LINKSNAP_UNLOCK_COPY.body}
             </p>
@@ -127,7 +127,7 @@ export function UnlockLinkForm({ code }: { code: string }) {
                 autoComplete="current-password"
                 aria-label={LINKSNAP_UNLOCK_COPY.passwordLabel}
                 aria-invalid={error ? true : undefined}
-                className="w-full h-12 pr-11 pl-4 rounded-xl border border-slate-200/80 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-safe dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                className="w-full h-12 pr-11 pl-4 rounded-xl border border-border bg-background text-sm text-foreground placeholder:text-placeholder focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary transition-safe"
               />
             </div>
 
@@ -158,7 +158,7 @@ export function UnlockLinkForm({ code }: { code: string }) {
             </HeroCtaButton>
           </form>
 
-          <footer className="mt-6 text-center text-xs text-slate-400 dark:text-slate-600">
+          <footer className="mt-6 text-center text-xs text-muted-foreground">
             <a
               data-visual="unlock-back"
               href={homeTabHref('/linksnap')}
