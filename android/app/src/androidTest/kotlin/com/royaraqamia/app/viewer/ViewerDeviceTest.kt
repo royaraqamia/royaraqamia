@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.core.content.FileProvider
+import com.royaraqamia.app.fileviewer.R as DocumentR
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -107,6 +108,14 @@ class ViewerDeviceTest {
             assertNotNull(waitForText("device-doc.html"))
             assertNotNull(waitForText("Safe mode"))
             assertNotNull(waitForText("Open as web page"))
+            waitUntilGone(context.getString(DocumentR.string.document_loading))
+            SystemClock.sleep(500)
+            assertTrue(
+                "document host showed its error page",
+                device.findObject(
+                    By.text(context.getString(DocumentR.string.document_error_title))
+                ) == null,
+            )
             screenshot("viewer-document")
             waitForText("Open as web page").click()
             assertNotNull(waitForText("Open as a web page?"))
@@ -214,6 +223,19 @@ class ViewerDeviceTest {
         throw AssertionError("Timed out after ${timeoutMs}ms waiting for $label")
     }
 
+    private fun waitUntilGone(
+        text: String,
+        timeoutMs: Long = 30_000,
+    ) {
+        val deadline = SystemClock.uptimeMillis() + timeoutMs
+        while (SystemClock.uptimeMillis() < deadline) {
+            if (device.findObject(By.text(text)) == null) return
+            SystemClock.sleep(250)
+        }
+        screenshot("timeout-gone-" + text.filter { it.isLetterOrDigit() }.take(30))
+        throw AssertionError("Timed out after ${timeoutMs}ms waiting for text '$text' to disappear")
+    }
+
     private fun screenshot(name: String) {
         runCatching {
             // The shell command writes outside the app sandbox, so the artifact
@@ -222,6 +244,7 @@ class ViewerDeviceTest {
             // screencap are separate commands.
             shellCommand("mkdir -p /data/local/tmp/roya-device-tests")
             shellCommand("screencap -p /data/local/tmp/roya-device-tests/$name.png")
+            shellCommand("uiautomator dump /data/local/tmp/roya-device-tests/$name.xml")
         }
     }
 

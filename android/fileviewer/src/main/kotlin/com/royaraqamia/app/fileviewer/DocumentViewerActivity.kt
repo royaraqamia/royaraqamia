@@ -224,26 +224,9 @@ private fun DocumentViewerScreen(
     if (webViewReady) {
         DisposableEffect(request.token) {
             val created = createHardenedWebView(activity)
-            webView = created
-            onDispose {
-                webView = null
-                runCatching { created.stopLoading() }
-                runCatching { created.loadUrl("about:blank") }
-                runCatching { created.destroy() }
-            }
-        }
-    }
-
-    if (webViewReady && webView != null) {
-        val created = webView!!
-        LaunchedEffect(created, webMode, reloadKey) {
-            streamer.webMode = webMode && (request.mode == DocumentMode.HTML || request.mode == DocumentMode.SVG)
-            applyHardenedSettings(created, safeMode = !javaScriptAllowed(request.mode, webMode))
-            loading = true
-            loadError = false
-            created.loadUrl(DocumentViewerContract.bootstrapUrl(request, webMode))
-        }
-        DisposableEffect(created) {
+            // Install the intercepting client before anything can call loadUrl;
+            // splitting this into a later effect let the first request race the
+            // client and surface as an error page.
             val client =
                 object : WebViewClient() {
                     override fun shouldInterceptRequest(
@@ -321,10 +304,26 @@ private fun DocumentViewerScreen(
                 }
             created.webViewClient = client
             created.webChromeClient = chrome
+            webView = created
             onDispose {
+                webView = null
                 runCatching { created.webViewClient = WebViewClient() }
                 runCatching { created.webChromeClient = WebChromeClient() }
+                runCatching { created.stopLoading() }
+                runCatching { created.loadUrl("about:blank") }
+                runCatching { created.destroy() }
             }
+        }
+    }
+
+    if (webViewReady && webView != null) {
+        val created = webView!!
+        LaunchedEffect(created, webMode, reloadKey) {
+            streamer.webMode = webMode && (request.mode == DocumentMode.HTML || request.mode == DocumentMode.SVG)
+            applyHardenedSettings(created, safeMode = !javaScriptAllowed(request.mode, webMode))
+            loading = true
+            loadError = false
+            created.loadUrl(DocumentViewerContract.bootstrapUrl(request, webMode))
         }
     }
 
