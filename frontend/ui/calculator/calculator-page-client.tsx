@@ -1,10 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 
-import { cn } from '@/frontend/shared/cn';
+import { toLatinDigits } from '@/shared/contracts/text';
 import { normalizeExpressionInput } from '@/frontend/ui/calculator/engine';
-import { useCalculator } from '@/frontend/state/calculator/use-calculator';
+import { TabChips } from '@/frontend/ui/primitives/tab-chips';
+import {
+  useCalculator,
+  type CalculatorHistoryEntry,
+} from '@/frontend/state/calculator/use-calculator';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 
 import { CALCULATOR_COPY } from './calculator-copy';
@@ -40,9 +44,12 @@ export function CalculatorPageClient() {
     clearHistory,
     toggleAngle,
     toggleSecond,
+    toggleScientific,
     replaceExpression,
   } = calculator;
 
+  const baseId = useId();
+  const modeId = state.scientific ? 'scientific' : 'standard';
   const inputRef = useRef<HTMLInputElement>(null);
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const copyTimer = useRef<number | null>(null);
@@ -187,6 +194,28 @@ export function CalculatorPageClient() {
     [runBackspace, runClear, runEquals]
   );
 
+  const handleSelectMode = useCallback(
+    (id: string) => {
+      resetCopyState();
+      const next = id === 'scientific';
+      if (next !== state.scientific) toggleScientific();
+    },
+    [resetCopyState, state.scientific, toggleScientific]
+  );
+
+  const handleReuseHistory = useCallback(
+    (entry: CalculatorHistoryEntry) => {
+      resetCopyState();
+      reuseHistory(entry);
+    },
+    [reuseHistory, resetCopyState]
+  );
+
+  const handleClearHistory = useCallback(() => {
+    resetCopyState();
+    clearHistory();
+  }, [clearHistory, resetCopyState]);
+
   useEffect(() => {
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -195,10 +224,13 @@ export function CalculatorPageClient() {
       const tag = target?.tagName;
       const editable = tag === 'INPUT' || tag === 'TEXTAREA' || target?.isContentEditable === true;
       if (editable) return;
-      // Let a focused button keep its own Enter/Space activation.
-      if (tag === 'BUTTON' && (event.key === 'Enter' || event.key === ' ')) return;
+      // Let a focused link, button or other control keep its own activation.
+      const interactive = target?.closest?.(
+        'a[href], button, summary, select, [role="button"], [role="link"], [role="tab"], [role="menuitem"]'
+      );
+      if (interactive && (event.key === 'Enter' || event.key === ' ')) return;
 
-      const key = event.key;
+      const key = toLatinDigits(event.key);
       let handled = true;
 
       if (key >= '0' && key <= '9' && key.length === 1) runDigit(key);
@@ -233,100 +265,82 @@ export function CalculatorPageClient() {
   ]);
 
   return (
-    <div data-visual="calculator" className="mx-auto w-full max-w-4xl">
-      <header className="mb-7 text-center">
-        <SectionTitle as="h1" dataVisual="calculator-title">
+    <div data-visual="calculator" className="mx-auto flex w-full max-w-4xl flex-col gap-8">
+      <header
+        data-visual="calculator-title"
+        className="flex flex-col items-center gap-3 text-center"
+      >
+        <SectionTitle as="h1" size="display">
           <SectionTitleHighlight>{CALCULATOR_COPY.pageTitle}</SectionTitleHighlight>
         </SectionTitle>
       </header>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-        <section
-          aria-label={CALCULATOR_COPY.displayLabel}
-          className="mx-auto w-full max-w-md rounded-3xl border border-border/60 bg-card/45 p-3 sm:p-4 lg:mx-0 lg:max-w-none"
-        >
-          <CalculatorDisplay
-            state={state}
-            view={view}
-            copied={copyState === 'copied'}
-            copyFailed={copyState === 'failed'}
-            inputRef={inputRef}
-            onExpressionChange={handleExpressionChange}
-            onInputKeyDown={handleInputKeyDown}
-            onCopy={handleCopy}
-          />
-
-          <div className="my-3 flex justify-center">
-            <div
-              role="group"
-              aria-label={CALCULATOR_COPY.modeLabel}
-              className="inline-flex rounded-xl border border-border/60 bg-muted/40 p-1"
-            >
-              {(
-                [
-                  { scientific: false, label: CALCULATOR_COPY.standard },
-                  { scientific: true, label: CALCULATOR_COPY.scientific },
-                ] as const
-              ).map((option) => {
-                const active = state.scientific === option.scientific;
-                return (
-                  <button
-                    key={option.label}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => {
-                      resetCopyState();
-                      if (!active) calculator.toggleScientific();
-                    }}
-                    className={cn(
-                      'min-h-9 min-w-24 rounded-lg px-4 text-sm font-bold transition-safe duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60',
-                      active
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-muted/70 hover:text-foreground'
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <CalculatorKeypad
-            scientific={state.scientific}
-            second={state.second}
-            angle={state.angle}
-            hasMemory={state.memory !== null}
-            onDigit={runDigit}
-            onDot={runDot}
-            onOperator={runOperator}
-            onFunction={runFunction}
-            onPowerTwo={runPowerTwo}
-            onFactorial={runFactorial}
-            onPercent={runPercent}
-            onConstant={runConstant}
-            onParenthesis={runParenthesis}
-            onClear={runClear}
-            onBackspace={runBackspace}
-            onToggleSign={runToggleSign}
-            onEquals={runEquals}
-            onMemory={runMemory}
-            onToggleSecond={toggleSecond}
-            onToggleAngle={toggleAngle}
-          />
-        </section>
-
-        <CalculatorHistory
-          entries={state.history}
-          onReuse={(entry) => {
-            resetCopyState();
-            reuseHistory(entry);
-          }}
-          onClear={() => {
-            resetCopyState();
-            clearHistory();
-          }}
+      <div className="flex flex-col gap-6">
+        <TabChips
+          label={CALCULATOR_COPY.modeLabel}
+          dataVisual="calculator-tabs"
+          items={[
+            { id: 'standard', label: CALCULATOR_COPY.standard },
+            { id: 'scientific', label: CALCULATOR_COPY.scientific },
+          ]}
+          activeId={modeId}
+          onSelect={handleSelectMode}
+          idPrefix={baseId}
+          panelId={`${baseId}-panel`}
+          className="mx-auto w-fit max-w-full"
         />
+
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel`}
+          aria-labelledby={`${baseId}-tab-${modeId}`}
+          className="grid items-start gap-5 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]"
+        >
+          <section
+            aria-label={CALCULATOR_COPY.displayLabel}
+            className="mx-auto w-full max-w-md rounded-3xl border border-border/60 bg-card/45 p-3 sm:p-4 lg:mx-0 lg:max-w-none"
+          >
+            <CalculatorDisplay
+              state={state}
+              view={view}
+              copied={copyState === 'copied'}
+              copyFailed={copyState === 'failed'}
+              inputRef={inputRef}
+              onExpressionChange={handleExpressionChange}
+              onInputKeyDown={handleInputKeyDown}
+              onCopy={handleCopy}
+            />
+
+            <CalculatorKeypad
+              scientific={state.scientific}
+              second={state.second}
+              angle={state.angle}
+              hasMemory={state.memory !== null}
+              onDigit={runDigit}
+              onDot={runDot}
+              onOperator={runOperator}
+              onFunction={runFunction}
+              onPowerTwo={runPowerTwo}
+              onFactorial={runFactorial}
+              onPercent={runPercent}
+              onConstant={runConstant}
+              onParenthesis={runParenthesis}
+              onClear={runClear}
+              onBackspace={runBackspace}
+              onToggleSign={runToggleSign}
+              onEquals={runEquals}
+              onMemory={runMemory}
+              onToggleSecond={toggleSecond}
+              onToggleAngle={toggleAngle}
+            />
+          </section>
+
+          <CalculatorHistory
+            entries={state.history}
+            onReuse={handleReuseHistory}
+            onClear={handleClearHistory}
+          />
+        </div>
       </div>
     </div>
   );

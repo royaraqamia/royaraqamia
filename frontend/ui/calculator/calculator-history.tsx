@@ -1,5 +1,6 @@
 'use client';
 
+import { memo } from 'react';
 import { Trash2 } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
@@ -18,11 +19,15 @@ interface CalculatorHistoryProps {
  * it is a plain button so the keyboard and a screen reader reach it like any
  * other control. The list is bounded to one hundred rows by the store.
  */
-export function CalculatorHistory({ entries, onReuse, onClear }: CalculatorHistoryProps) {
+export const CalculatorHistory = memo(function CalculatorHistory({
+  entries,
+  onReuse,
+  onClear,
+}: CalculatorHistoryProps) {
   return (
     <aside
       aria-label={CALCULATOR_COPY.historyTitle}
-      className="flex min-h-48 flex-col overflow-hidden rounded-3xl border border-border/60 bg-card/60"
+      className="flex flex-col overflow-hidden rounded-3xl border border-border/60 bg-card/60"
     >
       <div className="flex items-center justify-between gap-2 border-b border-border/50 px-4 py-3">
         <h2 className="text-base font-extrabold tracking-tight text-foreground">
@@ -34,14 +39,14 @@ export function CalculatorHistory({ entries, onReuse, onClear }: CalculatorHisto
           disabled={entries.length === 0}
           aria-label={CALCULATOR_COPY.clearHistory}
           title={CALCULATOR_COPY.clearHistory}
-          className="inline-flex size-10 items-center justify-center rounded-xl border border-border/50 bg-background/60 text-muted-foreground transition-safe duration-150 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-35"
+          className="inline-flex size-11 items-center justify-center rounded-xl border border-border/50 bg-background/60 text-muted-foreground transition-safe duration-150 hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-35"
         >
           <Trash2 className="size-4" aria-hidden="true" />
         </button>
       </div>
 
       {entries.length === 0 ? (
-        <p className="flex flex-1 items-center justify-center px-6 py-10 text-center text-sm text-muted-foreground">
+        <p className="flex flex-1 items-center justify-center px-6 py-6 text-center text-sm text-muted-foreground">
           {CALCULATOR_COPY.historyEmpty}
         </p>
       ) : (
@@ -81,4 +86,4 @@ export function CalculatorHistory({ entries, onReuse, onClear }: CalculatorHisto
       )}
     </aside>
   );
-}
+});

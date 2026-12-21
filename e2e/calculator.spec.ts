@@ -86,7 +86,7 @@ test('scientific mode wraps operands, evaluates trig and keeps angle state', asy
   const input = page.getByLabel(LABELS.input, { exact: true });
   const result = page.getByRole('status', { name: LABELS.result, exact: true });
 
-  await page.getByRole('button', { name: LABELS.scientific, exact: true }).click();
+  await page.getByRole('tab', { name: LABELS.scientific, exact: true }).click();
   await press(page, '3', '0', LABELS.sin);
   await expect(input).toHaveValue('sin(30)');
   await expect(result).toHaveText('0.5');
@@ -138,14 +138,14 @@ test('history and memory persist on the device across a reload', async ({ page }
   await press(page, '2', LABELS.add, '3', LABELS.equals);
   await expect(result).toHaveText('5');
 
-  await page.getByRole('button', { name: LABELS.scientific, exact: true }).click();
+  await page.getByRole('tab', { name: LABELS.scientific, exact: true }).click();
   await press(page, LABELS.ms);
   await expect(page.getByLabel(LABELS.memoryPresent, { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.getByLabel(LABELS.memoryPresent, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: LABELS.scientific, exact: true })).toHaveAttribute(
-    'aria-pressed',
+  await expect(page.getByRole('tab', { name: LABELS.scientific, exact: true })).toHaveAttribute(
+    'aria-selected',
     'true'
   );
 
@@ -157,6 +157,32 @@ test('history and memory persist on the device across a reload', async ({ page }
 
   await press(page, LABELS.clearHistory);
   await expect(page.getByText('لا عمليَّات محفوظة بعد.')).toBeVisible();
+});
+
+test('keyboard digit layouts work and focused links keep Enter', async ({ page }) => {
+  await page.goto('/calculator');
+  const input = page.getByLabel(LABELS.input, { exact: true });
+  const result = page.getByRole('status', { name: LABELS.result, exact: true });
+
+  await page.getByRole('heading', { level: 1 }).click();
+  await page.evaluate(() => {
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: '\u0663', bubbles: true, cancelable: true })
+    );
+  });
+  await expect(input).toHaveValue('3');
+  await expect(result).toHaveText('3');
+
+  await page.evaluate(() => {
+    const link = document.createElement('a');
+    link.id = 'calculator-keyboard-link';
+    link.href = '#calculator-keyboard-link';
+    link.textContent = 'link';
+    document.body.append(link);
+    link.focus();
+  });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => new URL(page.url()).hash).toBe('#calculator-keyboard-link');
 });
 
 test('the apps sheet adds the calculator to the homepage door', async ({ page }) => {

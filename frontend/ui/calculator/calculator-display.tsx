@@ -37,12 +37,14 @@ export function CalculatorDisplay({
 }: CalculatorDisplayProps) {
   const resultText = view.error ? CALCULATOR_COPY.errors[view.error] : (view.result ?? '0');
   const hasError = Boolean(view.error);
+  const copyLabel = copied
+    ? CALCULATOR_COPY.copied
+    : copyFailed
+      ? CALCULATOR_COPY.copyFailed
+      : CALCULATOR_COPY.copyResult;
 
   return (
-    <div
-      dir="ltr"
-      className="rounded-3xl border border-border/60 bg-card/80 p-4 transition-colors duration-200"
-    >
+    <div dir="ltr" className="p-2 pb-5 sm:p-3 sm:pb-6">
       <div className="mb-2 flex min-h-9 items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
           {state.memory !== null && (
@@ -62,25 +64,24 @@ export function CalculatorDisplay({
         </div>
 
         <div className="flex items-center gap-2">
-          {(copied || copyFailed) && (
-            <span
-              role="status"
-              aria-live="polite"
-              className={cn(
-                'text-[11px] font-semibold',
-                copyFailed ? 'text-destructive' : 'text-success'
-              )}
-            >
-              {copyFailed ? CALCULATOR_COPY.copyFailed : CALCULATOR_COPY.copied}
-            </span>
-          )}
+          <span
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+            className={cn(
+              'text-[11px] font-semibold',
+              copyFailed ? 'text-destructive' : 'text-success'
+            )}
+          >
+            {copied ? CALCULATOR_COPY.copied : copyFailed ? CALCULATOR_COPY.copyFailed : ''}
+          </span>
           <button
             type="button"
             onClick={onCopy}
             disabled={!view.canCopy}
-            aria-label={CALCULATOR_COPY.copyResult}
-            title={CALCULATOR_COPY.copyResult}
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-background/60 text-muted-foreground transition-safe duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-35"
+            aria-label={copyLabel}
+            title={copyLabel}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-border/50 bg-background/60 text-muted-foreground transition-safe duration-150 hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60 disabled:pointer-events-none disabled:opacity-35"
           >
             {copied ? (
               <Check className="size-4" aria-hidden="true" />
@@ -111,13 +112,15 @@ export function CalculatorDisplay({
         enterKeyHint="done"
         aria-label={CALCULATOR_COPY.expressionLabel}
         aria-invalid={hasError || undefined}
+        aria-describedby={hasError ? 'calculator-result' : undefined}
         className={cn(
-          'w-full rounded-lg bg-transparent py-1 text-end font-sans text-2xl font-semibold tabular-nums tracking-tight caret-primary outline-none placeholder:text-placeholder/60 sm:text-3xl',
+          'w-full rounded-lg bg-transparent px-1 py-1 text-end font-sans text-2xl font-semibold tabular-nums tracking-tight caret-primary outline-none transition-colors placeholder:text-placeholder/60 focus-visible:bg-muted/25 focus-visible:ring-2 focus-visible:ring-primary/40 sm:text-3xl',
           state.phase === 'evaluated' ? 'text-muted-foreground' : 'text-foreground'
         )}
       />
 
       <output
+        id="calculator-result"
         aria-live="polite"
         aria-atomic="true"
         aria-label={CALCULATOR_COPY.resultLabel}

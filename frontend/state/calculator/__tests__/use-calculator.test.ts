@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   evaluateExpression,
   formatValue,
+  MAX_EXPRESSION_LENGTH,
   parseDecimalLiteral,
 } from '@/frontend/ui/calculator/engine';
 
@@ -266,6 +267,27 @@ describe('calculator keypad transitions', () => {
       state = pressEquals(state, index);
     }
     expect(state.history).toHaveLength(MAX_HISTORY);
+  });
+
+  it('keeps resolved history expressions within the editor limit', () => {
+    const answer = parseDecimalLiteral('1.234567890123456789012345678901');
+    const shortExpression = `${Array.from({ length: 10 }, () => 'Ans').join('+')}+1`;
+    const resolved = pressEquals(
+      { ...EMPTY_CALCULATOR_STATE, expression: shortExpression, answer, phase: 'editing' },
+      1
+    );
+    expect(resolved.history).toHaveLength(1);
+    const entry = resolved.history[0]!;
+    expect(entry.expression.length).toBeLessThanOrEqual(MAX_EXPRESSION_LENGTH);
+    expect(reuseHistoryEntry(pressClear(resolved), entry).expression).toBe(entry.expression);
+
+    const longExpression = `${Array.from({ length: 20 }, () => 'Ans').join('+')}+1`;
+    const skipped = pressEquals(
+      { ...EMPTY_CALCULATOR_STATE, expression: longExpression, answer, phase: 'editing' },
+      1
+    );
+    expect(skipped.phase).toBe('evaluated');
+    expect(skipped.history).toEqual([]);
   });
 
   it('does not record incomplete or invalid expressions', () => {
