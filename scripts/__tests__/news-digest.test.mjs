@@ -22,12 +22,13 @@ import {
 } from '../news/lib.mjs';
 import { arabicShare, extractJson, validateDigest } from '../news/validate-digest.mjs';
 import {
+  QUEUE_ORDER,
   loadReaders,
-  markServed,
   narrowCandidates,
   preparePersonalDigests,
   readerCandidates,
 } from '../news/personal-digests.mjs';
+import { claimTurn, completeTurn, listUnfinishedTurns } from '../news/personal-digest-turns.mjs';
 import { collectPrivateCandidates } from '../news/fetch-candidates.mjs';
 import { publishDigest } from '../news/publish-digest.mjs';
 import { publishPersonalDigest } from '../news/publish-personal-digest.mjs';
@@ -108,6 +109,116 @@ function stories(count = 8) {
     category: 'politics',
     region: 'arab',
   }));
+}
+
+/**
+ * A small in-memory stand-in for the turn table, the queue view and the claim
+ * RPC, so the queue order is exercised through the real request URLs.
+ */
+function createTurnBackend({ preferences, start = '2026-11-01T00:00:00.000Z' }) {
+  const turns = new Map();
+  let clock = Date.parse(start);
+  const tick = () => new Date((clock += 1000)).toISOString();
+
+  const compareNullableAsc = (a, b) => {
+    if (a === b) return 0;
+    if (a === null || a === undefined) return -1;
+    if (b === null || b === undefined) return 1;
+    return a.localeCompare(b);
+  };
+
+  const latestTurn = (userId) =>
+    [...turns.values()]
+      .filter((turn) => turn.user_id === userId)
+      .sort(
+        (a, b) =>
+          b.claimed_at.localeCompare(a.claimed_at) ||
+          b.digest_date.localeCompare(a.digest_date) ||
+          b.id.localeCompare(a.id)
+      )[0] ?? null;
+
+  const fetchImpl = vi.fn(async (url, init = {}) => {
+    const parsed = new URL(String(url));
+    const path = parsed.pathname;
+    const method = (init.method ?? 'GET').toUpperCase();
+
+    if (path.endsWith('/rest/v1/news_personal_digest_queue')) {
+      const rows = preferences
+        .filter((row) => row.personal_enabled !== false)
+        .map((preference) => {
+          const latest = latestTurn(preference.user_id);
+          const queue_rank = latest
+            ? latest.state === 'failed'
+              ? 0
+              : latest.state === 'claimed'
+                ? 1
+                : 3
+            : 2;
+          return {
+            user_id: preference.user_id,
+            source_ids: preference.source_ids ?? [],
+            updated_at: preference.updated_at,
+            state: latest?.state ?? null,
+            claimed_at: latest?.claimed_at ?? null,
+            completed_at: latest?.completed_at ?? null,
+            attempts: latest?.attempts ?? null,
+            last_error: latest?.last_error ?? null,
+            queue_rank,
+          };
+        })
+        .sort(
+          (a, b) =>
+            a.queue_rank - b.queue_rank ||
+            compareNullableAsc(a.completed_at, b.completed_at) ||
+            compareNullableAsc(a.claimed_at, b.claimed_at) ||
+            a.updated_at.localeCompare(b.updated_at)
+        );
+      const limit = Number(parsed.searchParams.get('limit') ?? rows.length);
+      return { ok: true, status: 200, json: async () => rows.slice(0, limit) };
+    }
+
+    if (path.endsWith('/rest/v1/rpc/claim_news_personal_digest_turn')) {
+      const body = JSON.parse(init.body);
+      const key = `${body.p_user_id}:${body.p_digest_date}`;
+      const previous = turns.get(key);
+      const now = tick();
+      const row = {
+        id: key,
+        user_id: body.p_user_id,
+        digest_date: body.p_digest_date,
+        state: 'claimed',
+        claimed_at: now,
+        completed_at: null,
+        attempts: (previous?.attempts ?? 0) + 1,
+        last_error: null,
+        updated_at: now,
+      };
+      turns.set(key, row);
+      return { ok: true, status: 200, json: async () => row };
+    }
+
+    if (path.endsWith('/rest/v1/news_personal_digest_turns') && method === 'PATCH') {
+      const userId = parsed.searchParams.get('user_id')?.replace(/^eq\./, '');
+      const digestDate = parsed.searchParams.get('digest_date')?.replace(/^eq\./, '');
+      const row = turns.get(`${userId}:${digestDate}`);
+      if (row) Object.assign(row, JSON.parse(init.body));
+      return { ok: true, status: 204, text: async () => '' };
+    }
+
+    if (path.endsWith('/rest/v1/news_personal_digest_turns') && method === 'GET') {
+      const digestDate = parsed.searchParams.get('digest_date')?.replace(/^eq\./, '');
+      const rows = [...turns.values()]
+        .filter((row) => row.digest_date === digestDate && row.completed_at === null)
+        .sort(
+          (a, b) => a.claimed_at.localeCompare(b.claimed_at) || a.user_id.localeCompare(b.user_id)
+        );
+      return { ok: true, status: 200, json: async () => rows };
+    }
+
+    throw new Error(`unexpected ${method} ${url}`);
+  });
+
+  return { turns, fetchImpl };
 }
 
 describe('news digest contract parity', () => {
@@ -713,7 +824,8 @@ describe('personal digests', () => {
 
   it('skips a reader with no selection, and one whose sources are too thin', async () => {
     const out = join(await mkdtemp(join(tmpdir(), 'news-personal-')), 'run');
-    const served = [];
+    const claimed = [];
+    const finished = [];
     const manifest = await preparePersonalDigests({
       readers: [
         { userId: 'u-empty', sourceIds: [] },
@@ -723,16 +835,21 @@ describe('personal digests', () => {
       candidates: candidateSet,
       out,
       log: () => {},
-      onServed: async (userId) => served.push(userId),
+      onClaim: async (userId) => claimed.push(userId),
+      onFinished: async (userId, state, error = null) => finished.push({ userId, state, error }),
     });
 
     expect(manifest.users.map((user) => user.userId)).toEqual(['u-ok']);
     expect(manifest.skipped.map((skip) => skip.userId)).toEqual(['u-empty', 'u-thin']);
     expect(await readFile(join(out, 'u-ok', 'prompt.txt'), 'utf8')).toContain('personal');
 
-    // A skip rotates too: leaving a skipped reader at the head would starve
-    // everyone behind them, which is the bug this queue exists to fix.
-    expect(served).toEqual(['u-empty', 'u-thin', 'u-ok']);
+    // Every reader the run touches is claimed; skips are confirmed outcomes,
+    // while the prepared reader stays claimed until its digest publishes.
+    expect(claimed).toEqual(['u-empty', 'u-thin', 'u-ok']);
+    expect(finished).toEqual([
+      { userId: 'u-empty', state: 'skipped', error: null },
+      { userId: 'u-thin', state: 'skipped', error: null },
+    ]);
   });
 
   /**
@@ -799,7 +916,6 @@ describe('personal digests', () => {
       },
       out,
       log: () => {},
-      onServed: async () => {},
     });
 
     expect(manifest.users.map((user) => user.userId)).toEqual(['u-own']);
@@ -823,42 +939,33 @@ describe('personal digests', () => {
   });
 
   it('reaches all 25 readers across two runs of 20, never serving one twice', async () => {
-    // A stand-in for the PostgREST order (`last_personal_digest_at nulls first,
-    // updated_at asc`) — the ordering itself is asserted against the request
-    // URL below; this is what it means for a queue.
-    const table = Array.from({ length: 25 }, (_, index) => ({
-      userId: `u-${index + 1}`,
-      sourceIds: ['a'],
-      updatedAt: `2026-10-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`,
-      servedAt: null,
-    }));
+    const { fetchImpl } = createTurnBackend({
+      preferences: Array.from({ length: 25 }, (_, index) => ({
+        user_id: `u-${index + 1}`,
+        source_ids: ['a'],
+        updated_at: `2026-10-${String(index + 1).padStart(2, '0')}T00:00:00.000Z`,
+      })),
+    });
+    vi.stubGlobal('fetch', fetchImpl);
 
-    const queued = () =>
-      [...table].sort((a, b) => {
-        if (a.servedAt === null && b.servedAt !== null) return -1;
-        if (a.servedAt !== null && b.servedAt === null) return 1;
-        return a.updatedAt.localeCompare(b.updatedAt);
-      });
-
+    const config = { url: 'https://project.supabase.co', key: 'service-role' };
     const served = [];
-    const run = async (day) => {
-      const out = join(await mkdtemp(join(tmpdir(), 'news-personal-')), 'run');
-      await preparePersonalDigests({
-        readers: queued()
-          .slice(0, 20)
-          .map((row) => ({ userId: row.userId, sourceIds: row.sourceIds })),
-        candidates: candidateSet,
-        out,
-        log: () => {},
-        onServed: async (userId) => {
-          table.find((row) => row.userId === userId).servedAt = `2026-11-${day}T00:00:00.000Z`;
-          served.push(userId);
-        },
-      });
+    const run = async (day, base) => {
+      const readers = await loadReaders(config, 20);
+      for (const [index, reader] of readers.entries()) {
+        await claimTurn(config, { userId: reader.userId, digestDate: day });
+        await completeTurn(config, {
+          userId: reader.userId,
+          digestDate: day,
+          state: 'generated',
+          now: new Date(Date.parse('2026-11-01T00:00:00Z') + (base + index) * 1000),
+        });
+        served.push(reader.userId);
+      }
     };
 
-    await run('01');
-    await run('02');
+    await run('2026-11-01', 0);
+    await run('2026-11-02', 100);
 
     expect(served).toHaveLength(40);
     expect(new Set(served).size).toBe(25);
@@ -894,7 +1001,7 @@ describe('the personal digest queue', () => {
     vi.unstubAllGlobals();
   });
 
-  it('asks for never-served readers first, then the oldest served one', async () => {
+  it('reads the confirmed queue order: failed, unfinished, never-served, oldest completion', async () => {
     const calls = [];
     vi.stubGlobal('fetch', async (url) => {
       calls.push(String(url));
@@ -905,33 +1012,201 @@ describe('the personal digest queue', () => {
 
     expect(calls).toHaveLength(1);
     const [url] = calls;
-    expect(url).toContain('select=user_id,source_ids,updated_at,last_personal_digest_at');
-    expect(url).toContain('order=last_personal_digest_at.asc.nullsfirst,updated_at.asc');
+    expect(url).toContain('/rest/v1/news_personal_digest_queue?');
+    expect(url).toContain(
+      'select=user_id,source_ids,state,queue_rank,claimed_at,completed_at,attempts,last_error,updated_at'
+    );
+    expect(url).toContain(`order=${QUEUE_ORDER}`);
+    expect(QUEUE_ORDER).toBe(
+      'queue_rank.asc,completed_at.asc.nullsfirst,claimed_at.asc.nullsfirst,updated_at.asc'
+    );
     expect(url).toContain('limit=20');
-    expect(url).toContain('personal_enabled=is.true');
+    expect(url).not.toContain('last_personal_digest_at');
   });
 
-  it('stamps the served marker on the one reader it handled', async () => {
+  it('keeps a failed turn failed and retries it first before never-served readers', async () => {
+    const { fetchImpl, turns } = createTurnBackend({
+      preferences: [
+        { user_id: 'u-oldest', source_ids: ['a'], updated_at: '2026-11-01T00:00:00.000Z' },
+        { user_id: 'u-middle', source_ids: ['a'], updated_at: '2026-11-02T00:00:00.000Z' },
+        { user_id: 'u-newest', source_ids: ['a'], updated_at: '2026-11-03T00:00:00.000Z' },
+      ],
+    });
+    vi.stubGlobal('fetch', fetchImpl);
+
+    expect((await loadReaders(config, 20)).map((reader) => reader.userId)).toEqual([
+      'u-oldest',
+      'u-middle',
+      'u-newest',
+    ]);
+
+    await claimTurn(config, { userId: 'u-middle', digestDate: '2026-12-07' });
+    await completeTurn(config, {
+      userId: 'u-middle',
+      digestDate: '2026-12-07',
+      state: 'failed',
+      error: 'model run timed out after 240s',
+      now: new Date('2026-12-07T03:00:00Z'),
+    });
+
+    expect(turns.get('u-middle:2026-12-07')).toMatchObject({
+      state: 'failed',
+      completed_at: null,
+      attempts: 1,
+      last_error: 'model run timed out after 240s',
+    });
+    // The failed turn is not served: it leads the next load even though both
+    // other readers have never been served at all.
+    expect((await loadReaders(config, 20)).map((reader) => reader.userId)).toEqual([
+      'u-middle',
+      'u-oldest',
+      'u-newest',
+    ]);
+
+    await claimTurn(config, { userId: 'u-oldest', digestDate: '2026-12-07' });
+    await completeTurn(config, {
+      userId: 'u-oldest',
+      digestDate: '2026-12-07',
+      state: 'generated',
+      now: new Date('2026-12-02T03:00:00Z'),
+    });
+    await claimTurn(config, { userId: 'u-newest', digestDate: '2026-12-07' });
+    await completeTurn(config, {
+      userId: 'u-newest',
+      digestDate: '2026-12-07',
+      state: 'generated',
+      now: new Date('2026-12-01T03:00:00Z'),
+    });
+
+    // Still failed first, then the oldest completion first.
+    expect((await loadReaders(config, 20)).map((reader) => reader.userId)).toEqual([
+      'u-middle',
+      'u-newest',
+      'u-oldest',
+    ]);
+  });
+
+  it('claims a reader-night turn through the RPC', async () => {
     const calls = [];
     vi.stubGlobal('fetch', async (url, init) => {
-      calls.push({ url: String(url), init });
-      return { ok: true };
+      calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+      return { ok: true, status: 200 };
     });
 
-    await markServed(config, userId, new Date('2026-11-01T03:00:00Z'));
+    await claimTurn(config, { userId, digestDate: '2026-12-07' });
 
     expect(calls).toHaveLength(1);
-    expect(calls[0].init.method).toBe('PATCH');
-    expect(calls[0].url).toContain(`news_source_preferences?user_id=eq.${userId}`);
-    expect(JSON.parse(calls[0].init.body)).toEqual({
-      last_personal_digest_at: '2026-11-01T03:00:00.000Z',
+    expect(calls[0].url).toBe(
+      'https://project.supabase.co/rest/v1/rpc/claim_news_personal_digest_turn'
+    );
+    expect(calls[0].init.method).toBe('POST');
+    expect(calls[0].body).toEqual({ p_user_id: userId, p_digest_date: '2026-12-07' });
+  });
+
+  it('completes only publishes and skips, and records why a failure stayed unfinished', async () => {
+    const calls = [];
+    vi.stubGlobal('fetch', async (url, init) => {
+      calls.push({ url: String(url), init, body: JSON.parse(init.body) });
+      return { ok: true, status: 204 };
+    });
+    const now = new Date('2026-12-07T03:00:00Z');
+
+    await completeTurn(config, { userId, digestDate: '2026-12-07', state: 'skipped', now });
+    await completeTurn(config, { userId, digestDate: '2026-12-07', state: 'generated', now });
+    await completeTurn(config, {
+      userId,
+      digestDate: '2026-12-07',
+      state: 'failed',
+      error: 'model run timed out after 240s',
+      now,
+    });
+
+    expect(calls.map((call) => call.init.method)).toEqual(['PATCH', 'PATCH', 'PATCH']);
+    for (const call of calls) {
+      expect(call.url).toBe(
+        `https://project.supabase.co/rest/v1/news_personal_digest_turns?user_id=eq.${userId}&digest_date=eq.2026-12-07`
+      );
+    }
+    expect(calls[0].body).toEqual({
+      state: 'skipped',
+      completed_at: now.toISOString(),
+      last_error: null,
+      updated_at: now.toISOString(),
+    });
+    expect(calls[1].body).toEqual({
+      state: 'generated',
+      completed_at: now.toISOString(),
+      last_error: null,
+      updated_at: now.toISOString(),
+    });
+    expect(calls[2].body).toEqual({
+      state: 'failed',
+      completed_at: null,
+      last_error: 'model run timed out after 240s',
+      updated_at: now.toISOString(),
     });
   });
 
-  it('reports a refused stamp instead of pretending it was written', async () => {
+  it('reports a refused turn write instead of pretending it was recorded', async () => {
     vi.stubGlobal('fetch', async () => ({ ok: false, status: 403 }));
 
-    await expect(markServed(config, userId)).rejects.toThrow('HTTP 403');
+    await expect(
+      completeTurn(config, { userId, digestDate: '2026-12-07', state: 'generated' })
+    ).rejects.toThrow('HTTP 403');
+    await expect(claimTurn(config, { userId, digestDate: '2026-12-07' })).rejects.toThrow(
+      'HTTP 403'
+    );
+  });
+
+  it('lists every claimed-but-unfinished turn for the run summary', async () => {
+    const calls = [];
+    vi.stubGlobal('fetch', async (url) => {
+      calls.push(String(url));
+      return {
+        ok: true,
+        json: async () => [
+          {
+            user_id: userId,
+            state: 'claimed',
+            claimed_at: '2026-12-07T03:00:00.000Z',
+            attempts: 2,
+            last_error: 'model run timed out after 240s',
+          },
+        ],
+      };
+    });
+
+    const rows = await listUnfinishedTurns(config, '2026-12-07');
+
+    expect(calls[0]).toContain('/rest/v1/news_personal_digest_turns?');
+    expect(calls[0]).toContain('digest_date=eq.2026-12-07');
+    expect(calls[0]).toContain('completed_at=is.null');
+    expect(calls[0]).toContain('order=claimed_at.asc,user_id.asc');
+    expect(rows).toEqual([
+      {
+        userId,
+        state: 'claimed',
+        claimedAt: '2026-12-07T03:00:00.000Z',
+        attempts: 2,
+        lastError: 'model run timed out after 240s',
+      },
+    ]);
+  });
+});
+
+describe('the personal digest workflow', () => {
+  const workflow = readFileSync(resolve(ROOT, '.github/workflows/news-digest.yml'), 'utf8');
+
+  it('bounds every model call inside the job deadline and reports unfinished readers', () => {
+    expect(workflow).toContain('timeout-minutes: 90');
+    expect(workflow).toContain('id: deadline');
+    expect(workflow).toContain('85 * 60');
+    expect(workflow).toContain('RUN_DEADLINE');
+    expect(workflow).toContain('PERSONAL_DIGEST_CALL_SECONDS');
+    expect(workflow).toMatch(/timeout --kill-after=15s "\$\{timeout_s\}s" opencode run/);
+    expect(workflow).toMatch(/personal-digest-turns\.mjs"\s+fail/);
+    expect(workflow).toContain('personal-digest-turns.mjs summary');
+    expect(workflow).toContain('>> "$GITHUB_STEP_SUMMARY"');
   });
 });
 
@@ -1106,6 +1381,14 @@ describe('publishing a personal digest', () => {
 
     expect(result).toEqual({ id: 'digest-1', published: true, dryRun: false });
     expect(calls.some((call) => call.url.includes('/rpc/'))).toBe(false);
+
+    const completion = calls.find((call) => call.url.includes('/news_personal_digest_turns?'));
+    expect(completion).toBeDefined();
+    expect(completion.init.method).toBe('PATCH');
+    expect(completion.url).toContain(`user_id=eq.${userId}`);
+    expect(completion.url).toContain('digest_date=eq.2026-10-23');
+    expect(completion.body).toMatchObject({ state: 'generated', last_error: null });
+    expect(typeof completion.body.completed_at).toBe('string');
   });
 
   it('replaces the day’s digest on a re-run instead of adding one', async () => {
@@ -1131,6 +1414,7 @@ describe('publishing a personal digest', () => {
     await expect(publish()).rejects.toThrow('HTTP 500');
 
     expect(calls.some((call) => call.url.includes('/rpc/'))).toBe(false);
+    expect(calls.some((call) => call.url.includes('/news_personal_digest_turns?'))).toBe(false);
   });
 
   it('writes the digest even when the reader’s daily allowance is used up', async () => {
