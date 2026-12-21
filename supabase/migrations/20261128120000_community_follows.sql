@@ -197,9 +197,10 @@ grant execute on function private.not_blocked_with(uuid, uuid) to authenticated;
 
 -- The feed's own rows: my posts and my followees' posts, minus anyone who
 -- blocked me or whom I blocked. Publication state, `community_visible`,
--- tombstones, the search term and the keyset cursor stay in the repository, so
--- there is one definition of "published" for every feed and not a second one
--- in SQL.
+-- tombstones, the search term and the keyset cursor stay in the repository;
+-- the repository's visibility filter mirrors `private.post_is_public`
+-- (20270336000000_one_public_post_predicate.sql), the one SQL definition of
+-- "public" that every policy and SECURITY DEFINER function calls.
 --
 -- `security_invoker` is explicit: the view must not read as its owner. A guest
 -- therefore gets no rows at all (`auth.uid()` is null), which is the correct

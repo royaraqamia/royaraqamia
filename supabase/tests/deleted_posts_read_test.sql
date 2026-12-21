@@ -4,13 +4,15 @@
 -- so a published post keeps `status = 'published'` and `community_visible =
 -- true` when its author deletes it. The repository filters the tombstone; the
 -- SELECT policy is what `anon` reaches through PostgREST with the publishable
--- key, so the public branch has to name it too.
+-- key, so the public branch has to exclude it too.
 --
--- `20261208130000_hide_deleted_posts_from_public_read.sql` narrows the public
--- branch and leaves the author branch unconditional, which is what keeps
--- `deletePost`'s `update ... returning slug` answering a row. This file pins
--- both halves, and the catalog itself, so a later policy rewrite that drops the
--- tombstone condition fails here rather than in production.
+-- `20261208130000_hide_deleted_posts_from_public_read.sql` narrowed the public
+-- branch, and `20270336000000_one_public_post_predicate.sql` moved that branch
+-- onto `private.post_is_public`, which owns `deleted_at is null` along with the
+-- other public-post conditions. The author branch stays unconditional, which
+-- is what keeps `deletePost`'s `update ... returning slug` answering a row.
+-- This file pins both halves, and the catalog itself, so a later policy rewrite
+-- that drops the tombstone condition fails here rather than in production.
 --
 -- Run with `supabase test db` against the local stack - see README.md. The whole
 -- file rolls back, and the fixtures are seeded with `session_replication_role =
@@ -20,7 +22,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(9);
+select plan(10);
 
 -- ---------------------------------------------------------------------------
 -- The policy: the public branch names the tombstone, and there is only one
@@ -41,7 +43,7 @@ select is(
 
 select is(
   (
-    select strpos(lower(qual), 'deleted_at is null') > 0
+    select strpos(lower(qual), 'post_is_public') > 0
       from pg_policies
      where schemaname = 'public'
        and tablename = 'posts'
@@ -49,7 +51,18 @@ select is(
        and policyname = 'posts_select_own_or_published'
   ),
   true,
-  'the public branch of the posts SELECT policy requires deleted_at is null'
+  'the public branch of the posts SELECT policy calls private.post_is_public'
+);
+
+select is(
+  strpos(
+    lower(pg_get_functiondef(
+      'private.post_is_public(public.post_status,boolean,timestamptz,timestamptz)'::regprocedure
+    )),
+    'p_deleted_at is null'
+  ) > 0,
+  true,
+  'private.post_is_public excludes tombstoned rows'
 );
 
 -- ---------------------------------------------------------------------------
@@ -65,7 +78,7 @@ values
 insert into auth.users (id, email, email_confirmed_at)
 select u.id, u.email, now() from public.users u
  where not exists (select 1 from auth.users a where a.id = u.id);
-insert into public.posts (id, author_id, slug, content, status, community_visible, deleted_at)
+insert into public.posts (id, author_id, slug, content, status, published_at, community_visible, deleted_at)
 values
   (
     '00000000-0000-0000-0000-000000001411',
@@ -73,6 +86,7 @@ values
     'tombstone-live-published',
     'live',
     'published',
+    now(),
     true,
     null
   ),
@@ -82,6 +96,7 @@ values
     'tombstone-deleted-published',
     'deleted',
     'published',
+    now(),
     true,
     now()
   ),
@@ -91,6 +106,7 @@ values
     'tombstone-deleted-draft',
     'deleted draft',
     'draft',
+    null,
     false,
     now()
   );
