@@ -16,6 +16,8 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
+import { completeTurn } from './personal-digest-turns.mjs';
+
 function parseArgs(argv) {
   const options = { digest: '', user: '', dryRun: false };
 
@@ -140,6 +142,13 @@ export async function publishPersonalDigest({
     // only thing to undo, and the upsert on the next run replaces it.
     throw error;
   }
+
+  // The turn becomes confirmed only after every digest write succeeded (#2253).
+  await completeTurn(config, {
+    userId,
+    digestDate: digest.digest_date,
+    state: 'generated',
+  });
 
   log(`Published ${storyRows.length} personal stories for ${digest.digest_date}`);
   return { id: saved.id, published: true, dryRun: false };

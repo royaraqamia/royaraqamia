@@ -356,6 +356,15 @@ notifications and post to the push webhook.
 Its body was checked against the linked project inside a rolled-back transaction (the function, the
 rollback path and the privileges), so only the pgTAP harness around it is unrehearsed.
 
+`news_personal_digest_turns_test.sql` (#2253):
+
+- The personal digest turn table, queue view and claim function are `service_role` only; neither a
+  member nor `anon` can read them or call the claim RPC.
+- The queue order puts a failed turn first, then a never-served reader, then the oldest confirmed
+  completion (`generated` or `skipped`).
+- Claiming the same reader-date twice increments `attempts` on one row, and a confirmed state
+  without `completed_at` is refused.
+
 `recurring_materialization_test.sql` (#618):
 
 - Two recurring expenses with the same category, amount and day are two materialized rows, each

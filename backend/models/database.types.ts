@@ -2814,6 +2814,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      news_personal_digest_turns: {
+        Row: {
+          attempts: number;
+          claimed_at: string;
+          completed_at: string | null;
+          digest_date: string;
+          id: string;
+          last_error: string | null;
+          state: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          attempts?: number;
+          claimed_at?: string;
+          completed_at?: string | null;
+          digest_date: string;
+          id?: string;
+          last_error?: string | null;
+          state?: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          attempts?: number;
+          claimed_at?: string;
+          completed_at?: string | null;
+          digest_date?: string;
+          id?: string;
+          last_error?: string | null;
+          state?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       news_source_preferences: {
         Row: {
           last_personal_digest_at: string | null;
@@ -4684,6 +4720,20 @@ export type Database = {
           status: Database['public']['Enums']['post_status'];
           updated_at: string;
           view_count: number;
+        };
+        Relationships: [];
+      };
+      news_personal_digest_queue: {
+        Row: {
+          attempts: number | null;
+          claimed_at: string | null;
+          completed_at: string | null;
+          last_error: string | null;
+          queue_rank: number | null;
+          source_ids: string[] | null;
+          state: string | null;
+          updated_at: string | null;
+          user_id: string | null;
         };
         Relationships: [];
       };

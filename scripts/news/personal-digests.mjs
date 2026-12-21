@@ -18,34 +18,31 @@
  * MIN_CANDIDATES usable stories, is skipped and named in the summary: publishing
  * a nearly empty digest would be worse than leaving them on the shared one.
  *
- * Rotation (#619): the queue is `last_personal_digest_at nulls first, updated_at
- * asc`, so a reader who has never been served is always ahead of one who has.
- * `updated_at` alone could not do it — it moves only when the reader edits their
- * selection, so with more readers than `--limit` the same oldest rows were
- * picked every night and everyone else was never reached.
- *
- * This script is the **only** writer of that marker, and it stamps every reader
- * it touches — prepared or skipped — as soon as it is handled. Stamping at
- * preparation time rather than after publishing is deliberate: a reader whose
- * model run or publish fails later in the workflow has already moved to the
- * back, so one permanently failing reader cannot hold the head of the queue
- * forever; they are retried on a later night. A stamp that cannot be written is
- * logged and does not fail the run, because the prompts are already prepared and
- * losing the night's digests would cost more than repeating one reader.
+ * Queue (#2253): each reader-night is a turn in
+ * `news_personal_digest_turns`, claimed here before any prompt is written and
+ * completed only after the workflow publishes the digest (state `generated`)
+ * or deliberately skips it (`skipped`). `loadReaders` reads the queue view
+ * `news_personal_digest_queue`, which orders failed turns first, then claimed
+ * leftovers, then never-served readers, then the oldest confirmed completion.
+ * A failed or cut-off reader is therefore not stamped as served and is retried
+ * at the front of the next run.
  */
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
 import { buildPrompt } from './build-prompt.mjs';
+import { claimTurn, completeTurn } from './personal-digest-turns.mjs';
 
 const MIN_CANDIDATES = 3;
 const TARGET_STORIES = 8;
 const MAX_STORIES = 12;
 const DEFAULT_LIMIT = 20;
 const FETCH_TIMEOUT_MS = 20_000;
-/** Set by `markServed`, read by `loadReaders`; never exposed to the client. */
-const SERVED_MARKER = 'last_personal_digest_at';
+
+/** The PostgREST order the queue view declares for this workflow. */
+export const QUEUE_ORDER =
+  'queue_rank.asc,completed_at.asc.nullsfirst,claimed_at.asc.nullsfirst,updated_at.asc';
 
 function parseArgs(argv) {
   const options = {
@@ -76,15 +73,21 @@ function readConfig(env = process.env) {
 }
 
 /**
- * Readers who opted in, never-served first, then least recently served — with
- * `updated_at` only breaking ties between readers served in the same run, so a
- * busy week still reaches everyone instead of spending every run on the same
+ * Readers who opted in, in queue order: failed turns first, then claimed
+ * leftovers from a cut-off run, then never-served readers, then the oldest
+ * confirmed completion (`generated` or `skipped`). `updated_at` breaks ties so
+ * a busy week still reaches everyone instead of spending every run on the same
  * first twenty.
  *
- * Exported for the test: the ordering is the fix, and it lives in this URL.
+ * The ordering lives in the view and the request URL below so the database
+ * applies `limit` after it. Exported for the test.
  */
 export async function loadReaders(config, limit) {
-  const endpoint = `${config.url}/rest/v1/news_source_preferences?select=user_id,source_ids,updated_at,${SERVED_MARKER}&personal_enabled=is.true&order=${SERVED_MARKER}.asc.nullsfirst,updated_at.asc&limit=${limit}`;
+  const endpoint =
+    `${config.url}/rest/v1/news_personal_digest_queue` +
+    `?select=user_id,source_ids,state,queue_rank,claimed_at,completed_at,attempts,last_error,updated_at` +
+    `&order=${QUEUE_ORDER}` +
+    `&limit=${limit}`;
 
   const response = await fetch(endpoint, {
     headers: { apikey: config.key },
@@ -98,32 +101,9 @@ export async function loadReaders(config, limit) {
   return (Array.isArray(rows) ? rows : []).map((row) => ({
     userId: String(row.user_id ?? ''),
     sourceIds: Array.isArray(row.source_ids) ? row.source_ids.map(String) : [],
+    state: row.state == null ? 'never' : String(row.state),
+    completedAt: row.completed_at == null ? null : String(row.completed_at),
   }));
-}
-
-/**
- * Stamps one reader as served, moving them to the back of the rotation.
- *
- * Operational bookkeeping: the digest does not depend on it, so a failed write
- * is the caller's to log rather than a reason to lose the run.
- */
-export async function markServed(config, userId, now = new Date()) {
-  const response = await fetch(
-    `${config.url}/rest/v1/news_source_preferences?user_id=eq.${encodeURIComponent(userId)}`,
-    {
-      method: 'PATCH',
-      headers: {
-        apikey: config.key,
-        'content-type': 'application/json',
-        prefer: 'return=minimal',
-      },
-      body: JSON.stringify({ [SERVED_MARKER]: now.toISOString() }),
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    }
-  );
-  if (!response.ok) {
-    throw new Error(`marking ${userId} served failed: HTTP ${response.status}`);
-  }
 }
 
 /**
@@ -163,7 +143,8 @@ export async function preparePersonalDigests({
   out,
   limit = DEFAULT_LIMIT,
   log = console.log,
-  onServed = async () => {},
+  onClaim = async () => {},
+  onFinished = async () => {},
 }) {
   const users = [];
   const skipped = [];
@@ -171,12 +152,29 @@ export async function preparePersonalDigests({
 
   for (const reader of readers.slice(0, limit)) {
     try {
-      await prepareOne(reader);
-    } finally {
-      // Every reader this run touched moves to the back of the rotation, whether
-      // it was prepared, skipped, or threw: the next run reaches the readers this
-      // one did not, and the head of the queue cannot be held forever (#619).
-      await onServed(reader.userId);
+      await onClaim(reader.userId);
+    } catch (error) {
+      log(`  could not claim ${reader.userId}: ${errorMessage(error)}`);
+      continue;
+    }
+
+    try {
+      const prepared = await prepareOne(reader);
+      if (!prepared) {
+        await outcome(reader.userId, 'skipped');
+      }
+    } catch (error) {
+      const message = errorMessage(error);
+      log(`  failed to prepare ${reader.userId}: ${message}`);
+      await outcome(reader.userId, 'failed', message);
+    }
+  }
+
+  async function outcome(userId, state, error = null) {
+    try {
+      await onFinished(userId, state, error);
+    } catch (error) {
+      log(`  could not record ${state} for ${userId}: ${errorMessage(error)}`);
     }
   }
 
@@ -188,7 +186,7 @@ export async function preparePersonalDigests({
       // of it. A reader with a private source is the exception: nothing else
       // would ever show it.
       skipped.push({ userId: reader.userId, reason: 'no selection' });
-      return;
+      return false;
     }
 
     const items = readerCandidates({
@@ -199,7 +197,7 @@ export async function preparePersonalDigests({
     });
     if (items.length < MIN_CANDIDATES) {
       skipped.push({ userId: reader.userId, reason: `only ${items.length} candidate(s)` });
-      return;
+      return false;
     }
 
     // The reader's own feeds lead the list they are read from (ADR-0106): the
@@ -237,6 +235,7 @@ export async function preparePersonalDigests({
       sourceCount: reader.sourceIds.length + mine.length,
       directory,
     });
+    return true;
   }
 
   const manifest = { digestDate: candidates.digestDate, users, skipped };
@@ -267,15 +266,16 @@ async function main() {
     candidates,
     out: resolve(options.out),
     limit: options.limit,
-    // The stamp is bookkeeping; a failed write is named and the run continues,
-    // because the prompts are already on disk and losing the night's digests
-    // would cost more than repeating one reader tomorrow.
-    onServed: async (userId) => {
-      try {
-        await markServed(config, userId);
-      } catch (error) {
-        console.log(`  could not mark ${userId} served: ${errorMessage(error)}`);
-      }
+    onClaim: async (userId) => {
+      await claimTurn(config, { userId, digestDate: candidates.digestDate });
+    },
+    onFinished: async (userId, state, error) => {
+      await completeTurn(config, {
+        userId,
+        digestDate: candidates.digestDate,
+        state,
+        error,
+      });
     },
   });
 }
