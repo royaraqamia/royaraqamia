@@ -501,6 +501,11 @@ non-member reads none, a signed-in member cannot write the buffer, and `read_age
 service-role only and returns the event and turn state in one call. It is unrun locally like the
 rest; its `plan(13)` count needs `supabase test db` on the replay stack to confirm.
 
+`avatar_storage_references_server_owned_test.sql` (#2683) covers the server-owned `avatar_url`
+columns: `authenticated` cannot write either storage reference, the member's other profile and
+assistant columns stay writable, and `service_role` keeps the server's write path. It is unrun
+locally like the rest; its `plan(23)` count needs `supabase test db` on the replay stack to confirm.
+
 ## Worth adding next
 
 - Positive paths: an allowlisted Admin can insert, update and delete a certificate

@@ -102,7 +102,13 @@ export async function updateProfileHandler(
   try {
     requireAnyScope(ctx, ['profile.write']);
     const userId = requireUserId(ctx, 'Updating your profile');
-    const repo = createServerUserProfileRepository(ctx.supabase as never);
+    // `avatar_url` is a server-owned storage reference (#2683); a write that
+    // carries it needs the service-role client, while the other fields stay on
+    // the caller's session so RLS remains their boundary.
+    const repo =
+      params.avatar_url !== undefined
+        ? createServerUserProfileRepository()
+        : createServerUserProfileRepository(ctx.supabase as never);
 
     await repo.updateProfile(userId, {
       name: params.name,

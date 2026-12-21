@@ -685,7 +685,7 @@ export function createSupabaseAssistantIdentityService(
   deps: Partial<{ now: () => Date }> = {}
 ): AssistantIdentityService {
   return new AssistantIdentityService({
-    identities: createSupabaseAssistantIdentityRepository(supabase),
+    identities: createSupabaseAssistantIdentityRepository(supabase, getAdminSupabase()),
     // The same bucket and the same folder rule as the member's own avatar; the
     // object is a second file under `<uid>/`, not a second bucket (ADR-0228).
     avatars: createAvatarStorageRepository(getAdminSupabase()),

@@ -195,7 +195,7 @@ describe('the face (ADR-0228)', () => {
       'https://cdn.test/avatars/u-1/new.png',
       '2026-11-27T10:00:00.000Z'
     );
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/old.png');
+    expect(avatars.remove).toHaveBeenCalledWith('user-1', 'https://cdn.test/avatars/u-1/old.png');
   });
 
   it('reads the previous row by key, so a specialist upload leaves the default face', async () => {
@@ -218,8 +218,8 @@ describe('the face (ADR-0228)', () => {
       'https://cdn.test/avatars/u-1/new.png',
       '2026-11-27T10:00:00.000Z'
     );
-    expect(avatars.remove).toHaveBeenCalledWith(dentistFace);
-    expect(avatars.remove).not.toHaveBeenCalledWith(defaultFace);
+    expect(avatars.remove).toHaveBeenCalledWith('user-1', dentistFace);
+    expect(avatars.remove).not.toHaveBeenCalledWith('user-1', defaultFace);
   });
 
   it('removes only this key’s object when a specialist face is cleared', async () => {
@@ -241,8 +241,14 @@ describe('the face (ADR-0228)', () => {
       null,
       '2026-11-27T10:00:00.000Z'
     );
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/dentist.png');
-    expect(avatars.remove).not.toHaveBeenCalledWith('https://cdn.test/avatars/u-1/default.png');
+    expect(avatars.remove).toHaveBeenCalledWith(
+      'user-1',
+      'https://cdn.test/avatars/u-1/dentist.png'
+    );
+    expect(avatars.remove).not.toHaveBeenCalledWith(
+      'user-1',
+      'https://cdn.test/avatars/u-1/default.png'
+    );
   });
 
   it('rejects a non-image upload without touching storage', async () => {
@@ -266,7 +272,7 @@ describe('the face (ADR-0228)', () => {
     await expect(service(repo, avatars).updateAvatar('user-1', png())).rejects.toBeInstanceOf(
       AppError
     );
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/new.png');
+    expect(avatars.remove).toHaveBeenCalledWith('user-1', 'https://cdn.test/avatars/u-1/new.png');
   });
 
   it('clears the face and deletes the stored object', async () => {
@@ -284,7 +290,7 @@ describe('the face (ADR-0228)', () => {
       null,
       '2026-11-27T10:00:00.000Z'
     );
-    expect(avatars.remove).toHaveBeenCalledWith('https://cdn.test/avatars/u-1/old.png');
+    expect(avatars.remove).toHaveBeenCalledWith('user-1', 'https://cdn.test/avatars/u-1/old.png');
   });
 
   it('answers the orb with no stored object when there was no face', async () => {

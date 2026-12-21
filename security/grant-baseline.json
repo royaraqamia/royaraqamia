@@ -55,7 +55,45 @@
     },
     "assistant_identities": {
       "anon": [],
-      "authenticated": ["DELETE", "INSERT", "SELECT", "UPDATE"]
+      "authenticated": ["DELETE", "SELECT"],
+      "columns": {
+        "assistant_key": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "avatar_variant": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "created_at": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "name": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "note": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "tone": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "updated_at": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "user_id": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        },
+        "voice": {
+          "anon": [],
+          "authenticated": ["INSERT", "UPDATE"]
+        }
+      }
     },
     "availability_slots": {
       "anon": ["SELECT"],
@@ -386,10 +424,6 @@
       "authenticated": ["SELECT"],
       "columns": {
         "agent_tasks_paused": {
-          "anon": [],
-          "authenticated": ["UPDATE"]
-        },
-        "avatar_url": {
           "anon": [],
           "authenticated": ["UPDATE"]
         },

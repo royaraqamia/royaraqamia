@@ -114,4 +114,31 @@ describe('the assistant identity repository (ADR-0234 decision 2)', () => {
 
     expect(calls).toEqual(['delete', 'eq user_id=user-1', 'eq assistant_key=dentist']);
   });
+
+  it('writes the face through the service-role client, keeping the rest on the session', async () => {
+    const session = makeClient({ data: row, error: null });
+    const admin = makeClient({ data: row, error: null });
+    const repository = createSupabaseAssistantIdentityRepository(session.client, admin.client);
+
+    await repository.setAvatar(
+      'user-1',
+      'default',
+      'https://cdn.test/face.png',
+      '2026-11-30T00:00:00.000Z'
+    );
+
+    expect(admin.calls[0]).toContain('avatar_url');
+    expect(admin.calls[0]).toContain('https://cdn.test/face.png');
+    expect(session.calls).toEqual([]);
+
+    await repository.upsert(
+      'user-1',
+      'default',
+      { name: 'حكيم', avatarVariant: null, voice: 'masculine', tone: 'default', note: null },
+      '2026-11-30T00:00:00.000Z'
+    );
+    expect(session.calls[0]).toContain('upsert');
+    expect(session.calls[0]).not.toContain('avatar_url');
+    expect(admin.calls.filter((call) => call.startsWith('upsert'))).toHaveLength(1);
+  });
 });

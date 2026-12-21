@@ -106,14 +106,14 @@ export class AssistantIdentityService {
     try {
       saved = await this.deps.identities.setAvatar(userId, assistantKey, avatarUrl, this.clock());
     } catch (error) {
-      await this.deps.avatars.remove(avatarUrl).catch(() => {});
+      await this.deps.avatars.remove(userId, avatarUrl).catch(() => {});
       if (error instanceof AppError) throw error;
       throw new AppError(AVATAR_SAVE_FAILED, 500);
     }
 
     const previousUrl = previous?.avatarUrl?.trim();
     if (previousUrl && previousUrl !== avatarUrl) {
-      await this.deps.avatars.remove(previousUrl).catch(() => {});
+      await this.deps.avatars.remove(userId, previousUrl).catch(() => {});
     }
     return saved;
   }
@@ -135,7 +135,7 @@ export class AssistantIdentityService {
 
     const previousUrl = previous?.avatarUrl?.trim();
     if (previousUrl) {
-      await this.deps.avatars.remove(previousUrl).catch(() => {});
+      await this.deps.avatars.remove(userId, previousUrl).catch(() => {});
     }
     return saved;
   }

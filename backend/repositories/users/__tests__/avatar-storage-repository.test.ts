@@ -33,11 +33,12 @@ describe('createAvatarStorageRepository', () => {
     expect(url).toBe(`https://proj.supabase.co/storage/v1/object/public/${AVATARS_BUCKET}/${path}`);
   });
 
-  it('deletes the object named by a public avatar URL', async () => {
+  it('deletes the object named by a public avatar URL in the caller folder', async () => {
     const { client, remove } = makeClient();
     const repository = createAvatarStorageRepository(client);
 
     await repository.remove(
+      'user-1',
       `https://proj.supabase.co/storage/v1/object/public/${AVATARS_BUCKET}/user-1/old.png`
     );
 
@@ -48,7 +49,45 @@ describe('createAvatarStorageRepository', () => {
     const { client, remove } = makeClient();
     const repository = createAvatarStorageRepository(client);
 
-    await repository.remove('https://example.com/some/other/image.png');
+    await repository.remove('user-1', 'https://example.com/some/other/image.png');
+
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("never deletes another member's object named by the stored URL", async () => {
+    const { client, remove } = makeClient();
+    const repository = createAvatarStorageRepository(client);
+
+    await repository.remove(
+      'user-1',
+      `https://proj.supabase.co/storage/v1/object/public/${AVATARS_BUCKET}/user-2/avatar.png`
+    );
+    await repository.remove(
+      'user-1',
+      `https://proj.supabase.co/storage/v1/object/public/${AVATARS_BUCKET}/user-10/avatar.png`
+    );
+
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('refuses encoded traversal and malformed paths before touching storage', async () => {
+    const { client, remove } = makeClient();
+    const repository = createAvatarStorageRepository(client);
+    const base = `https://proj.supabase.co/storage/v1/object/public/${AVATARS_BUCKET}/`;
+
+    for (const path of [
+      'user-1/%2e%2e/user-2/avatar.png',
+      'user-1/%2e%2e%2fuser-2%2favatar.png',
+      'user-1/%2E%2E/user-2/avatar.png',
+      'user-1/%252e%252e/user-2/avatar.png',
+      'user-1/..%2fuser-2/avatar.png',
+      'user-1//avatar.png',
+      'user-1/avatar.png%',
+      'user-1/',
+      'user-1',
+    ]) {
+      await repository.remove('user-1', `${base}${path}`);
+    }
 
     expect(remove).not.toHaveBeenCalled();
   });

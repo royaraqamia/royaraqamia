@@ -23,6 +23,9 @@ type IdentityRow = Database['public']['Tables']['assistant_identities']['Row'];
  * is a different row from the general assistant's. There is no history table and
  * no second read — the row is the record, and `updated_at` is written by this
  * repository rather than a trigger so the only writer stays visible in one file.
+ * `avatar_url` is the exception to the caller's client (#2683): it is a storage
+ * reference the server owns, so only `setAvatar` uses the service-role client
+ * passed beside the session one.
  */
 export interface AssistantIdentityRepository {
   read(userId: string, assistantKey?: string): Promise<AssistantIdentity | null>;
@@ -64,7 +67,8 @@ function toIdentity(row: IdentityRow): AssistantIdentity {
 }
 
 export function createSupabaseAssistantIdentityRepository(
-  supabase: SupabaseClient<Database>
+  supabase: SupabaseClient<Database>,
+  admin: SupabaseClient<Database> = supabase
 ): AssistantIdentityRepository {
   return {
     async read(userId, assistantKey = ASSISTANT_KEY_DEFAULT) {
@@ -115,10 +119,12 @@ export function createSupabaseAssistantIdentityRepository(
     /**
      * The upsert carries only the face, so Postgres updates those columns and
      * leaves the rest of the row alone; a member who uploads before ever saving
-     * a name gets a row whose other fields are the table's defaults.
+     * a name gets a row whose other fields are the table's defaults. Written on
+     * the service role because `avatar_url` is a server-owned storage reference
+     * (#2683); the caller's user id still names the row.
      */
     async setAvatar(userId, assistantKey, avatarUrl, at) {
-      const { data, error } = await supabase
+      const { data, error } = await admin
         .from('assistant_identities')
         .upsert(
           {
