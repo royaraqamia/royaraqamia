@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { edgeApiProbePaths, loadEdgeApiManifest } from './edge-api.mjs';
+import { edgeApiDiscoveryRows, edgeApiProbePaths, loadEdgeApiManifest } from './edge-api.mjs';
 
 /**
  * What the edge must be doing, measured rather than assumed.
@@ -20,6 +20,10 @@ import { edgeApiProbePaths, loadEdgeApiManifest } from './edge-api.mjs';
  * here. Before that gate the dashboard, the document and this list were three
  * hand-kept copies, and `/chats` was in none of them (#2451); the API list then
  * drifted the same way and `/api/community/[slug]` shipped unprobed (#2570).
+ *
+ * A row may carry `sampleFrom` instead of a fixed `sample` when the concrete URL
+ * is minted by a page: the image optimizer's `?url=…` query is discovered from
+ * `/community` and probed as an image, the same way `/_next/image` is (#2693).
  *
  * It asserts two things a rule can get wrong:
  *   - a public path is served from the edge (HIT, or REVALIDATED on the request
@@ -52,7 +56,12 @@ export const DEFAULT_BASE = 'https://royaraqamia.com';
  * or a probe the manifest does not declare, is a failing command rather than a
  * slow site.
  */
-const PUBLIC_API_PATHS = edgeApiProbePaths(loadEdgeApiManifest());
+const EDGE_API = loadEdgeApiManifest();
+const PUBLIC_API_PATHS = edgeApiProbePaths(EDGE_API);
+const DISCOVERY_ROWS = edgeApiDiscoveryRows(EDGE_API);
+
+/** Route patterns whose concrete probe check:edge discovers from a page. */
+export const DISCOVERED_PROBE_ROUTES = DISCOVERY_ROWS.map((row) => row.route);
 
 export const PUBLIC_PATHS = [
   '/',
@@ -177,6 +186,7 @@ async function probe(base, path, { redirect = 'manual' } = {}) {
     status: response.status,
     cache: response.headers.get('cf-cache-status'),
     cacheControl: response.headers.get('cache-control'),
+    contentType: response.headers.get('content-type'),
   };
 }
 
@@ -246,6 +256,25 @@ export async function main(argv = process.argv.slice(2)) {
     if (!verdict.ok) failures.push(`${image}: ${verdict.reason}`);
   }
 
+  // The stored-image optimizer mints its URL from a stored object, so the
+  // concrete probe is discovered from the public hub rather than hard-coded or
+  // discovered in the manifest (#2693). It must answer an image from the edge.
+  for (const { route, from } of DISCOVERY_ROWS) {
+    const media = await discoverProbeFrom(args.base, from, route);
+    if (!media) {
+      failures.push(`${from} carried no ${route} URL to check`);
+      continue;
+    }
+    await probe(args.base, media);
+    const answer = await probe(args.base, media);
+    let verdict = publicVerdict(answer);
+    if (verdict.ok && !/^image\//i.test(answer.contentType ?? '')) {
+      verdict = { ok: false, reason: `content-type ${answer.contentType ?? 'missing'}` };
+    }
+    rows.push({ kind: 'media', path: media, cache: answer.cache, verdict });
+    if (!verdict.ok) failures.push(`${media}: ${verdict.reason}`);
+  }
+
   // The signed APK: the one large binary the edge is meant to keep for a year.
   // The version is in the name, so it is discovered from the manifest the shells
   // read, never hard-coded.
@@ -297,6 +326,31 @@ async function findOptimizedImage(base) {
   const html = await response.text();
   const src = /\/_next\/image\?[^"'\s]+/.exec(html)?.[0];
   return src ? src.replaceAll('&amp;', '&') : null;
+}
+
+/** Only pages whose discovery extraction is verified here are fetched. */
+function safeDiscoveryPage(page) {
+  switch (page) {
+    case '/community':
+      return '/community';
+    default:
+      return null;
+  }
+}
+
+/** The first URL for `route` that `page`'s HTML emits, decoded for probing. */
+export async function discoverProbeFrom(base, page, route) {
+  const safePage = safeDiscoveryPage(page);
+  if (!safePage) return null;
+  const response = await fetch(new URL(safePage, base), {
+    headers: { 'user-agent': 'royaraqamia-edge-check/1' },
+  });
+  if (!response.ok) return null;
+  const html = await response.text();
+  const escaped = route.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const match = new RegExp(`${escaped}\\?[^"'\\s<>]+`).exec(html)?.[0];
+  if (!match) return null;
+  return match.replace(/&(?:amp|#38);/g, '&');
 }
 
 /** The APK the manifest currently names, as a path on this origin. */

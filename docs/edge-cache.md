@@ -106,7 +106,7 @@ covered the moment its manifest lands.
 <!-- edge-api:expression:start -->
 
 ```text
-(http.request.method eq "GET" and (http.request.uri.path eq "/api/rates/board" or http.request.uri.path eq "/api/rates/series" or http.request.uri.path eq "/api/community/index" or (starts_with(http.request.uri.path, "/api/community/") and not ends_with(http.request.uri.path, "/") and not (substring(http.request.uri.path, 15) contains "/") and not http.request.uri.path in {"/api/community/comments" "/api/community/engagement" "/api/community/following" "/api/community/media" "/api/community/members" "/api/community/posts" "/api/community/presence" "/api/community/search" "/api/community/sync"}) or http.request.uri.path eq "/api/plans/catalog" or http.request.uri.path eq "/api/consultation/packages" or http.request.uri.path eq "/api/training/cohorts" or http.request.uri.path eq "/api/athkar" or http.request.uri.path eq "/api/version" or (starts_with(http.request.uri.path, "/api/u/") and not ends_with(http.request.uri.path, "/") and not (substring(http.request.uri.path, 7) contains "/"))))
+(http.request.method eq "GET" and (http.request.uri.path eq "/api/rates/board" or http.request.uri.path eq "/api/rates/series" or http.request.uri.path eq "/api/community/index" or (starts_with(http.request.uri.path, "/api/community/") and not ends_with(http.request.uri.path, "/") and not (substring(http.request.uri.path, 15) contains "/") and not http.request.uri.path in {"/api/community/comments" "/api/community/engagement" "/api/community/following" "/api/community/media" "/api/community/members" "/api/community/posts" "/api/community/presence" "/api/community/search" "/api/community/sync"}) or http.request.uri.path eq "/api/plans/catalog" or http.request.uri.path eq "/api/consultation/packages" or http.request.uri.path eq "/api/training/cohorts" or http.request.uri.path eq "/api/athkar" or http.request.uri.path eq "/api/version" or (starts_with(http.request.uri.path, "/api/u/") and not ends_with(http.request.uri.path, "/") and not (substring(http.request.uri.path, 7) contains "/")) or http.request.uri.path eq "/api/media/optimize"))
 ```
 
 <!-- edge-api:expression:end -->
@@ -116,33 +116,43 @@ its `s-maxage`: it simply is not cached. The reads above opt in explicitly:
 
 <!-- edge-api:table:start -->
 
-| Path                         | Who reads it                                  | `s-maxage` |
-| ---------------------------- | --------------------------------------------- | ---------- |
-| `/api/rates/board`           | the rates tab and the app's converter         | 300        |
-| `/api/rates/series`          | the rates tab and the app's converter         | 300        |
-| `/api/community/index`       | the public hub, cursor pages included         | 300        |
-| `/api/community/[slug]`      | the app's post screen (published post only)   | 300        |
-| `/api/plans/catalog`         | the app's plans screens, one public catalogue | 300        |
-| `/api/consultation/packages` | the booking page                              | 60         |
-| `/api/training/cohorts`      | the apply form                                | 300        |
-| `/api/athkar`                | the shell, once per open tab                  | 86400      |
-| `/api/version`               | the shell, once per open tab                  | 60         |
-| `/api/u/[username]`          | the app's profile screen (public row only)    | 60         |
+| Path                         | Who reads it                                  | `s-maxage` | Vary   |
+| ---------------------------- | --------------------------------------------- | ---------- | ------ |
+| `/api/rates/board`           | the rates tab and the app's converter         | 300        |        |
+| `/api/rates/series`          | the rates tab and the app's converter         | 300        |        |
+| `/api/community/index`       | the public hub, cursor pages included         | 300        |        |
+| `/api/community/[slug]`      | the app's post screen (published post only)   | 300        |        |
+| `/api/plans/catalog`         | the app's plans screens, one public catalogue | 300        |        |
+| `/api/consultation/packages` | the booking page                              | 60         |        |
+| `/api/training/cohorts`      | the apply form                                | 300        |        |
+| `/api/athkar`                | the shell, once per open tab                  | 86400      |        |
+| `/api/version`               | the shell, once per open tab                  | 60         |        |
+| `/api/u/[username]`          | the app's profile screen (public row only)    | 60         |        |
+| `/api/media/optimize`        | the community cards, profiles and chat marks  | 604800     | Accept |
 
 <!-- edge-api:table:end -->
 
 The expression and table are generated from `perf/edge-api.json` by
-`npm run check:surfaces -- --write`; `npm run check:surfaces` fails when a GET route under
-`app/**/route.ts` calls `publicEdgeCache()` without a manifest row and concrete probe, or when
-either block drifts from the manifest (#2570). The expression avoids `matches` (which needs a Cloudflare
-Business plan): the post and profile reads use `starts_with`, `not ends_with "/"` and a slash-free
-`substring` to match one path segment, and the post route's `exclude` set names every non-public
-static sibling (`/api/community/comments`, `engagement`, `following`, `media`, `members`, `posts`,
-`presence`, `search`, `sync`) so the rule never widens to a `/api/community/` prefix. The single
-segment siblings answer `no-store`, so Respect origin TTL bypasses them too, and
-`npm run check:edge` probes the private ones on the private side. Rows marked `probe: false` record a
-read whose origin answer carries no `s-maxage` today, so Respect origin TTL leaves it uncached and
-`check:edge` does not probe it.
+`npm run check:surfaces -- --write`; `npm run check:surfaces` fails when a public `/api/` GET route
+answers a shared cache — by calling `publicEdgeCache()` or by emitting `s-maxage`/`CDN-Cache-Control`
+itself — without a manifest row and probe, or when either block drifts from the manifest (#2570,
+#2693). The expression avoids `matches` (which needs a Cloudflare Business plan): the post and profile
+reads use `starts_with`, `not ends_with "/"` and a slash-free `substring` to match one path segment,
+and the post route's `exclude` set names every non-public static sibling
+(`/api/community/comments`, `engagement`, `following`, `media`, `members`, `posts`, `presence`,
+`search`, `sync`) so the rule never widens to a `/api/community/` prefix. The single segment siblings
+answer `no-store`, so Respect origin TTL bypasses them too, and `npm run check:edge` probes the private
+ones on the private side. Rows marked `probe: false` record a read whose origin answer carries no
+`s-maxage` today, so Respect origin TTL leaves it uncached and `check:edge` does not probe it.
+
+`/api/media/optimize` is the stored-image optimizer every community cover, avatar and chat mark draws
+through. Its URL is minted from a stored object, so the manifest row gives `sampleFrom: "/community"`
+rather than a fixed path and `npm run check:edge` discovers the first emitted `/api/media/optimize?...`
+URL on the hub and probes it as an image (#2693). Its response negotiates JPEG, WebP or AVIF from
+`Accept` and sends `Vary: Accept`; in the Cache Rule that matches it, enable **Vary** for `Accept` with
+**normalize** so each negotiated format is its own cache key instead of serving an AVIF/WebP variant to
+a client that asked for JPEG. The manifest row's `vary` column is the declaration that the dashboard
+rule must keep; `npm run check:surfaces` fails if it drifts from the generated table.
 
 `/api/news/board` is deliberately **not** in the list: its body is shaped by the reader's plan
 (visitor one card, Free five, Pro fifty — ADR-0093), so it answers `no-store` and must keep doing so.

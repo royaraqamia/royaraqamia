@@ -16,7 +16,9 @@ export const runtime = 'nodejs';
  * quality and accepted format, and the URL carries all three. That makes it
  * cacheable by a shared cache, which is why the response grants `s-maxage`
  * and a CDN directive — Cloudflare only stores a dynamic route when the
- * response says it may (#2259).
+ * response says it may (#2259). The `/api/media/optimize` row in
+ * `perf/edge-api.json` puts it on the edge rule and keys that rule on the
+ * `Vary: Accept` value, so each negotiated format is a separate entry (#2693).
  *
  * The URL is not content-addressed, so the variant is immutable only until the
  * source object is replaced: a week at the edge is the window this accepts,

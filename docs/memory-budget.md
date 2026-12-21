@@ -76,7 +76,9 @@ A refused archive answers the existing "the document could not be read" sentence
   boundary moved. The encoded variants themselves live in a bounded 32 MiB map
   (`backend/services/images/image-variant-cache.ts`) keyed by source path, width, quality and
   accepted format, so a repeat view is answered without fetching the source or entering the decode
-  slot, and the route grants `s-maxage` so a shared cache may keep the variant (#2259).
+  slot, and the route grants `s-maxage` so a shared cache may keep the variant. `/api/media/optimize`
+  is in the generated public API read rule and sends `Vary: Accept`, which that rule keys on with
+  `normalize`, so JPEG, WebP and AVIF are separate edge entries (#2259, #2693).
 - **The MCP context cache.** `backend/services/mcp/token-cache.ts` holds one resolved MCP context —
   a user-scoped Supabase client, measured at 16.4 KiB — per access token, for five minutes or until
   the token expires. It is bounded at 500 entries, roughly 8 MiB of the 1 GB heap
