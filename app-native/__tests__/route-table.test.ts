@@ -102,6 +102,7 @@ describe('the phase 3 documents', () => {
     '/cards',
     '/cards/[deckId]',
     '/cards/[deckId]/review',
+    '/calculator',
   ];
 
   it('each name a document in the manifest', () => {

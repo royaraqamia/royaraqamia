@@ -22,6 +22,7 @@ export const SERVICES_COPY = {
   spendTrack: 'تتبُّع المصاريف',
   notes: 'الملاحظات',
   cards: 'بطاقات الاستذكار',
+  calculator: 'الحاسبة',
   mcpGuide: 'ربط الـ MCP',
   marketplaceSection: 'تطبيقات خارجية',
   marketplace: 'متجر التطبيقات',

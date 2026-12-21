@@ -24,4 +24,5 @@ export const HOME_SURFACE_CHUNKS = {
   '/spendtrack': () => import('@/frontend/ui/spendtrack/spendtrack-surface'),
   '/notes': () => import('@/frontend/ui/notes/notes-surface'),
   '/cards': () => import('@/frontend/ui/flashcards/flashcards-surface'),
+  '/calculator': () => import('@/frontend/ui/calculator/calculator-surface'),
 } as const satisfies Record<HomeServiceKey, () => Promise<unknown>>;

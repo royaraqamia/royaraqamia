@@ -77,6 +77,10 @@ const SERVICE_COPY: Record<string, { description: string; colorKey: ColorKey }> 
     description: 'مجموعات بطاقات تُراجَع بالتباعد، تحفظ ما تريد استذكاره على جهازك وحسابك.',
     colorKey: 'indigo',
   },
+  '/calculator': {
+    description: 'حاسبة سريعة بدقَّة كاملة، عاديَّة وعلميَّة، مع سجلٍّ وذاكرة على جهازك.',
+    colorKey: 'teal',
+  },
   '/mcp/guide': {
     description: 'اربط وكلاء البرمجة بأدواتنا عبر بروتوكول MCP.',
     colorKey: 'indigo',

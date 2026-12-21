@@ -96,6 +96,7 @@ describe('sitemap', () => {
         '/quran',
         '/athkar',
         '/notes',
+        '/calculator',
         '/habitflow',
         '/spendtrack',
       ])

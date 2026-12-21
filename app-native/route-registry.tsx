@@ -44,6 +44,7 @@ export const ROUTE_TITLES: Readonly<Record<string, string>> = {
   '/cards': 'بطاقات الاستذكار | رؤيَة رقَميَّة',
   '/cards/[deckId]': 'مجموعة بطاقات | رؤيَة رقَميَّة',
   '/cards/[deckId]/review': 'مراجعة بطاقات | رؤيَة رقَميَّة',
+  '/calculator': 'الحاسبة | رؤيَة رقَميَّة',
   '/chats': 'المحادثات | رؤيَة رقَميَّة',
   '/chats/[id]': 'محادثة | رؤيَة رقَميَّة',
   '/chats/new': 'محادثة | رؤيَة رقَميَّة',
@@ -151,6 +152,10 @@ export const ROUTE_LOADERS: Readonly<Record<string, RouteLoader>> = {
   '/cards/[deckId]/review': async () => {
     const { CardsReviewDocument } = await import('./entries/cards-review/app');
     return { default: ({ params }) => <CardsReviewDocument deckId={params.deckId ?? ''} /> };
+  },
+  '/calculator': async () => {
+    const { CalculatorDocument } = await import('./entries/calculator/app');
+    return { default: fixed(CalculatorDocument) };
   },
   '/chats': async () => {
     const { ChatsDocument } = await import('./entries/chats/app');

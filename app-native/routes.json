@@ -80,6 +80,10 @@
       "draws": "/cards/[deckId]/review"
     },
     {
+      "pattern": "/calculator",
+      "draws": "/calculator"
+    },
+    {
       "pattern": "/chats",
       "draws": "/chats"
     },

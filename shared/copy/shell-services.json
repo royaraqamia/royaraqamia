@@ -6,7 +6,7 @@
     "export": "SERVICES_COPY"
   },
   "notes": {
-    "source": "The `التَّطبيقات` sheet and the homepage strip, in both clients (#647, ADR-0146): its trigger, its app names, and the marketplace row under them (#1224, ADR-0155). The ten apps are the ones the site ships, in its order; `marketplace`, `marketplaceSection` and `marketplaceHint` are the one row that leaves for someone else's apps, behind a divider and a section label.",
+    "source": "The `التَّطبيقات` sheet and the homepage strip, in both clients (#647, ADR-0146): its trigger, its app names, and the marketplace row under them (#1224, ADR-0155). The eleven apps are the ones the site ships, in its order; `marketplace`, `marketplaceSection` and `marketplaceHint` are the one row that leaves for someone else's apps, behind a divider and a section label.",
     "placeholders": "None: every row is a name, not a sentence.",
     "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:parity` fails a key whose row neither client draws."
   },
@@ -23,6 +23,7 @@
     "spendTrack": "تتبُّع المصاريف",
     "notes": "الملاحظات",
     "cards": "بطاقات الاستذكار",
+    "calculator": "الحاسبة",
     "mcpGuide": "ربط الـ MCP",
     "marketplaceSection": "تطبيقات خارجية",
     "marketplace": "متجر التطبيقات",

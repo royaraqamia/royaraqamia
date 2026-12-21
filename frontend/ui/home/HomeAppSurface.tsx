@@ -15,7 +15,7 @@ import { HOME_SURFACE_CHUNKS } from './home-surface-chunks';
  * The app the strip selected, drawn under it (ADR-0151).
  *
  * Each surface is the same component its route renders, imported lazily so the
- * door ships the picker's weight and not ten apps' code; the tab is a
+ * door ships the picker's weight and not eleven apps' code; the tab is a
  * selection, never a navigation, and `/` stays the address bar's answer. The
  * imports live in `home-surface-chunks.ts` so the boundary and the idle warm-up
  * (ADR-0251) cannot ask for different bytes.
@@ -92,6 +92,16 @@ const SKELETON_SHAPES: Record<HomeServiceKey, ReactNode> = {
     <>
       <div className={`${block} h-48`} />
       <SkeletonRows rows={4} height="4rem" />
+    </>
+  ),
+  '/calculator': (
+    <>
+      <div className={`${block} h-28 w-full`} />
+      <div className="grid grid-cols-4 gap-2">
+        {Array.from({ length: 8 }, (_, index) => (
+          <div key={index} className={`${block} h-12`} />
+        ))}
+      </div>
     </>
   ),
 };
@@ -190,6 +200,14 @@ const LinkSnapSurface = dynamic(
     }),
   { loading: loadingFor('/linksnap'), ssr: false }
 );
+const CalculatorSurface = dynamic(
+  () =>
+    HOME_SURFACE_CHUNKS['/calculator']().then((module) => {
+      markSurfaceChunk();
+      return { default: module.CalculatorSurface };
+    }),
+  { loading: loadingFor('/calculator'), ssr: false }
+);
 
 function NotesTab() {
   return <NotesSurface embedded />;
@@ -197,6 +215,10 @@ function NotesTab() {
 
 function FlashcardsTab() {
   return <FlashcardsSurface />;
+}
+
+function CalculatorTab() {
+  return <CalculatorSurface />;
 }
 
 const SURFACES: Record<HomeServiceKey, ComponentType> = {
@@ -210,6 +232,7 @@ const SURFACES: Record<HomeServiceKey, ComponentType> = {
   '/spendtrack': SpendtrackSurface,
   '/notes': NotesTab,
   '/cards': FlashcardsTab,
+  '/calculator': CalculatorTab,
 };
 
 /** The frame the route draws around a surface, repeated for the tab. */
@@ -224,6 +247,7 @@ const FRAMES: Record<HomeServiceKey, string> = {
   '/habitflow': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
   '/spendtrack': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
   '/linksnap': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
+  '/calculator': 'mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8 pt-6',
 };
 
 /** The two surfaces whose animation primitives need `MotionRoot` on the route. */

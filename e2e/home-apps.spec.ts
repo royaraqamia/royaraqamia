@@ -152,7 +152,10 @@ test('a tab opens its app under the strip and stays on the door', async ({ page 
   // the strip stays mounted and the app's own surface renders under it. The
   // address names the tab without fetching it again (ADR-0156, amended).
   await expect(page).toHaveURL(/\?tab=\/athkar$/);
-  await expect(page.getByRole('tab', { selected: true })).toBeVisible();
+  // Scope to the strip: the opened app draws its own tab bar under it.
+  await expect(
+    page.getByRole('tablist', { name: 'تطبيقاتك' }).getByRole('tab', { selected: true })
+  ).toHaveText('أذكار الصَّباح والمساء');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 });
 

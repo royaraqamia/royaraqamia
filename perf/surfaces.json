@@ -209,6 +209,19 @@
       }
     },
     {
+      "id": "calculator",
+      "routes": ["/?tab=/calculator", "/calculator"],
+      "owner": "device",
+      "read": "store",
+      "write": "none",
+      "shell": "none",
+      "edge": "public",
+      "specs": ["e2e/calculator.spec.ts"],
+      "readPolicy": {
+        "tier": "none"
+      }
+    },
+    {
       "id": "flashcards-shared",
       "routes": ["/cards/shared/[token]", "/cards/shared/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
       "owner": "server",
