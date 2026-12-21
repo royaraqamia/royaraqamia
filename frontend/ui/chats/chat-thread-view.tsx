@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -34,12 +34,6 @@ import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { ReadFailureNotice } from '@/frontend/ui/shared/read-failure';
 import { HeroCtaButton } from '@/frontend/ui/shared/hero-cta-button';
 import { Button } from '@/frontend/ui/primitives/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogTitle,
-} from '@/frontend/ui/primitives/dialog';
 
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import {
@@ -86,7 +80,6 @@ import type {
   ChatAttachmentQuota,
   ChatLocationInput,
   ChatMessage,
-  ChatPeer,
   ChatPresenceState,
   ChatThread,
 } from '@/shared/contracts/chat';
@@ -113,13 +106,18 @@ const FileViewer = dynamic(
   { ssr: false }
 );
 
-/** A stable empty list, so the composer's props do not churn while a draft loads. */
-const NO_UPLOADED: ChatAttachmentInput[] = [];
-
-const NewConversationPanel = dynamic(
-  () => import('./new-conversation-panel').then((module) => module.NewConversationPanel),
+/** The forward picker is fetched on the first forward, never on the thread's first frame. */
+const ChatForwardDialog = dynamic(
+  () => import('./new-conversation-panel').then((module) => module.ChatForwardDialog),
   { ssr: false }
 );
+const ChatSelectionBar = dynamic(
+  () => import('./new-conversation-panel').then((module) => module.ChatSelectionBar),
+  { ssr: false }
+);
+
+/** A stable empty list, so the composer's props do not churn while a draft loads. */
+const NO_UPLOADED: ChatAttachmentInput[] = [];
 
 export function stateOf(thread: ChatThread): ThreadState {
   const mine = thread.me?.status ?? null;
@@ -252,7 +250,38 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const [reporting, setReporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
-  const [forwardItem, setForwardItem] = useState<FileViewerItem | null>(null);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
+  const [forwardMessages, setForwardMessages] = useState<ChatMessage[] | null>(null);
+
+  const enterSelection = useCallback((id: string) => {
+    setSelectedMessageIds((current) => (current.includes(id) ? current : [...current, id]));
+  }, []);
+  const toggleSelection = useCallback((id: string) => {
+    setSelectedMessageIds((current) =>
+      current.includes(id) ? current.filter((candidate) => candidate !== id) : [...current, id]
+    );
+  }, []);
+  const forwardSingle = useCallback((message: ChatMessage) => {
+    setSelectedMessageIds((current) =>
+      current.includes(message.id) ? current : [...current, message.id]
+    );
+    setForwardMessages([message]);
+  }, []);
+  const clearSelection = useCallback(() => {
+    setSelectedMessageIds([]);
+    setForwardMessages(null);
+  }, []);
+
+  useEffect(() => {
+    setSelectedMessageIds((current) => {
+      if (current.length === 0) return current;
+      const present = new Set(
+        messages.filter((message) => !message.deletedAt).map((message) => message.id)
+      );
+      const next = current.filter((id) => present.has(id));
+      return next.length === current.length ? current : next;
+    });
+  }, [messages]);
 
   const isAssistant = thread?.kind === 'agent';
   const threadId = thread?.id ?? null;
@@ -746,31 +775,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   }
 
   /**
-   * Forwarding copies the file: a link to the original attachment would make
-   * the recipient depend on a thread they are not in, so the bytes go through
-   * the same upload path a composer uses and the ordinary quotas still apply.
-   */
-  async function forwardTo(peer: ChatPeer) {
-    const item = forwardItem;
-    if (!item) return;
-    setBusy(true);
-    try {
-      const { forwardChatAttachment } =
-        await import('@/frontend/state/chats/forward-chat-attachment');
-      const result = await forwardChatAttachment(item, peer.id);
-      if (!result.ok) throw new Error('forward failed');
-      setNotice(FILE_VIEWER_INLINE_COPY.forwarded);
-      setForwardItem(null);
-      setViewerIndex(null);
-      router.push(`/chats/${result.conversationId}`);
-    } catch {
-      setNotice(FILE_VIEWER_INLINE_COPY.forwardFailed);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  /**
    * Runs a dialog's action, keeping the dialog open with its spinner. A write
    * that rejects is the same sentence as one that refuses: the spinner always
    * clears, because a dialog stuck mid-confirm has no way out.
@@ -841,6 +845,15 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     },
   };
 
+  const selectedMessages = selectedMessageIds
+    .map((id) => messages.find((message) => message.id === id))
+    .filter(
+      (message): message is ChatMessage =>
+        Boolean(message) && !message!.deletedAt && message!.senderKind !== 'system'
+    );
+  const selectedIdSet = new Set(selectedMessages.map((message) => message.id));
+  const selectionMode = selectedMessages.length > 0;
+
   return (
     <ChatFrame
       header={
@@ -863,67 +876,75 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         />
       }
       footer={
-        <ThreadFooter
-          thread={thread}
-          state={state}
-          counterpart={counterpart}
-          quota={quota}
-          draft={draft}
-          files={files}
-          uploaded={restoredUploaded}
-          isSending={isSending}
-          assistant={assistant}
-          onDraft={setDraft}
-          onTyping={noteTyping}
-          onDraftEmpty={stopTyping}
-          onAddFiles={addFiles}
-          onStageFiles={(picked) => void uploadPicked(thread.id, picked)}
-          onRemoveFile={removeFile}
-          onFileRemoved={removePicked}
-          onRemoveUploaded={(index) => void removeUploaded(index)}
-          onSend={() => void handleSend()}
-          onSendLocation={(location) =>
-            isAssistant
-              ? assistant.ask('', [], { conversationId, location })
-              : sendLocation(location)
-          }
-          mode={composerMode}
-          onRecorded={handleRecorded}
-          onRecovered={handleRecovered}
-          onRecording={noteRecording}
-          recordLimitMs={recordLimitMs}
-          onAsk={(body, staged) => {
-            // The field empties on the press, not on the answer (#1541): the line
-            // is already in the thread, and a question that fails keeps its own
-            // bubble with a retry rather than the words coming back here. The
-            // draft's stored files travel with the turn, and only a pick that
-            // never reached the bucket is uploaded here (#2421).
-            const held = uploadedRef.current;
-            const fresh = staged.filter((file) => !localUploadsRef.current.has(file));
-            void composerDraft.clear();
-            void assistant
-              .ask(body, fresh, {
-                attachments: held,
-                onPending: (message) => {
-                  void previewOutgoingMessage(identity, conversationId, message, {
-                    title: thread.title,
-                    specialistKey: thread.specialistKey ?? null,
-                  });
-                },
-              })
-              .then((sent) => {
-                if (sent) {
-                  sentRef.current += 1;
-                  localUploadsRef.current.clear();
-                }
-              });
-          }}
-          onAccept={() => setConfirm({ kind: 'accept' })}
-          onDecline={() => setConfirm({ kind: 'decline' })}
-          onWithdraw={() => setConfirm({ kind: 'withdraw' })}
-          onRequest={() => void run(request, false)}
-          onUnblock={() => counterpart && void run(() => unblock(counterpart.id), false)}
-        />
+        selectionMode ? (
+          <ChatSelectionBar
+            count={selectedMessages.length}
+            onForward={() => setForwardMessages(selectedMessages)}
+            onCancel={clearSelection}
+          />
+        ) : (
+          <ThreadFooter
+            thread={thread}
+            state={state}
+            counterpart={counterpart}
+            quota={quota}
+            draft={draft}
+            files={files}
+            uploaded={restoredUploaded}
+            isSending={isSending}
+            assistant={assistant}
+            onDraft={setDraft}
+            onTyping={noteTyping}
+            onDraftEmpty={stopTyping}
+            onAddFiles={addFiles}
+            onStageFiles={(picked) => void uploadPicked(thread.id, picked)}
+            onRemoveFile={removeFile}
+            onFileRemoved={removePicked}
+            onRemoveUploaded={(index) => void removeUploaded(index)}
+            onSend={() => void handleSend()}
+            onSendLocation={(location) =>
+              isAssistant
+                ? assistant.ask('', [], { conversationId, location })
+                : sendLocation(location)
+            }
+            mode={composerMode}
+            onRecorded={handleRecorded}
+            onRecovered={handleRecovered}
+            onRecording={noteRecording}
+            recordLimitMs={recordLimitMs}
+            onAsk={(body, staged) => {
+              // The field empties on the press, not on the answer (#1541): the line
+              // is already in the thread, and a question that fails keeps its own
+              // bubble with a retry rather than the words coming back here. The
+              // draft's stored files travel with the turn, and only a pick that
+              // never reached the bucket is uploaded here (#2421).
+              const held = uploadedRef.current;
+              const fresh = staged.filter((file) => !localUploadsRef.current.has(file));
+              void composerDraft.clear();
+              void assistant
+                .ask(body, fresh, {
+                  attachments: held,
+                  onPending: (message) => {
+                    void previewOutgoingMessage(identity, conversationId, message, {
+                      title: thread.title,
+                      specialistKey: thread.specialistKey ?? null,
+                    });
+                  },
+                })
+                .then((sent) => {
+                  if (sent) {
+                    sentRef.current += 1;
+                    localUploadsRef.current.clear();
+                  }
+                });
+            }}
+            onAccept={() => setConfirm({ kind: 'accept' })}
+            onDecline={() => setConfirm({ kind: 'decline' })}
+            onWithdraw={() => setConfirm({ kind: 'withdraw' })}
+            onRequest={() => void run(request, false)}
+            onUnblock={() => counterpart && void run(() => unblock(counterpart.id), false)}
+          />
+        )
       }
     >
       {(notice || error) && (
@@ -973,10 +994,11 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         resolveAttachmentUrl={attachmentUrl}
         resolveMediaUrl={mediaUrl}
         onDownloadMedia={(media) => void handleDownloadMedia(media)}
-        onForwardItem={(itemId) => {
-          const found = viewerItems.find((entry) => entry.id === itemId);
-          if (found) setForwardItem(found);
-        }}
+        onForwardMessage={forwardSingle}
+        selectionMode={selectionMode}
+        selectedIds={selectedIdSet}
+        onToggleSelect={toggleSelection}
+        onSelectMessage={enterSelection}
         onJumpToMessage={(messageId) => focusChatMessage(messageId)}
         className="dialog-scrollbar-touch-none"
         atBottom={atBottomRef}
@@ -1069,7 +1091,21 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
             if (found) void handleDownload(found.attachment);
             else void item.resolveUrl().then((url) => url && window.location.assign(url));
           }}
-          onForward={(item) => setForwardItem(item)}
+          onForward={(item) => {
+            const byMessageId = item.messageId
+              ? messages.find((message) => message.id === item.messageId)
+              : undefined;
+            const byMediaUrl =
+              byMessageId ??
+              (item.id.startsWith('media:')
+                ? messages.find((message) =>
+                    chatMediaList(message.media).some(
+                      (media) => media.url === item.id.slice('media:'.length)
+                    )
+                  )
+                : undefined);
+            if (byMediaUrl) setForwardMessages([byMediaUrl]);
+          }}
           onJumpToMessage={(item) => {
             if (!item.messageId) return;
             setViewerIndex(null);
@@ -1078,24 +1114,19 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         />
       )}
 
-      {forwardItem !== null && (
-        <Dialog
+      {forwardMessages !== null && (
+        <ChatForwardDialog
           open
           onOpenChange={(next) => {
-            if (!next) setForwardItem(null);
+            if (!next) setForwardMessages(null);
           }}
-        >
-          <DialogContent className="sm:max-w-md">
-            <DialogTitle>{FILE_VIEWER_INLINE_COPY.forward}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {FILE_VIEWER_INLINE_COPY.chooseChat}
-            </DialogDescription>
-            <NewConversationPanel
-              onPick={(peer) => void forwardTo(peer)}
-              onClose={() => setForwardItem(null)}
-            />
-          </DialogContent>
-        </Dialog>
+          sourceConversationId={conversationId}
+          messages={forwardMessages}
+          onSent={() => {
+            clearSelection();
+            setViewerIndex(null);
+          }}
+        />
       )}
     </ChatFrame>
   );

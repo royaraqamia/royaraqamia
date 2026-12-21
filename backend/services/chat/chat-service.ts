@@ -1,4 +1,9 @@
+import { randomUUID } from 'node:crypto';
+
 import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
+import { CHAT_FORWARD_SERVER_COPY } from '@/backend/services/chat/chat-forward-copy';
+import { CHAT_MEDIA_ROUTE, type ChatMedia } from '@/shared/contracts/chat-media';
+import { chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import {
   AgentThreadCapError,
   AgentThreadExistsError,
@@ -13,6 +18,7 @@ import type {
   ChatThreadRow,
   ChatThreadsPageRequest,
   ChatUnreadTotals,
+  InsertMessageInput,
 } from '@/backend/repositories/chat/chat-repository';
 import type { ChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
 import type { MemberProfile, PublicUser } from '@/shared/contracts/users';
@@ -28,8 +34,13 @@ import {
   type ChatAttachment,
   type ChatAttachmentQuota,
   type ChatConversationSummary,
+  type ChatForwardInput,
+  type ChatForwardMember,
+  type ChatForwardTargetInput,
+  type ChatForwardTargetResult,
   type ChatLocation,
   type ChatMessage,
+  type ChatMessageForward,
   type ChatMessagePage,
   type ChatMessageSendInput,
   type ChatPeer,
@@ -203,7 +214,8 @@ function toPeer(user: PublicUser | undefined): ChatPeer | null {
 function toMessage(
   record: ChatMessageRecord,
   attachments: ChatAttachment[],
-  replyTo: ChatMessage | null
+  replyTo: ChatMessage | null,
+  forwarded: ChatMessageForward | null = null
 ): ChatMessage {
   return {
     id: record.id,
@@ -230,7 +242,63 @@ function toMessage(
     // and read, and the bubble draws nothing: the record mapper is the only
     // place every read — the send's answer, a page, a reload — passes through.
     location: record.location ?? null,
+    forwarded,
   };
+}
+
+/** Destination object path for one copied attachment, matching the uploader's shape. */
+function forwardAttachmentPath(conversationId: string, fileName: string): string {
+  const extension = /\.([a-zA-Z0-9]{1,10})$/.exec(fileName.trim())?.[1];
+  return `${conversationId}/${randomUUID()}/file${extension ? `.${extension.toLowerCase()}` : ''}`;
+}
+
+const FORWARD_MEDIA_EXTENSIONS: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+  'image/gif': 'gif',
+  'image/avif': 'avif',
+  'image/bmp': 'bmp',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
+  'video/ogg': 'ogv',
+  'audio/wav': 'wav',
+  'audio/x-wav': 'wav',
+  'audio/mpeg': 'mp3',
+  'audio/mp3': 'mp3',
+  'audio/mp4': 'm4a',
+  'audio/x-m4a': 'm4a',
+  'audio/aac': 'aac',
+  'audio/ogg': 'ogg',
+  'audio/flac': 'flac',
+  'application/pdf': 'pdf',
+  'text/plain': 'txt',
+  'text/csv': 'csv',
+  'application/json': 'json',
+  'application/zip': 'zip',
+};
+
+function forwardMediaExtension(media: Pick<ChatMedia, 'fileName' | 'mimeType' | 'kind'>): string {
+  const fromName = media.fileName?.trim().split('.').pop()?.toLowerCase();
+  if (fromName && /^[a-z0-9]{1,10}$/.test(fromName)) return fromName;
+  const fromMime =
+    FORWARD_MEDIA_EXTENSIONS[media.mimeType.trim().toLowerCase().split(';')[0] ?? ''];
+  if (fromMime) return fromMime;
+  const subtype = media.mimeType.split('/')[1]?.split('+')[0]?.split(';')[0]?.toLowerCase() ?? '';
+  if (/^[a-z0-9]{1,10}$/.test(subtype) && subtype !== 'octet-stream') return subtype;
+  return media.kind === 'video'
+    ? 'mp4'
+    : media.kind === 'audio'
+      ? 'mp3'
+      : media.kind === 'image'
+        ? 'png'
+        : 'bin';
+}
+
+function forwardTargetId(target: ChatForwardTargetInput): string {
+  return target.kind === 'conversation'
+    ? `conversation:${target.conversationId}`
+    : `agent:${target.specialistKey ?? 'general'}`;
 }
 
 /**
@@ -1496,6 +1564,243 @@ export class ChatService {
   }
 
   /**
+   * The forward picker's directory search: the same verified members, each
+   * paired with the active direct conversation it already has with the caller,
+   * or null when forwarding to them must stay disabled until a chat exists.
+   */
+  async searchForwardMembers(userId: string, query: string): Promise<ChatForwardMember[]> {
+    const members = await this.searchMembers(userId, query);
+    return Promise.all(
+      members.map(async (member) => ({
+        ...member,
+        conversationId: await this.activeDirectConversationId(userId, member.id),
+      }))
+    );
+  }
+
+  private async activeDirectConversationId(userId: string, peerId: string): Promise<string | null> {
+    const conversationId = await this.findDirectThread(userId, peerId);
+    if (!conversationId) return null;
+    const conversation = await this.repo.findConversation(conversationId);
+    if (
+      !conversation ||
+      conversation.kind !== 'direct' ||
+      conversation.status !== 'active' ||
+      conversation.archivedAt
+    ) {
+      return null;
+    }
+    const participants = await this.repo.findParticipants(conversationId);
+    const me = participants.find((participant) => participant.userId === userId);
+    const peer = participants.find((participant) => participant.userId === peerId);
+    if (me?.status !== 'active' || peer?.status !== 'active') return null;
+    const blocked = await this.repo.blockedAmong(userId, [peerId]);
+    return blocked.includes(peerId) ? null : conversationId;
+  }
+
+  private async resolveForwardTarget(
+    userId: string,
+    target: ChatForwardTargetInput
+  ): Promise<string> {
+    if (target.kind === 'agent') {
+      const key = target.specialistKey;
+      if (key !== null) {
+        const entry = this.deps.specialists?.nameFor(key);
+        if (!entry || entry.retired) {
+          throw new ChatError(404, CHAT_FORWARD_SERVER_COPY.serverUnknownAgent);
+        }
+      }
+      const existing = await this.repo.findActiveAgentThreadId(userId, key);
+      if (existing) return existing;
+      const started = await this.startAssistantThread(userId, key);
+      return started.conversationId;
+    }
+
+    const conversationId = target.conversationId;
+    const conversation = await this.repo.findConversation(conversationId);
+    if (!conversation || conversation.status !== 'active' || conversation.archivedAt) {
+      throw new ChatError(409, CHAT_FORWARD_SERVER_COPY.serverTargetUnavailable);
+    }
+    const participants = await this.repo.findParticipants(conversationId);
+    const me = participants.find((participant) => participant.userId === userId);
+    if (!me || me.status !== 'active') {
+      throw new ChatError(403, CHAT_FORWARD_SERVER_COPY.serverTargetUnavailable);
+    }
+    const peerIds = participants
+      .filter((participant) => participant.userId !== userId && participant.status === 'active')
+      .map((participant) => participant.userId);
+    if (peerIds.length > 0) {
+      const blocked = await this.repo.blockedAmong(userId, peerIds);
+      if (blocked.length > 0) {
+        throw new ChatError(403, CHAT_FORWARD_SERVER_COPY.serverBlocked);
+      }
+    }
+    return conversationId;
+  }
+
+  /**
+   * Copy generated media into the destination conversation so the recipient
+   * reads our own route inside a thread they belong to. The bytes are fetched
+   * on the caller's session, which already has read access to the source.
+   */
+  private async copyForwardMedia(
+    conversationId: string,
+    mediaList: ChatMedia[] | null,
+    uploadedPaths: string[]
+  ): Promise<ChatMedia[] | null> {
+    if (!mediaList || mediaList.length === 0) return null;
+    const copied: ChatMedia[] = [];
+    for (const media of mediaList) {
+      const location = chatMediaLocation(media.url);
+      if (!location.path) {
+        throw new ChatError(422, CHAT_FORWARD_SERVER_COPY.serverFileUnavailable);
+      }
+      const bytes = await this.deps.attachments.download(location.path);
+      if (!bytes) {
+        throw new ChatError(422, CHAT_FORWARD_SERVER_COPY.serverFileUnavailable);
+      }
+      const destinationPath = `${conversationId}/generated/${randomUUID()}.${forwardMediaExtension(
+        media
+      )}`;
+      const uploaded = await this.deps.attachments.upload(destinationPath, bytes, media.mimeType);
+      if (!uploaded) {
+        throw new ChatError(409, CHAT_FORWARD_SERVER_COPY.serverFileFailed);
+      }
+      uploadedPaths.push(destinationPath);
+      const query = new URLSearchParams({ conversationId, path: destinationPath });
+      copied.push({
+        ...media,
+        url: `${CHAT_MEDIA_ROUTE}?${query.toString()}`,
+        byteSize: bytes.byteLength,
+      });
+    }
+    return copied;
+  }
+
+  /**
+   * Forward selected settled messages to one or more targets. Each target is
+   * independent: its files are copied before its rows are written, and a
+   * failure there rolls that target's rows back and removes its copied objects.
+   */
+  async forwardMessages(
+    userId: string,
+    input: ChatForwardInput
+  ): Promise<ChatForwardTargetResult[]> {
+    if (!(await this.deps.checkRateLimit(`chat-forward:${userId}`, 60, 60_000))) {
+      throw new ChatError(429, CHAT_FORWARD_SERVER_COPY.serverRateLimited);
+    }
+
+    await this.assertMember(userId, input.sourceConversationId);
+    const messageIds = [...new Set(input.messageIds)];
+    const found = await this.repo.findMessagesByIds(messageIds);
+    const byId = new Map(
+      found
+        .filter(
+          (record) => record.conversationId === input.sourceConversationId && !record.deletedAt
+        )
+        .map((record) => [record.id, record])
+    );
+    if (byId.size !== messageIds.length) {
+      throw new ChatError(404, CHAT_FORWARD_SERVER_COPY.serverMessageNotFound);
+    }
+    const sources = messageIds
+      .map((id) => byId.get(id))
+      .filter((record): record is ChatMessageRecord => Boolean(record));
+    if (sources.some((source) => source.senderKind === 'system' && !source.forwardedFromId)) {
+      throw new ChatError(422, CHAT_FORWARD_SERVER_COPY.serverSystemMessage);
+    }
+
+    const sourceAttachments = await this.repo.findAttachments(sources.map((source) => source.id));
+    const attachmentsByMessage = new Map<string, typeof sourceAttachments>();
+    for (const attachment of sourceAttachments) {
+      const list = attachmentsByMessage.get(attachment.messageId) ?? [];
+      list.push(attachment);
+      attachmentsByMessage.set(attachment.messageId, list);
+    }
+
+    const results: ChatForwardTargetResult[] = [];
+    const resolved = new Set<string>();
+    for (const target of input.targets) {
+      const targetId = forwardTargetId(target);
+      let conversationId: string | null = null;
+      const sentIds: string[] = [];
+      const uploadedPaths: string[] = [];
+      try {
+        conversationId = await this.resolveForwardTarget(userId, target);
+        if (resolved.has(conversationId)) {
+          results.push({ targetId, success: true, conversationId });
+          continue;
+        }
+        resolved.add(conversationId);
+
+        for (const source of sources) {
+          const attachments: NonNullable<InsertMessageInput['attachments']> = [];
+          for (const attachment of attachmentsByMessage.get(source.id) ?? []) {
+            const bytes = await this.deps.attachments.download(attachment.storagePath);
+            if (!bytes) {
+              throw new ChatError(422, CHAT_FORWARD_SERVER_COPY.serverFileUnavailable);
+            }
+            const storagePath = forwardAttachmentPath(conversationId, attachment.fileName);
+            const uploaded = await this.deps.attachments.upload(
+              storagePath,
+              bytes,
+              attachment.mimeType
+            );
+            if (!uploaded) {
+              throw new ChatError(409, CHAT_FORWARD_SERVER_COPY.serverFileFailed);
+            }
+            uploadedPaths.push(storagePath);
+            attachments.push({
+              storagePath,
+              fileName: attachment.fileName,
+              mimeType: attachment.mimeType,
+              byteSize: attachment.byteSize,
+              width: attachment.width,
+              height: attachment.height,
+              peaks: attachment.peaks,
+            });
+          }
+
+          const media = await this.copyForwardMedia(
+            conversationId,
+            source.media ?? null,
+            uploadedPaths
+          );
+          const inserted = await this.repo.insertForwardedMessage({
+            conversationId,
+            sourceMessageId: source.id,
+            media,
+            attachments,
+          });
+          if (inserted.attachmentFailure) {
+            await this.repo.tombstoneMessage(inserted.record.id).catch(() => false);
+            throw new ChatError(409, CHAT_FORWARD_SERVER_COPY.serverFileFailed);
+          }
+          sentIds.push(inserted.record.id);
+        }
+
+        results.push({ targetId, success: true, conversationId });
+      } catch (error) {
+        if (conversationId) resolved.delete(conversationId);
+        if (sentIds.length > 0) {
+          await Promise.all(sentIds.map((id) => this.repo.tombstoneMessage(id).catch(() => false)));
+        }
+        if (uploadedPaths.length > 0) await this.deps.attachments.remove(uploadedPaths);
+        results.push({
+          targetId,
+          success: false,
+          ...(conversationId ? { conversationId } : {}),
+          error:
+            error instanceof ChatError
+              ? error.message
+              : CHAT_FORWARD_SERVER_COPY.serverForwardFailed,
+        });
+      }
+    }
+    return results;
+  }
+
+  /**
    * The composer's meters, in one read: the file cap, today's remaining, the
    * caller's own remaining, and the project's. The server holds the numbers
    * (`app_settings`), so the Free-plan allowances can change without a deploy.
@@ -1561,15 +1866,44 @@ export class ChatService {
     const quoted = await this.repo.findMessagesByIds(replyIds);
     const quotes = new Map(quoted.map((record) => [record.id, record]));
 
+    const forwardSenderIds = [
+      ...new Set(
+        records
+          .map((record) => record.forwardedFromUserId)
+          .filter((id): id is string => Boolean(id))
+      ),
+    ];
+    const forwardPeers =
+      forwardSenderIds.length > 0
+        ? await this.loadPeers(forwardSenderIds)
+        : new Map<string, PublicUser>();
+
     return records.map((record) => {
       const quote = record.replyToId ? quotes.get(record.replyToId) : undefined;
       // A reply to a vanished line keeps its `replyToId` but carries no quote:
       // the tombstone is not sent to the client in any shape.
       const liveQuote = quote && !quote.deletedAt ? quote : null;
+      const forwarded: ChatMessageForward | null =
+        record.forwardedFromId && record.forwardedFromKind
+          ? {
+              messageId: record.forwardedFromId,
+              senderKind: record.forwardedFromKind,
+              sender:
+                record.forwardedFromKind === 'user' && record.forwardedFromUserId
+                  ? toPeer(forwardPeers.get(record.forwardedFromUserId))
+                  : null,
+              specialistKey: record.forwardedSpecialistKey ?? null,
+              specialistRole: record.forwardedSpecialistKey
+                ? (this.deps.specialists?.nameFor(record.forwardedSpecialistKey)?.nameAr ??
+                  record.forwardedSpecialistKey)
+                : null,
+            }
+          : null;
       return toMessage(
         record,
         attachmentsByMessage.get(record.id) ?? [],
-        liveQuote ? toMessage(liveQuote, [], null) : null
+        liveQuote ? toMessage(liveQuote, [], null) : null,
+        forwarded
       );
     });
   }

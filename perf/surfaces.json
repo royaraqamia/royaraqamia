@@ -530,13 +530,14 @@
           "app-native/entries/chats-start/app.tsx"
         ],
         "liveReads": {
-          "reason": "The partner's identity and avatar, the new-chat preview and the member search belong to the open conversation and the box being typed in, not to the thread list the device keeps; the live channel is what invalidates them.",
+          "reason": "The partner's identity and avatar, the new-chat preview, the member search and the forward picker's chat/target list belong to the open conversation and the box being typed in, not to the thread list the device keeps; the live channel is what invalidates them.",
           "modules": [
             "frontend/ui/chats/chat-thread-view.tsx",
             "frontend/ui/chats/assistant-visual.tsx",
             "frontend/ui/chats/new-chat-view.tsx",
             "frontend/ui/chats/new-chat-picker-view.tsx",
-            "frontend/ui/chats/use-member-search.ts"
+            "frontend/ui/chats/use-member-search.ts",
+            "frontend/ui/chats/chat-forward-dialog.tsx"
           ]
         }
       }

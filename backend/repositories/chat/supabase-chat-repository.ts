@@ -50,7 +50,7 @@ type AttachmentRow = Database['public']['Tables']['chat_attachments']['Row'];
  * the largest payload in the table is fetched only by the row about to show it.
  */
 const MESSAGE_PAGE_COLUMNS =
-  'id,conversation_id,sender_id,sender_kind,body,reply_to_id,edited_at,deleted_at,created_at,client_id,sources,media,location,has_visual,visual_width,visual_height';
+  'id,conversation_id,sender_id,sender_kind,body,reply_to_id,edited_at,deleted_at,created_at,client_id,sources,media,location,has_visual,visual_width,visual_height,forwarded_from_id,forwarded_from_kind,forwarded_from_user_id,forwarded_specialist_key';
 
 /** Postgres' unique_violation: the second direct thread between two people. */
 const UNIQUE_VIOLATION = '23505';
@@ -143,6 +143,13 @@ function toMessage(row: MessagePageRow): ChatMessageRecord {
     visual: row.visual_svg ? (VisualSpecSchema.safeParse(row.visual_svg).data ?? null) : null,
     media: decodeStoredChatMedia(row.media),
     location: row.location ? (ChatLocationSchema.safeParse(row.location).data ?? null) : null,
+    forwardedFromId: row.forwarded_from_id ?? null,
+    forwardedFromKind:
+      row.forwarded_from_kind === 'user' || row.forwarded_from_kind === 'agent'
+        ? row.forwarded_from_kind
+        : null,
+    forwardedFromUserId: row.forwarded_from_user_id ?? null,
+    forwardedSpecialistKey: row.forwarded_specialist_key ?? null,
   };
 }
 
@@ -366,6 +373,27 @@ export function createSupabaseChatRepository(
         .limit(1);
 
       if (error) throw repositoryFailure('chat.findAgentThreadId', error);
+      return data?.[0]?.id ?? null;
+    },
+
+    async findActiveAgentThreadId(userId, specialistKey) {
+      let query = supabase
+        .from('chat_conversations')
+        .select('id')
+        .eq('kind', 'agent')
+        .eq('created_by', userId)
+        .eq('status', 'active')
+        .is('archived_at', null)
+        .order('last_message_at', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(1);
+      query =
+        specialistKey === null
+          ? query.is('specialist_key', null)
+          : query.eq('specialist_key', specialistKey);
+
+      const { data, error } = await query;
+      if (error) throw repositoryFailure('chat.findActiveAgentThreadId', error);
       return data?.[0]?.id ?? null;
     },
 
@@ -661,6 +689,59 @@ export function createSupabaseChatRepository(
       }
 
       return { record: toMessage(data), attachmentFailure: null };
+    },
+
+    async insertForwardedMessage(input) {
+      const { data, error } = await supabase.rpc('forward_chat_message', {
+        p_source_message_id: input.sourceMessageId,
+        p_conversation_id: input.conversationId,
+        p_media: input.media?.length ? encodeStoredChatMedia(input.media) : null,
+      });
+
+      if (error) throw repositoryFailure('chat.insertForwardedMessage', error);
+      // A composite return arrives as the row itself; some PostgREST versions
+      // answer a one-row array, so accept both (the scan-history write does the
+      // same).
+      const row = (Array.isArray(data) ? data[0] : data) as unknown as MessageRow;
+      if (!row?.id) {
+        throw repositoryFailure('chat.insertForwardedMessage', new Error('no row returned'));
+      }
+      const record = toMessage(row);
+
+      const attachments = input.attachments ?? [];
+      if (attachments.length > 0) {
+        const { error: attachError } = await supabase.from('chat_attachments').insert(
+          attachments.map((attachment) => ({
+            message_id: record.id,
+            uploader_id: record.senderId as string,
+            storage_path: attachment.storagePath,
+            file_name: attachment.fileName,
+            mime_type: attachment.mimeType,
+            byte_size: attachment.byteSize,
+            width: attachment.width ?? null,
+            height: attachment.height ?? null,
+            peaks: attachment.peaks ?? null,
+          }))
+        );
+
+        if (attachError) {
+          const code = underlyingCode(attachError);
+          const message =
+            typeof attachError === 'object' && 'message' in attachError
+              ? String((attachError as { message: unknown }).message)
+              : null;
+
+          if (code === POLICY_REFUSAL) {
+            return { record, attachmentFailure: { code, message } };
+          }
+          if (code === QUOTA_EXCEEDED) {
+            return { record, attachmentFailure: { code, message } };
+          }
+          throw repositoryFailure('chat.insertForwardedAttachments', attachError);
+        }
+      }
+
+      return { record, attachmentFailure: null };
     },
 
     async updateMessageBody(id, userId, body) {

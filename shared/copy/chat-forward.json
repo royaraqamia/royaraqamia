@@ -1,0 +1,54 @@
+{
+  "surface": "chats",
+  "component": "chat-forward",
+  "web": {
+    "file": "frontend/ui/chats/chat-forward-copy.ts",
+    "export": "CHAT_FORWARD_COPY"
+  },
+  "server": {
+    "file": "backend/services/chat/chat-forward-copy.ts",
+    "export": "CHAT_FORWARD_SERVER_COPY"
+  },
+  "notes": {
+    "source": "Forwarding messages: the selection bar, the multi-recipient picker, the forwarded tag with its original sender, and the server's per-target refusals. The picker keeps the destination list full width in one modal/sheet and offers existing chats, agents not yet chatted with, and searchable verified members (disabled until an active chat exists).",
+    "placeholders": "`forwardActionCount` and `forwardSelected` carry `{count}`; `forwardSelectionTitle` carries `{count}`; `forwardMessageCount` carries `{count}`; `forwardRemoveTarget`, `forwardSent`, `forwardFailed` and `forwardedOpenProfile` carry `{name}`; `forwardSentCount` carries `{count}`. No digits are hard-coded.",
+    "gate": "`npm run check:copy` fails a stale generated output. Native has not ported this picker yet, so this web-only source is not in `docs/mobile/parity.json`."
+  },
+  "strings": {
+    "forwardAction": "تحويل",
+    "forwardActionCount": "تحويل ({count})",
+    "forwardSelectionTitle": "تم تحديد {count}",
+    "forwardDescription": "اختر محادثة أو أكثر لإرسال الرسائل إليها.",
+    "forwardMessageCount": "{count} رسالة",
+    "forwardSearchPlaceholder": "ابحث في المحادثات أو الأشخاص أو الوكلاء",
+    "forwardSearchLabel": "البحث عن محادثة أو عضو أو وكيل",
+    "forwardSearchClear": "مسح البحث",
+    "forwardSearching": "جاري البحث...",
+    "forwardLoading": "جاري التحميل...",
+    "forwardLoadFailed": "تعذّر تحميل وجهات الإرسال",
+    "forwardRetry": "إعادة المحاولة",
+    "forwardChats": "المحادثات",
+    "forwardAgents": "الوكلاء",
+    "forwardMembers": "الأشخاص",
+    "forwardNoResults": "لا توجد نتائج",
+    "forwardMemberUnavailable": "لا يمكن الإرسال قبل أن يبدأ بينكما محادثة مقبولة",
+    "forwardGroupSubtitle": "محادثة جماعية",
+    "forwardSelected": "المحددة ({count})",
+    "forwardRemoveTarget": "إزالة {name}",
+    "forwardSend": "إرسال",
+    "forwardSending": "جاري الإرسال...",
+    "forwardCancel": "إلغاء",
+    "forwardSent": "أُرسلت إلى {name}",
+    "forwardSentCount": "أُرسلت إلى {count} محادثات",
+    "forwardFailed": "تعذّر الإرسال إلى {name}",
+    "serverTargetUnavailable": "لا يمكن الإرسال إلى هذه المحادثة",
+    "serverBlocked": "تعذّر الإرسال إلى هذه المحادثة",
+    "serverMessageNotFound": "تعذّر العثور على الرسالة الأصلية",
+    "serverFileUnavailable": "تعذّر قراءة الملف الأصلي",
+    "serverFileFailed": "تعذّر إرسال الملف، حاول مرة أخرى",
+    "serverForwardFailed": "تعذّر إرسال الرسالة، حاول مرة أخرى",
+    "serverRateLimited": "تم تجاوز الحد: التحويل محدود، حاول بعد قليل",
+    "serverUnknownAgent": "الوكيل غير متاح",
+    "serverSystemMessage": "لا يمكن تحويل رسالة النظام"
+  }
+}

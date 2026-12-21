@@ -77,6 +77,33 @@ export interface ChatPeer {
   gender?: MemberGender | null;
 }
 
+/**
+ * Where a forwarded copy came from. The copy keeps a live link to the root
+ * original message, so its editable words mirror the original; the sender is
+ * shown as the original writer (a member, or an agent role) rather than the
+ * member who pressed forward.
+ */
+export interface ChatMessageForward {
+  /** The root original message every copy points at. */
+  messageId: string;
+  senderKind: 'user' | 'agent';
+  /** The original member's public face, or null for an agent role. */
+  sender: ChatPeer | null;
+  /** The catalogue key for a specialist, or null for the general assistant. */
+  specialistKey: string | null;
+  /** The specialist's catalogue role name, resolved for the label. */
+  specialistRole: string | null;
+}
+
+/**
+ * One member row in the forward picker. `conversationId` is the existing
+ * active direct chat, or null when no accepted chat exists yet and the row
+ * must stay disabled.
+ */
+export interface ChatForwardMember extends ChatPeer {
+  conversationId: string | null;
+}
+
 export interface ChatParticipant {
   userId: string;
   role: 'owner' | 'member';
@@ -212,6 +239,8 @@ export interface ChatMessage {
    * its map with it.
    */
   location?: ChatLocation | null;
+  /** Present on a live-linked forwarded copy; absent on an ordinary message. */
+  forwarded?: ChatMessageForward | null;
   /**
    * The quoted line, one level deep: a reply to a reply quotes the message it
    * names, never a chain, so the thread cannot render an unbounded nest.
@@ -634,6 +663,55 @@ export const ChatMessageSendSchema = z
     }
   );
 
+/**
+ * A forward names the source conversation and the settled messages to copy,
+ * and one or more targets. A target is either an existing conversation or an
+ * agent role the server opens (or reuses) on demand.
+ */
+export const ChatForwardTargetSchema = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('conversation'), conversationId: z.string().uuid() }),
+  z.strictObject({
+    kind: z.literal('agent'),
+    specialistKey: z
+      .string()
+      .trim()
+      .min(1)
+      .max(80)
+      .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, 'مفتاح المختص غير صالح')
+      .nullable(),
+  }),
+]);
+
+export const ChatForwardSchema = z.strictObject({
+  sourceConversationId: z.string().uuid('معرِّف المحادثة غير صالح'),
+  messageIds: z
+    .array(z.string().uuid())
+    .min(1, 'اختر رسالة واحدة على الأقل')
+    .max(20, 'يمكن تحويل 20 رسالة كحد أقصى'),
+  targets: z
+    .array(ChatForwardTargetSchema)
+    .min(1, 'اختر محادثة واحدة على الأقل')
+    .max(20, 'يمكن الإرسال إلى 20 وجهة كحد أقصى'),
+});
+
+export const ChatForwardTargetResultSchema = z.object({
+  targetId: z.string(),
+  success: z.boolean(),
+  conversationId: z.string().optional(),
+  error: z.string().optional(),
+});
+
+export const ChatForwardResponseSchema = z.object({
+  success: z.boolean(),
+  results: z.array(ChatForwardTargetResultSchema).optional(),
+  error: z.string().optional(),
+});
+
+export type ChatForwardTargetInput = z.infer<typeof ChatForwardTargetSchema>;
+export type ChatForwardInput = z.infer<typeof ChatForwardSchema>;
+export type ChatForwardTargetResult = z.infer<typeof ChatForwardTargetResultSchema>;
+export type ChatForwardResponse = z.infer<typeof ChatForwardResponseSchema>;
+
 export const ChatMessageEditSchema = z.object({
   body: z
     .string()
@@ -696,6 +774,20 @@ export const ChatPeerSchema = z.object({
   lastSeenAt: z.string().nullable().optional(),
 });
 
+export const ChatMessageForwardSchema = z.object({
+  messageId: z.string(),
+  senderKind: z.enum(['user', 'agent']),
+  sender: ChatPeerSchema.nullable(),
+  specialistKey: z.string().nullable(),
+  specialistRole: z.string().nullable(),
+});
+
+export const ChatForwardMembersResponseSchema = z.object({
+  success: z.boolean(),
+  members: z.array(ChatPeerSchema.extend({ conversationId: z.string().nullable() })).optional(),
+  error: z.string().optional(),
+});
+
 export const ChatParticipantSchema = z.object({
   userId: z.string(),
   role: z.enum(['owner', 'member']),
@@ -740,6 +832,7 @@ export const ChatMessageSchema = z.object({
     .optional(),
   media: z.array(ChatMediaSchema).max(4).nullable().optional(),
   location: ChatLocationSchema.nullable().optional(),
+  forwarded: ChatMessageForwardSchema.nullable().optional(),
 });
 
 export const ChatConversationSummarySchema = z.object({
