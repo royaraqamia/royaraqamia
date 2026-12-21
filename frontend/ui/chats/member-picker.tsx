@@ -5,6 +5,7 @@ import { Search, X } from 'lucide-react';
 
 import { cn } from '@/frontend/shared/cn';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import type { ChatPeer } from '@/shared/contracts/chat';
 
 import { isMemberSearchable } from './member-picker.reducer';
@@ -93,9 +94,7 @@ export function MemberPicker({
                   <span className="block truncate text-sm font-bold text-foreground">
                     {peer.name ?? peer.username}
                   </span>
-                  <span className="block truncate text-xs text-muted-foreground/70">
-                    @{peer.username}
-                  </span>
+                  <MemberHandle username={peer.username} />
                 </span>
               </button>
             </li>

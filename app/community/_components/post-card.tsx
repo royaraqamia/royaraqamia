@@ -10,6 +10,7 @@ import { markdownImageSources } from '@/frontend/ui/viewer/viewer-item';
 import { CollapsibleText } from '@/frontend/ui/shared/collapsible-text';
 import { LinkifiedText } from '@/frontend/ui/shared/linkified-text';
 import { PostViews } from '@/frontend/ui/shared/post-views';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { postExcerpt, stripMarkdown } from '@/shared/reading-time';
 import type { PostSummary } from '@/shared/contracts/blogpress';
 import { POST_CARD_COPY } from './post-card-copy';
@@ -114,7 +115,10 @@ export function PostCard({ post, index, showPinned = false }: PostCardProps) {
                   {post.author.name}
                 </span>
                 <span className="truncate text-[11px] font-medium text-muted-foreground">
-                  <span dir="ltr">@{post.author.username}</span>
+                  <MemberHandle
+                    username={post.author.username}
+                    className="text-[11px] font-medium text-muted-foreground"
+                  />
                 </span>
               </span>
             </Link>

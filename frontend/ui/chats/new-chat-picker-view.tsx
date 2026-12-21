@@ -17,6 +17,7 @@ import { TabChips } from '@/frontend/ui/primitives/tab-chips';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { LockedCard } from '@/frontend/ui/shared/locked-card';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { SearchField } from '@/frontend/ui/shared/search-field';
 import { ASSISTANT_HOME_COPY } from '@/frontend/ui/assistant/assistant-home-copy';
@@ -309,7 +310,7 @@ const MemberRow = memo(function MemberRow({ member }: { member: ChatPeer }) {
       <MemberAvatar name={name} avatarUrl={member.avatarUrl} size="sm" ring={false} />
       <span className="min-w-0 flex-1 text-start">
         <span className="block truncate text-sm font-bold text-foreground">{name}</span>
-        <span className="block truncate text-xs text-muted-foreground/70">@{member.username}</span>
+        <MemberHandle username={member.username} />
       </span>
       <PlusIcon className="size-5 shrink-0 text-primary/70" aria-hidden="true" />
     </Link>

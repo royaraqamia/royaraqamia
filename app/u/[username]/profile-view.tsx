@@ -3,6 +3,7 @@
 import { User } from 'lucide-react';
 
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { LAST_SEEN_LABELS } from '@/frontend/ui/chats/last-seen-labels';
@@ -88,9 +89,11 @@ export function ProfileView({ member, posts, counts }: ProfileViewProps) {
             >
               {name}
             </h1>
-            <p className="mt-1 text-sm text-muted-foreground" dir="ltr">
-              @{member.username}
-            </p>
+            <MemberHandle
+              as="p"
+              username={member.username}
+              className="mt-1 text-sm text-muted-foreground"
+            />
             {/* The stamp is the member's public row, so it paints in the
                 document. It is no longer suppressed on your own page: the
                 render cannot know who is reading it, and the line is the same

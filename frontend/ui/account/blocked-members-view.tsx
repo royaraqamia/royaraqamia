@@ -6,6 +6,7 @@ import { getBlockedChatMembers, unblockChatUser } from '@/frontend/api/chats';
 import { useAccountList } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { MemberAvatar } from '@/frontend/ui/shared/member-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
@@ -152,13 +153,11 @@ export function BlockedMembersView() {
                       >
                         {name}
                       </p>
-                      <p
+                      <MemberHandle
+                        as="p"
+                        username={member.username}
                         data-visual={`blocked-handle-${index}`}
-                        className="truncate text-xs text-muted-foreground/70 text-end"
-                        dir="ltr"
-                      >
-                        @{member.username}
-                      </p>
+                      />
                     </div>
                     <button
                       type="button"

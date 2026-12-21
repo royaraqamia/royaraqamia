@@ -9,6 +9,7 @@ import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { ViewerImageLink } from '@/frontend/ui/viewer/viewer-launcher';
 import { markdownImageSources } from '@/frontend/ui/viewer/viewer-item';
 import { PostViews } from '@/frontend/ui/shared/post-views';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { getCanonicalOrigin } from '@/frontend/shared/constants';
 import { postExcerpt } from '@/shared/reading-time';
 import { markdownHeadings } from '@/shared/markdown/heading-ids';
@@ -112,7 +113,10 @@ export function CommunityPostView({ post: p, author, postTags, body }: Community
                     <span className="flex min-w-0 flex-col text-start">
                       <span className="font-bold text-foreground leading-tight">{author.name}</span>
                       <span className="text-[11px] text-muted-foreground leading-tight">
-                        <span dir="ltr">@{author.username}</span>
+                        <MemberHandle
+                          username={author.username}
+                          className="text-[11px] leading-tight text-muted-foreground"
+                        />
                       </span>
                     </span>
                   </Link>

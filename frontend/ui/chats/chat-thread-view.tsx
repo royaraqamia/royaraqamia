@@ -27,6 +27,7 @@ import { archiveChat, blockChatUser, reportChat, unarchiveChat } from '@/fronten
 
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { PresenceAvatar } from '@/frontend/ui/shared/presence-avatar';
+import { MemberHandle } from '@/frontend/ui/shared/member-handle';
 import { LoadingThread } from '@/frontend/ui/shared/loading-skeletons';
 import { PlusIcon } from '@/frontend/ui/shared/plus-icon';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -1230,9 +1231,7 @@ function ThreadHeader({
             gender={counterpart?.gender ?? null}
           />
         ) : counterpart ? (
-          <p className="truncate text-xs text-muted-foreground/70 text-end" dir="ltr">
-            @{counterpart.username}
-          </p>
+          <MemberHandle as="p" username={counterpart.username} />
         ) : null}
       </div>
     </>
