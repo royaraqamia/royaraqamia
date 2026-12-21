@@ -3,11 +3,17 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Runs the post-paint script weight gate against this build, not the deployed
- * origin. The origin is shared by every branch, so pricing a pull request from
- * it fails work that did not touch the route (#2071, #2156). `npm run build`
- * has already produced `.next` before this runner starts, so every chunk the
- * browser fetches belongs to the commit under test.
+ * Runs the document and post-paint weight gates against this build, not the
+ * deployed origin. The origin is shared by every branch, so pricing a pull
+ * request from it fails work that did not touch the route (#2071, #2156).
+ * `npm run build` has already produced `.next` before this runner starts, so
+ * every chunk the browser fetches belongs to the commit under test.
+ *
+ * The document gate prices every `perf/surfaces.json` path from the loopback
+ * server, so per-request routes such as `/account`, `/consultation/book` and
+ * `/community/post-3` are held to `perf/budget.json` on the pull request
+ * instead of drifting until the daily audit (#2248). The runtime gate then
+ * prices the chunks pulled in after load on the same surface list.
  *
  * The deployed origin is still measured, once a day, by
  * `.github/workflows/perf-weight-audit.yml`; that measurement files an alert
@@ -63,6 +69,15 @@ async function main() {
   );
   try {
     await waitForServer(server);
+    // Every matrix sample is held to perf/budget.json from this build's own
+    // server. Static `perf:check` reads the prerendered HTML files; this pass
+    // prices the per-request documents that have no `.next` HTML (#2248).
+    const documents = spawnSync(
+      process.execPath,
+      [join(ROOT, 'scripts', 'perf-baseline.mjs'), '--live', '--check', '--origin', ORIGIN],
+      { cwd: ROOT, stdio: 'inherit' }
+    );
+    if (documents.error) throw documents.error;
     // The matrix's samples are a promise about this build before they are a
     // measurement: a pattern whose sample 404s can never be priced (#2356).
     // It runs here, against the branch's own server, so a new sample is proved
@@ -79,7 +94,8 @@ async function main() {
       { cwd: ROOT, stdio: 'inherit' }
     );
     if (gate.error) throw gate.error;
-    const failed = (samples.status ?? 1) !== 0 || (gate.status ?? 1) !== 0;
+    const failed =
+      (documents.status ?? 1) !== 0 || (samples.status ?? 1) !== 0 || (gate.status ?? 1) !== 0;
     process.exitCode = failed ? 1 : 0;
   } catch (error) {
     console.error(`perf-runtime-ci: ${error.message}`);

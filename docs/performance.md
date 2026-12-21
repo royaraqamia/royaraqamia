@@ -104,7 +104,10 @@ tickets measure their wins against.
 - `measure` lists the routes the **static** report covers by default (`--routes`
   overrides). The live gate does not read it: its route list comes from
   `perf/surfaces.json`, so a surface added to the matrix is priced by the next
-  run without anyone remembering to add it to a second list (#1662).
+  run without anyone remembering to add it to a second list (#1662). That same
+  matrix list is priced from the branch's own build by the loopback document
+  gate in `perf-runtime-ci.mjs`, so a per-request route is caught on its pull
+  request rather than waiting for the daily audit (#2248).
 - `default` applies to every route; `routes.<path>` overrides it per route.
   A live route that redirects is checked against the ceiling of the document it
   actually serves, not the one it was requested at.
@@ -694,6 +697,15 @@ the gate while still shipping bytes to users (#1662). `/chats` and `/chats/new`
 joined the priced set on 2026-12-08 when they became prerendered shells
 (ADR-0244's amendment).
 
+Per-request routes are now gated from the branch's own build too:
+`perf-runtime-ci.mjs` serves the `.next` build on a loopback port and runs
+`perf-baseline.mjs --live --check --origin` against that server before the
+sample and runtime checks (#2248). It prices every `perf/surfaces.json` path,
+so the same list the daily audit reads is held to `perf/budget.json` on every
+pull request; the live audit remains the watcher for the deployed origin.
+Before #2248 those routes only had live ceilings from 2026-11-22, and nine of
+them had drifted past those ceilings unseen while the shared shell grew.
+
 `npm run perf:weight:report` closes that hole. It derives the concrete path list from
 `perf/surfaces.json`: every declared route is measured, and a dynamic segment
 (`[username]`, `[surah]`, `[code]`) resolves through `weightSamples` in that same
@@ -945,9 +957,13 @@ records both columns and holds each surface to the heavier one.
 
 The `Code Quality` workflow runs `npm run build` and then `npm run perf:check`
 for the prerendered routes; that artifact-based check is the deterministic
-weight gate a pull request has to pass. Live document weight moved to the daily
-`Live Weight Audit` workflow (#2071, ADR 0240), where origin drift files an
-issue instead of failing unrelated work.
+weight gate a pull request has to pass. `npm run perf:runtime:ci` then serves
+the same `.next` build on a loopback port and prices every `perf/surfaces.json`
+path against `perf/budget.json` as well as running the runtime script gate
+(#2248, #2156), so per-request routes are gated on the branch build instead of
+drifting on the shared origin. The daily `Live Weight Audit` workflow
+(#2071, ADR 0240) still measures the deployed origin and files one alert issue
+on drift.
 
 The browser step is now deterministic too. `npm run perf:runtime:ci` serves the
 `.next` build above on a loopback port and runs `npm run perf:runtime -- --check`
@@ -989,9 +1005,11 @@ The win here is runtime — paint, compositing and battery — which this tool d
 
 - **Static mode: prerendered routes only.** `--routes` works for routes Next
   prerenders to `.next/server/app/<path>.html`. A dynamically server-rendered
-  route has no such artifact; run `--live` for those. The static route list and
-  the live route list are deliberately separate — `perf:check` keeps measuring
-  the same build artifacts it always has.
+  route has no such artifact; the loopback document gate in
+  `perf-runtime-ci.mjs` prices those from the branch's own build server
+  (#2248), while `--live` prices them from the origin. The static route list
+  and the live route list are deliberately separate — `perf:check` keeps
+  measuring the same build artifacts it always has.
 - **Live mode: deployed bytes, anonymous visitor.** `--live` prices the origin's
   current production documents, not the pull request's unbuilt source, and does
   not sign in. A route that only renders for a signed-in member is measured as
