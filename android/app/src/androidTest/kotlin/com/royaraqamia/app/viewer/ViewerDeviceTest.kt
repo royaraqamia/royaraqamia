@@ -227,16 +227,20 @@ class ViewerDeviceTest {
         try {
             assertNotNull(waitForText("device-tone.wav"))
             val deadline = SystemClock.uptimeMillis() + 20_000
-            while (!controller.isPlaying && SystemClock.uptimeMillis() < deadline) {
-                SystemClock.sleep(100)
+            var playing = false
+            while (!playing && SystemClock.uptimeMillis() < deadline) {
+                instrumentation.runOnMainSync { playing = controller.isPlaying }
+                if (!playing) SystemClock.sleep(100)
             }
+            var playbackState = 0
+            instrumentation.runOnMainSync { playbackState = controller.playbackState }
             assertTrue(
-                "Media3 session should be playing (state=${controller.playbackState})",
-                controller.isPlaying,
+                "Media3 session should be playing (state=$playbackState)",
+                playing,
             )
             screenshot("viewer-audio")
         } finally {
-            runCatching { controller.release() }
+            instrumentation.runOnMainSync { runCatching { controller.release() } }
             scenario.close()
         }
     }
