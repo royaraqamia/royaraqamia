@@ -43,7 +43,7 @@ select is(
 
 select is(
   (
-    select strpos(lower(qual), 'deleted_at is null') > 0
+    select strpos(lower(qual), 'post_is_public') > 0
       from pg_policies
      where schemaname = 'public'
        and tablename = 'posts'
@@ -51,7 +51,18 @@ select is(
        and policyname = 'posts_select_own_or_published'
   ),
   true,
-  'the public branch of the posts SELECT policy requires deleted_at is null'
+  'the public branch of the posts SELECT policy calls private.post_is_public'
+);
+
+select is(
+  strpos(
+    lower(pg_get_functiondef(
+      'private.post_is_public(public.post_status,boolean,timestamptz,timestamptz)'::regprocedure
+    )),
+    'p_deleted_at is null'
+  ) > 0,
+  true,
+  'private.post_is_public excludes tombstoned rows'
 );
 
 -- ---------------------------------------------------------------------------
