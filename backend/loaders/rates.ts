@@ -10,10 +10,10 @@ import type { RatesBoard } from '@/shared/contracts/rates';
 const RATES_CACHE_SECONDS = 3600;
 
 /**
- * On the free plan the rate cron runs at most once a day, but the SYP market
- * rate and metal prices move intraday. The board is therefore refreshed on read
- * once it is older than this, so page traffic — not the cron — keeps it fresh.
- * The 1h cache bounds how often the refresh can run.
+ * The rate cron runs hourly, but schedules can drift or miss a run: the SYP
+ * market rate and metal prices move intraday. The board is therefore refreshed
+ * on read once it is older than this, so page traffic keeps it fresh between
+ * runs. The 1h cache bounds how often the refresh can run.
  */
 const RATES_REFRESH_AFTER_MS = 3 * 60 * 60 * 1000;
 
