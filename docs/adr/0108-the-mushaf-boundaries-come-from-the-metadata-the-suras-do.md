@@ -1,5 +1,10 @@
 # The Mushaf's boundaries come from the metadata the suras do
 
+> **Amended by [ADR 0266](0266-the-printed-page-ships-on-the-mapping.md).** The Tanzil mapping, the
+> page boundaries and `public/quran/meta/pages.json` as the seam still hold, while the page route
+> `/quran/page/[n]`, the two view links, the remembered view and the page jump now ship and only the
+> KFGQPC line-exact layout remains blocked.
+
 P5 needed the printed Madani Mushaf's boundaries: where each of the 604 pages opens,
 and where the 30 juz, 60 hizb and 15 sajdas fall. The issue named the MIT
 `rn0x/Quran-Data` mapping, and its own note asked for the fields to be verified

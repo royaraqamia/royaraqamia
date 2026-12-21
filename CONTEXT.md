@@ -355,16 +355,18 @@ _Sold as_: التفسير الميسر
 _Avoid_: Commentary, exegesis, translation, footnote, explanation
 
 **Mushaf View**:
-The Quran Reader's alternate rendering of the text as it appears on a printed page, preserving the
-page and line breaks of the Madani Mushaf. A view over the same text, not a second copy of it. The
-_markers_ ship — where each page, juz, hizb and sajda falls — while the page-per-screen rendering
-waits on the layout's licence answer (ADR-0108).
+The Quran Reader's view that sets one printed page of the Madani Mushaf per screen, at
+`/quran/page/[n]` — one static route per Madani page generated from `public/quran/meta/pages.json`
+(ADR-0266). The printed page is its own document, joined to the sura view at `/quran/[surah]` by two
+links rather than nested inside it. Its line setting is the project's own — no line-exact facsimile
+claim — until the KFGQPC layout is licensed (ADR-0057).
 _Avoid_: Page mode, print layout, book view, مصحف
 
 **Page**:
-One of the Madani Mushaf's 604 leaves, named by the number a reader may already know. The Quran
-Reader marks where a page opens and can jump to it; it does not yet set a page per screen, and a Page
-is not what a reader browses by — that is a Surah.
+One of the Madani Mushaf's 604 leaves, named by the number a reader may already know. Its own
+document at `/quran/page/[n]`, holding the Ayat between its opening and the next page's opening
+across suras as the printed book holds them; a reader browses by Surah, not by Page (ADR-0266). Its
+line setting is the project's own until the KFGQPC line-exact layout is licensed.
 _Sold as_: صفحة
 _Avoid_: Spread, sheet, screen, view
 
