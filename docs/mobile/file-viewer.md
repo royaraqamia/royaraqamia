@@ -420,7 +420,7 @@ user-facing release note under `## Release note`.
   fallback. Switch doors only after measured parity; do not delete the React viewer in this plan.
   Implementation landed 2026-12-21: [file-viewer-phase-6.md](file-viewer-phase-6.md); the shared
   capability/fixture table, Capacitor bridge and door hooks are in place with `nativeDoors: false`
-  until the owner's device parity pass.
+  until the owner's device parity pass. Emulator CI for device checks: [device-tests.md](device-tests.md).
 
 ## Evidence and gates
 

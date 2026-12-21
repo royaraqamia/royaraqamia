@@ -343,6 +343,10 @@ dependencies {
     implementation "androidx.compose.material:material-icons-core:$materialIconsCoreVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    // Emulator device tests (Phase 6 follow-on): ActivityScenario drives the
+    // exported viewer and UiAutomator reads its rendered Compose/WebView UI.
+    androidTestImplementation "androidx.test:core:$androidxTestCoreVersion"
+    androidTestImplementation "androidx.test.uiautomator:uiautomator:$uiautomatorVersion"
     // The isolated document host (ADR-0297 Phase 3): its own process, WebView
     // data suffix and no Capacitor/session dependency.
     implementation project(':fileviewer')
