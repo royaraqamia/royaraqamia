@@ -367,11 +367,12 @@ also published as a workflow artifact (`database-backup-manifest`), which is how
 the drill finds the newest archive: `GITHUB_TOKEN` cannot write repository
 variables, and the scoped R2 token cannot list objects. Thirty-day retention comes
 from an R2 **lifecycle rule** on the bucket — prefix `database/`, expire objects
-after 30 days — set up once in the dashboard; the workflow prunes older objects
-too when the token can list them, and warns when it cannot.
+after 30 days — set up once in the dashboard, and it is the only pruning path:
+the workflow does not try to prune, because the scoped token's list call fails
+on R2 (`NoSuchKey` on `ListObjectsV2`).
 
 **One-time setup.** Create a dedicated R2 bucket (not the audio bucket), mint a
-token scoped to object read/write/list/delete under `database/`, and add the
+token scoped to object read/write under `database/`, and add the
 secrets `R2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` and
 `R2_BACKUP_BUCKET`. The drill also needs `SCRATCH_DB_URL`. Until they exist the
 jobs fail closed rather than report a backup that was never stored.
