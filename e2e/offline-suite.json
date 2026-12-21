@@ -226,6 +226,10 @@
       "reason": "Chat new-door weight measurement; not an offline persistence scenario."
     },
     {
+      "spec": "e2e/chats-start-handle-ltr.spec.ts",
+      "reason": "Member handle bidi-order regression; not an offline persistence scenario."
+    },
+    {
       "spec": "e2e/chrome-prefetch.spec.ts",
       "reason": "Chrome prefetch policy measurement; not an offline persistence scenario."
     },
