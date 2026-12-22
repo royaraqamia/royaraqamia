@@ -2,6 +2,7 @@ package com.royaraqamia.app.viewer
 
 import android.content.ClipData
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.ColorMatrix
@@ -13,6 +14,10 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -62,8 +67,10 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -405,7 +412,12 @@ class PdfDocumentSession private constructor(
 }
 
 @Composable
-fun ViewerPdfPage(file: ViewerFile, onRetry: () -> Unit) {
+fun ViewerPdfPage(
+    file: ViewerFile,
+    onRetry: () -> Unit,
+    chromeVisible: Boolean = true,
+    onToggleChrome: () -> Unit = {},
+) {
     if (file.loadError != null) {
         FileLoadError(file = file, onRetry = onRetry)
         return
@@ -498,6 +510,8 @@ fun ViewerPdfPage(file: ViewerFile, onRetry: () -> Unit) {
                     file = file,
                     clipboard = clipboard,
                     scope = scope,
+                    chromeVisible = chromeVisible,
+                    onToggleChrome = onToggleChrome,
                 )
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -553,10 +567,15 @@ private fun PdfDocumentContent(
     file: ViewerFile,
     clipboard: androidx.compose.ui.platform.Clipboard,
     scope: kotlinx.coroutines.CoroutineScope,
+    chromeVisible: Boolean,
+    onToggleChrome: () -> Unit,
 ) {
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     var currentPage by remember(session) { mutableStateOf(0) }
     var continuous by remember(session) { mutableStateOf(true) }
-    var fitPage by remember(session) { mutableStateOf(false) }
+    var fitPage by remember(session) { mutableStateOf(landscape) }
+    var explicitFit by remember(session) { mutableStateOf(false) }
     var zoom by remember(session) { mutableStateOf(1f) }
     var rotation by remember(session) { mutableStateOf(0) }
     var night by remember(session) { mutableStateOf(false) }
@@ -586,6 +605,13 @@ private fun PdfDocumentContent(
 
     LaunchedEffect(session) {
         runCatching { focusRequester.requestFocus() }
+    }
+
+    LaunchedEffect(session, landscape) {
+        if (!explicitFit) {
+            fitPage = landscape
+            zoom = 1f
+        }
     }
 
     LaunchedEffect(continuous, session) {
@@ -624,16 +650,17 @@ private fun PdfDocumentContent(
                 }
             },
     ) {
-        Surface(
-            color = MaterialTheme.colorScheme.background,
-            tonalElevation = 1.dp,
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        if (chromeVisible) {
+            Surface(
+                color = MaterialTheme.colorScheme.background,
+                tonalElevation = 1.dp,
             ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                 val previousLabel = vstr(R.string.viewer_previous)
                 val nextLabel = vstr(R.string.viewer_next)
                 val zoomOutLabel = vstr(R.string.viewer_pdf_zoom_out)
@@ -678,15 +705,39 @@ private fun PdfDocumentContent(
                         modifier = Modifier.semantics { contentDescription = zoomInLabel },
                     )
                 }
-                TextButton(onClick = { toolsOpen = true }) {
-                    Text(vstr(R.string.viewer_more))
+                    TextButton(onClick = { toolsOpen = true }) {
+                        Text(vstr(R.string.viewer_more))
+                    }
                 }
             }
         }
 
-        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(
-            if (night) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant
-        )) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(
+                    if (night) Color(0xFF111111) else MaterialTheme.colorScheme.surfaceVariant
+                )
+                .pointerInput(session) {
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                val next = (zoom * event.calculateZoom()).coerceIn(0.5f, 3f)
+                                if (next != zoom) zoom = next
+                                pressed.forEach { it.consume() }
+                            }
+                            if (event.changes.none { it.pressed }) break
+                        }
+                    }
+                }
+                .pointerInput(chromeVisible) {
+                    detectTapGestures(onTap = { onToggleChrome() })
+                },
+        ) {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val containerWidthPx = with(density) { maxWidth.toPx() }.toInt().coerceAtLeast(1)
                 val containerHeightPx = with(density) { maxHeight.toPx() }.toInt().coerceAtLeast(1)
@@ -770,7 +821,14 @@ private fun PdfDocumentContent(
                             )
                         )
                     }
-                    TextButton(onClick = { toolsOpen = false; fitPage = !fitPage; zoom = 1f }) {
+                    TextButton(
+                        onClick = {
+                            toolsOpen = false
+                            explicitFit = true
+                            fitPage = !fitPage
+                            zoom = 1f
+                        }
+                    ) {
                         Text(
                             vstr(
                                 if (fitPage) R.string.viewer_pdf_fit_page
