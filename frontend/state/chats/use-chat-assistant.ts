@@ -22,7 +22,82 @@ import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { publishedScreen } from '@/frontend/state/screen-context';
 import { beginAssistantTurn, endAssistantTurn, setAssistantPhase } from './assistant-turn';
 import { createPendingTurn, type PendingTurn } from './pending-turn';
-import { chatAssistantInitialState, chatAssistantReducer } from './use-chat-assistant.reducer';
+import {
+  chatAssistantInitialState,
+  chatAssistantReducer,
+  type ChatAssistantAction,
+} from './use-chat-assistant.reducer';
+
+/**
+ * What every turn-stream frame writes into the composer, in one place (#2743).
+ *
+ * A new turn and a rejoined turn read the same `ChatAgentEvent` stream, so
+ * they must go through the same switch: a frame type added to the union is a
+ * compile error here until both paths handle it.
+ */
+interface AssistantFrameSink {
+  conversationId: string;
+  dispatch: (action: ChatAssistantAction) => void;
+  /** True once the server handed back the stored question row. */
+  questionStored: boolean;
+  /** The terminal failure, from an error frame or a thrown stream. */
+  failure: string | null;
+}
+
+function applyAssistantFrame(sink: AssistantFrameSink, event: ChatAgentEvent): void {
+  switch (event.type) {
+    case 'phase': {
+      // A queued turn is «في الانتظار...», not a spinner that looks broken; a
+      // claimed turn goes back to thinking until a token.
+      const phase: ChatAgentPhase =
+        event.phase === 'waiting' ? { kind: 'waiting', band: event.band } : { kind: 'thinking' };
+      sink.dispatch({ type: 'phaseSeen', phase });
+      setAssistantPhase(sink.conversationId, phase);
+      return;
+    }
+    case 'question':
+      sink.questionStored = true;
+      sink.dispatch({ type: 'questionStored', message: event.message });
+      return;
+    case 'delta':
+      sink.dispatch({ type: 'delta', text: event.text });
+      if (event.text) setAssistantPhase(sink.conversationId, { kind: 'writing' });
+      return;
+    case 'sources':
+      sink.dispatch({ type: 'sourcesSeen', sources: event.sources });
+      return;
+    case 'media':
+      sink.dispatch({ type: 'mediaSeen', media: event.media });
+      return;
+    case 'tool_start':
+      sink.dispatch({ type: 'toolStarted', activity: event.activity });
+      setAssistantPhase(sink.conversationId, { kind: 'tool', label: event.activity });
+      return;
+    case 'tool':
+      sink.dispatch({ type: 'toolFinished' });
+      // The row's provenance is what the answer used; a failed read produced
+      // nothing to cite.
+      if (event.ok) sink.dispatch({ type: 'toolUsed', label: event.label });
+      return;
+    case 'proposal':
+      sink.dispatch({ type: 'proposalSeen' });
+      setAssistantPhase(sink.conversationId, { kind: 'proposal' });
+      return;
+    case 'error':
+      sink.failure = event.error;
+      return;
+    case 'done':
+      return;
+    case 'visual':
+      // The page draws the stored visual from the thread read; the composer
+      // holds no visual state.
+      return;
+    default: {
+      const exhaustive: never = event;
+      return exhaustive;
+    }
+  }
+}
 
 export interface ChatAssistantState {
   /** False when the deployment has no provider key: the thread reads, nothing sends. */
@@ -190,46 +265,34 @@ export function useChatAssistant(
     }
 
     const controller = new AbortController();
+    const sink: AssistantFrameSink = {
+      conversationId,
+      dispatch,
+      questionStored: false,
+      failure: null,
+    };
+    dispatch({ type: 'turnResumed' });
+    beginAssistantTurn(conversationId);
     void (async () => {
       try {
         const resumed = await chatApi.resumePendingChatAgentTurn(
           conversationId,
-          (event) => {
-            if (event.type === 'phase') {
-              const phase: ChatAgentPhase =
-                event.phase === 'waiting'
-                  ? { kind: 'waiting', band: event.band }
-                  : { kind: 'thinking' };
-              dispatch({ type: 'phaseSeen', phase });
-              setAssistantPhase(conversationId, phase);
-            } else if (event.type === 'question') {
-              dispatch({ type: 'questionStored', message: event.message });
-            } else if (event.type === 'delta') {
-              dispatch({ type: 'delta', text: event.text });
-              if (event.text) setAssistantPhase(conversationId, { kind: 'writing' });
-            } else if (event.type === 'sources') {
-              dispatch({ type: 'sourcesSeen', sources: event.sources });
-            } else if (event.type === 'media') {
-              dispatch({ type: 'mediaSeen', media: event.media });
-            } else if (event.type === 'tool_start') {
-              setAssistantPhase(conversationId, { kind: 'tool', label: event.activity });
-            } else if (event.type === 'tool') {
-              if (event.ok) dispatch({ type: 'toolUsed', label: event.label });
-            } else if (event.type === 'done') {
-              dispatch({ type: 'turnSettled', failure: null });
-            } else if (event.type === 'error') {
-              dispatch({ type: 'turnSettled', failure: event.error });
-            }
-          },
+          (event) => applyAssistantFrame(sink, event),
           controller.signal
         );
+        if (controller.signal.aborted) return;
+        dispatch({ type: 'turnSettled', failure: sink.failure });
+        endAssistantTurn(conversationId);
         if (resumed) {
           await refresh();
           onAnsweredRef.current();
         }
       } catch {
-        // The thread's own read still shows the stored answer; the bookmark is
-        // cleared by the API when a terminal frame arrives.
+        // The thread's own read still shows the stored answer; the bookmark
+        // stays cleared by the API when a terminal frame arrives.
+        if (controller.signal.aborted) return;
+        dispatch({ type: 'turnSettled', failure: sink.failure });
+        endAssistantTurn(conversationId);
       }
     })();
 
@@ -274,13 +337,17 @@ export function useChatAssistant(
       }
       stagedRef.current = { body: question, files, attachments: held, previews, location };
 
+      const sink: AssistantFrameSink = {
+        conversationId: target,
+        dispatch,
+        questionStored: false,
+        failure: null,
+      };
       dispatch({ type: 'turnStarted', pending });
       beginAssistantTurn(target);
       options.onPending?.(pending.message);
 
-      let failure: string | null = null;
       let stopped = false;
-      let questionStored = false;
       let uploaded: ChatAttachmentInput[] = [];
 
       try {
@@ -293,40 +360,7 @@ export function useChatAssistant(
         await streamChatAgentTurn(
           target,
           question,
-          (event: ChatAgentEvent) => {
-            if (event.type === 'phase') {
-              // A queued turn is «في الانتظار...», not a spinner that looks
-              // broken; a claimed turn goes back to thinking until a token.
-              const phase: ChatAgentPhase =
-                event.phase === 'waiting'
-                  ? { kind: 'waiting', band: event.band }
-                  : { kind: 'thinking' };
-              dispatch({ type: 'phaseSeen', phase });
-              setAssistantPhase(target, phase);
-            } else if (event.type === 'question') {
-              questionStored = true;
-              dispatch({ type: 'questionStored', message: event.message });
-            } else if (event.type === 'delta') {
-              dispatch({ type: 'delta', text: event.text });
-              if (event.text) setAssistantPhase(target, { kind: 'writing' });
-            } else if (event.type === 'error') failure = event.error;
-            else if (event.type === 'sources') {
-              dispatch({ type: 'sourcesSeen', sources: event.sources });
-            } else if (event.type === 'media') {
-              dispatch({ type: 'mediaSeen', media: event.media });
-            } else if (event.type === 'tool_start') {
-              dispatch({ type: 'toolStarted', activity: event.activity });
-              setAssistantPhase(target, { kind: 'tool', label: event.activity });
-            } else if (event.type === 'tool') {
-              dispatch({ type: 'toolFinished' });
-              // The row's provenance is what the answer used; a failed read
-              // produced nothing to cite.
-              if (event.ok) dispatch({ type: 'toolUsed', label: event.label });
-            } else if (event.type === 'proposal') {
-              dispatch({ type: 'proposalSeen' });
-              setAssistantPhase(target, { kind: 'proposal' });
-            }
-          },
+          (event: ChatAgentEvent) => applyAssistantFrame(sink, event),
           [...held, ...uploaded],
           // Read at send time rather than at render time: the page may have
           // settled after the composer was drawn (ADR-0181).
@@ -338,18 +372,18 @@ export function useChatAssistant(
         if (controller.signal.aborted) {
           stopped = true;
         } else {
-          failure =
+          sink.failure =
             caught instanceof Error && caught.message ? caught.message : 'تعذّر إرسال السؤال';
         }
       } finally {
         // Only a question the server never stored owns these objects. A network
         // drop after the question event must not delete files its row names.
-        if (failure && !questionStored && uploaded.length > 0) {
+        if (sink.failure && !sink.questionStored && uploaded.length > 0) {
           await removeChatAttachmentObjects(uploaded.map((file) => file.storagePath));
         }
         if (turnSeqRef.current === turn) {
           if (abortRef.current === controller) abortRef.current = null;
-          dispatch({ type: 'turnSettled', failure, stopped });
+          dispatch({ type: 'turnSettled', failure: sink.failure, stopped });
           endAssistantTurn(target);
         }
       }
@@ -362,7 +396,7 @@ export function useChatAssistant(
       await refresh();
       onAnswered();
 
-      return failure === null && !stopped;
+      return sink.failure === null && !stopped;
     },
     [conversationId, onAnswered, refresh, releasePreviews]
   );

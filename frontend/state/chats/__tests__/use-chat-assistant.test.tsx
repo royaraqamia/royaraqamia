@@ -4,8 +4,14 @@ import { renderHook, act } from '@testing-library/react';
 const api = vi.hoisted(() => ({
   getChatAssistant: vi.fn(),
   streamChatAgentTurn: vi.fn(),
-  pendingTurnFor: vi.fn(() => null),
-  resumePendingChatAgentTurn: vi.fn(async () => false),
+  pendingTurnFor: vi.fn((_id: string): { turnId: string; after: number } | null => null),
+  resumePendingChatAgentTurn: vi.fn(
+    async (
+      _id: string,
+      _onEvent: (event: unknown) => void,
+      _signal?: AbortSignal
+    ): Promise<boolean> => false
+  ),
   stopChatAgentTurn: vi.fn(async () => undefined),
 }));
 
@@ -25,6 +31,8 @@ const transport = vi.hoisted(() => ({
 vi.mock('@/frontend/transport/supabase/chat-attachments', () => transport);
 
 const { useChatAssistant } = await import('@/frontend/state/chats/use-chat-assistant');
+const { useAssistantPhase, clearAssistantTurn } =
+  await import('@/frontend/state/chats/assistant-turn');
 
 const ALLOWANCE = {
   plan: 'pro' as const,
@@ -35,16 +43,39 @@ const ALLOWANCE = {
   coding: { used: 0, cap: 0, runnerMinutes: 15, connected: false },
 };
 
+const STORED_MESSAGE = {
+  id: 'message-1',
+  conversationId: 'c-1',
+  senderId: 'user-1',
+  senderKind: 'user' as const,
+  body: 'كيف أبدأ؟',
+  replyToId: null,
+  editedAt: null,
+  deletedAt: null,
+  createdAt: '2026-11-09T10:00:00.000Z',
+  attachments: [],
+  replyTo: null,
+};
+
+async function flush(): Promise<void> {
+  for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+}
+
 describe('useChatAssistant', () => {
   beforeEach(() => {
     api.getChatAssistant.mockReset();
     api.streamChatAgentTurn.mockReset();
+    api.pendingTurnFor.mockReset();
+    api.pendingTurnFor.mockReturnValue(null);
+    api.resumePendingChatAgentTurn.mockReset();
+    api.resumePendingChatAgentTurn.mockResolvedValue(false);
     api.getChatAssistant.mockResolvedValue({ available: true, allowance: ALLOWANCE });
     transport.uploadChatAttachment.mockReset();
     transport.removeChatAttachmentObjects.mockReset();
   });
 
   afterEach(() => {
+    clearAssistantTurn('c-1');
     vi.clearAllMocks();
   });
 
@@ -458,5 +489,144 @@ describe('useChatAssistant', () => {
 
     expect(api.streamChatAgentTurn).toHaveBeenCalledTimes(2);
     expect(result.current.pending?.message.id).toBe('message-2');
+  });
+
+  it('a resumed turn marks the composer streaming and paints its deltas', async () => {
+    api.pendingTurnFor.mockReturnValue({ turnId: 'turn-1', after: 2 });
+    let release!: () => void;
+    const onAnswered = vi.fn();
+    api.resumePendingChatAgentTurn.mockImplementation(
+      async (_id: string, onEvent: (event: unknown) => void) => {
+        onEvent({ type: 'phase', phase: 'running' });
+        onEvent({ type: 'delta', text: 'نصف الرد' });
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        onEvent({ type: 'done', message: STORED_MESSAGE });
+        return true;
+      }
+    );
+
+    const { result } = renderHook(() => useChatAssistant('c-1', true, onAnswered));
+    await act(flush);
+
+    expect(result.current.isStreaming).toBe(true);
+    expect(result.current.streamingText).toBe('نصف الرد');
+    expect(result.current.phase).toEqual({ kind: 'writing' });
+
+    await act(async () => {
+      release();
+      await flush();
+    });
+
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.streamingText).toBe('');
+    expect(onAnswered).toHaveBeenCalledTimes(1);
+    expect(api.getChatAssistant).toHaveBeenCalledTimes(2);
+  });
+
+  it('a resumed turn that proposes a write shows the proposal phase', async () => {
+    api.pendingTurnFor.mockReturnValue({ turnId: 'turn-1', after: 0 });
+    let release!: () => void;
+    api.resumePendingChatAgentTurn.mockImplementation(
+      async (_id: string, onEvent: (event: unknown) => void) => {
+        onEvent({ type: 'delta', text: 'سأكتب' });
+        onEvent({
+          type: 'proposal',
+          message: STORED_MESSAGE,
+          action: {
+            id: 'action-1',
+            conversationId: 'c-1',
+            messageId: 'message-1',
+            tool: 'notes.create',
+            args: {},
+            status: 'proposed',
+            result: null,
+            createdAt: '2026-11-09T10:00:01.000Z',
+            resolvedAt: null,
+            resolvedBy: null,
+          },
+        });
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        onEvent({ type: 'done', message: STORED_MESSAGE });
+        return true;
+      }
+    );
+
+    const { result } = renderHook(() => ({
+      assistant: useChatAssistant('c-1', true, () => undefined),
+      presence: useAssistantPhase('c-1'),
+    }));
+    await act(flush);
+
+    expect(result.current.assistant.phase).toEqual({ kind: 'proposal' });
+    expect(result.current.presence).toEqual({ kind: 'proposal' });
+
+    await act(async () => {
+      release();
+      await flush();
+    });
+
+    expect(result.current.assistant.isStreaming).toBe(false);
+    expect(result.current.presence).toEqual({ kind: 'proposal' });
+  });
+
+  it('a resumed turn updates the tool phase the way a fresh turn does', async () => {
+    api.pendingTurnFor.mockReturnValue({ turnId: 'turn-1', after: 0 });
+    let advance!: () => void;
+    const gate = () =>
+      new Promise<void>((resolve) => {
+        advance = resolve;
+      });
+    api.resumePendingChatAgentTurn.mockImplementation(
+      async (_id: string, onEvent: (event: unknown) => void) => {
+        onEvent({ type: 'tool_start', id: 'tool-1', name: 'search', activity: 'يقرأ' });
+        await gate();
+        onEvent({ type: 'tool', id: 'tool-1', name: 'search', label: 'البحث', ok: true });
+        await gate();
+        onEvent({ type: 'done', message: STORED_MESSAGE });
+        return true;
+      }
+    );
+
+    const { result } = renderHook(() => useChatAssistant('c-1', true, () => undefined));
+    await act(flush);
+
+    expect(result.current.phase).toEqual({ kind: 'tool', label: 'يقرأ' });
+
+    await act(async () => {
+      advance();
+      await flush();
+    });
+
+    expect(result.current.phase).toEqual({ kind: 'thinking' });
+    expect(result.current.toolsUsed).toEqual(['البحث']);
+
+    await act(async () => {
+      advance();
+      await flush();
+    });
+
+    expect(result.current.isStreaming).toBe(false);
+  });
+
+  it('a resumed turn settles on its error frame', async () => {
+    api.pendingTurnFor.mockReturnValue({ turnId: 'turn-1', after: 0 });
+    api.resumePendingChatAgentTurn.mockImplementation(
+      async (_id: string, onEvent: (event: unknown) => void) => {
+        onEvent({ type: 'delta', text: 'بدأت' });
+        onEvent({ type: 'error', error: 'انقطع' });
+        return true;
+      }
+    );
+
+    const { result } = renderHook(() => useChatAssistant('c-1', true, () => undefined));
+    await act(flush);
+
+    expect(result.current.isStreaming).toBe(false);
+    expect(result.current.error).toBe('انقطع');
+    expect(result.current.interrupted).toBe('بدأت');
   });
 });
