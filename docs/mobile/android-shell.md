@@ -1256,6 +1256,9 @@ Ayah that is playing. The shell therefore plays the recitation itself (ADR-0086)
   helper, and `scripts/__tests__/quran-player-thread.test.mjs` holds it there (#626).
 - The service reads the site's committed manifests (`/quran/audio/ar.alafasy/NNN.json`) from the origin
   the WebView is on, caches them under `filesDir/quran-manifests`, and prepares the next sura itself.
+- The controller connection uses `PlaybackConnections.accept(...)` so the accepted platform commands
+  (`play`, `pause`, `seek`, notification transport) survive together with this app's custom commands;
+  building from the legacy `super.onConnect` result stripped them and left the UI without a pause state.
 - Kept copies live under `filesDir/quran-audio` with the web store's key, sha256 gate and 128 MiB LRU. A
   metered connection skips the keep; a keep asked for while another is running waits.
 - Permissions: `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `WAKE_LOCK`,

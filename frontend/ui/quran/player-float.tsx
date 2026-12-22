@@ -32,8 +32,9 @@ interface PlayerFloatProps {
 export function PlayerFloat({ surah, ayahCount, startAyah = 1 }: PlayerFloatProps) {
   const { state, saved, actions } = useQuranPlayer();
   const owner = useAudioFocusOwner();
-  const { track: chatTrack } = useChatAudio();
-  const chatOwns = owner === 'chat' || (owner === null && chatTrack !== null);
+  const { track: chatTrack, status: chatStatus } = useChatAudio();
+  const chatActive = chatTrack !== null && chatStatus !== 'error';
+  const chatOwns = chatActive && (owner === 'chat' || owner === null);
   const liftRef = usePlayerLift<HTMLElement>('float', !chatOwns);
   const isActive = state.surah === surah;
   const isPlaying = isActive && state.status === 'playing';

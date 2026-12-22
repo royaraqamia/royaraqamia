@@ -171,9 +171,13 @@ export function QuranPlayerProvider({ children, engine }: QuranPlayerProviderPro
 
   // The recitation is one of the two sounds the app can make. Starting it takes
   // the sound from a chat clip; the chat clip takes it back the same way. The
-  // player pauses without unloading, so the sura keeps its place.
+  // player pauses without unloading, so the sura keeps its place. A stop, error
+  // or unloaded retry releases the claim so the other player's bar returns.
   useEffect(() => {
     if (state.status === 'playing') claimAudioFocus('recitation');
+    else if (state.status === 'idle' || state.status === 'offline' || state.status === 'error') {
+      releaseAudioFocus('recitation');
+    }
   }, [state.status]);
 
   useEffect(

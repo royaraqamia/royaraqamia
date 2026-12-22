@@ -182,6 +182,13 @@ describe('the recitation service survives Android service dispatches', () => {
     'utf8'
   );
 
+  it('builds controller connections from the platform defaults, not the legacy empty result', () => {
+    const connect = bodyOf(service, 'public MediaSession.ConnectionResult onConnect(');
+    expect(connect).toContain('PlaybackConnections.accept(');
+    expect(connect).not.toContain('super.onConnect');
+    expect(connect).not.toContain('Player.Commands.EMPTY');
+  });
+
   it('guards onStartCommand instead of letting ActivityThread wrap it fatally', () => {
     const body = bodyOf(
       service,

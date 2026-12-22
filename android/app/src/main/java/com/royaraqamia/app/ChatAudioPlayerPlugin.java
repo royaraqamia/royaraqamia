@@ -76,6 +76,7 @@ public class ChatAudioPlayerPlugin extends Plugin {
     /** Starts or replaces the queue; each entry is `{ id, url, title }`. */
     @PluginMethod
     public void load(PluginCall call) {
+        PlaybackNotifications.ensure(getActivity());
         JSONArray tracks = call.getArray("tracks");
         List<String> ids = new ArrayList<>();
         List<String> urls = new ArrayList<>();
@@ -147,6 +148,7 @@ public class ChatAudioPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void play(PluginCall call) {
+        PlaybackNotifications.ensure(getActivity());
         withController(call, (player, caller) -> {
             player.play();
             caller.resolve();
