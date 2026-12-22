@@ -48,6 +48,11 @@ export interface ChatAssistantTurn {
 export type ChatAssistantAction =
   | { type: 'assistantLoaded'; available: boolean; allowance: ChatAgentAllowance | null }
   | { type: 'turnStarted'; pending: PendingTurn }
+  /**
+   * Rejoining a turn the server already owns (#2743): the local turn state
+   * clears and streams, but there is no local question bubble to paint.
+   */
+  | { type: 'turnResumed' }
   /** The server's own phase frame (waiting with a band, or running). */
   | { type: 'phaseSeen'; phase: ChatAgentPhase }
   | { type: 'questionStored'; message: ChatMessage }
@@ -96,6 +101,22 @@ export function chatAssistantReducer(
         sources: [],
         media: [],
         pending: action.pending,
+        error: null,
+      };
+
+    case 'turnResumed':
+      // The stored question is already the thread's line, so the composer only
+      // rejoins the answer: clear the previous turn and show it streaming.
+      return {
+        ...state,
+        isStreaming: true,
+        phase: { kind: 'thinking' },
+        streamingText: '',
+        interrupted: '',
+        toolsUsed: [],
+        sources: [],
+        media: [],
+        pending: null,
         error: null,
       };
 
