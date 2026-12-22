@@ -212,11 +212,11 @@ export async function touchLastSeen(
 ): Promise<HttpResult> {
   return mapHandlerError(
     async () => {
-      const { userId, supabase } = identity;
+      const { supabase } = identity;
       if (!isSameOrigin(headers)) {
         return forbidden();
       }
-      await createProfileService(supabase).touchLastSeen(userId);
+      await createProfileService(supabase).touchLastSeen();
       return jsonResult(200, { success: true }, { headers: NO_STORE });
     },
     { mapError: messageError(500, 'تعذَّر تحديث حالة الظهور') }

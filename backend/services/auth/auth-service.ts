@@ -146,7 +146,7 @@ export class AuthService {
     const { user, error, hasSession, existing } = await this.gateway.signUp({
       email,
       password: input.password,
-      name: input.name,
+      name: parsed.data.name,
     });
 
     // Supabase signals an already-registered email in two ways depending on its
@@ -171,7 +171,7 @@ export class AuthService {
       await this.userProfileRepository.upsert({
         id: user.id,
         email,
-        name: input.name,
+        name: parsed.data.name,
       });
     }
 

@@ -1,4 +1,12 @@
 import { z } from 'zod';
+import {
+  PROFILE_BIO_MAX_LENGTH,
+  PROFILE_NAME_MAX_LENGTH,
+  PROFILE_NAME_MIN_LENGTH,
+  USERNAME_MAX_LENGTH,
+  USERNAME_MIN_LENGTH,
+  USERNAME_PATTERN,
+} from './users-constants';
 
 export * from './users-constants';
 export interface AdminUser {
@@ -85,7 +93,8 @@ export interface MemberProfile extends PublicUser {
 /**
  * A public handle: 3-30 chars, lower-case ascii or Arabic letters/digits plus
  * inner hyphens, with no leading or trailing hyphen. Kept in lockstep with the
- * `public.assign_username` trigger.
+ * `users_username_shape` check constraint and the `public.assign_username`
+ * trigger.
  */
 export const UsernameSchema = z
   .string()
@@ -94,12 +103,9 @@ export const UsernameSchema = z
   .pipe(
     z
       .string()
-      .min(3, 'المعرِّف قصير جدًا')
-      .max(30, 'المعرِّف طويل جدًا')
-      .regex(
-        /^[a-z0-9\u0621-\u064A][a-z0-9\u0621-\u064A-]*[a-z0-9\u0621-\u064A]$/,
-        'المعرِّف يقبل الحروف والأرقام والشرطة فقط'
-      )
+      .min(USERNAME_MIN_LENGTH, 'المعرِّف قصير جدًا')
+      .max(USERNAME_MAX_LENGTH, 'المعرِّف طويل جدًا')
+      .regex(USERNAME_PATTERN, 'المعرِّف يقبل الحروف والأرقام والشرطة فقط')
   );
 
 export const UpdateUsernameSchema = z.object({
@@ -109,7 +115,11 @@ export const UpdateUsernameSchema = z.object({
 export type UpdateUsernameInput = z.infer<typeof UpdateUsernameSchema>;
 
 /** Display name shown beside a member's avatar across the site. */
-export const ProfileNameSchema = z.string().trim().min(1, 'الاسم مطلوب').max(80, 'الاسم طويل جدًا');
+export const ProfileNameSchema = z
+  .string()
+  .trim()
+  .min(PROFILE_NAME_MIN_LENGTH, 'الاسم مطلوب')
+  .max(PROFILE_NAME_MAX_LENGTH, 'الاسم طويل جدًا');
 
 /**
  * The handles one render wants to know about (ADR-0192). A batch, not a stream:
@@ -192,7 +202,7 @@ export type UpdateNameInput = z.infer<typeof UpdateNameSchema>;
  * keeping it here makes the site, the app and the agent agree on one rule.
  * An empty value clears the bio (stored as null) rather than saving a blank.
  */
-export const ProfileBioSchema = z.string().trim().max(500, 'النبذة طويلة جدًا');
+export const ProfileBioSchema = z.string().trim().max(PROFILE_BIO_MAX_LENGTH, 'النبذة طويلة جدًا');
 
 export const UpdateBioSchema = z.object({
   bio: ProfileBioSchema,

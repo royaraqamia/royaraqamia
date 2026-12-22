@@ -31,19 +31,21 @@ export interface UserProfileRepository {
       username?: string;
       avatar_url?: string | null;
       bio?: string | null;
-      last_seen_at?: string | null;
       gender?: 'masculine' | 'feminine' | null;
     }
   ): Promise<void>;
+  /** Stamp the caller's own presence through the heartbeat RPC (#2733). */
+  touchLastSeen(): Promise<void>;
 }
 
 /**
  * The profile row is read and edited on the caller's client so RLS remains the
- * row boundary. `avatar_url` is the exception: it names an object in the shared
- * `avatars` bucket, so the column is server-owned (#2683) and that write goes
- * through the second, service-role client. Attempting it on the caller's
- * client would be refused by the column grant, and trusting a member-written
- * value would let its cleanup delete another member's object.
+ * row boundary. Two columns are server-owned: `avatar_url` names an object in
+ * the shared `avatars` bucket (#2683), and `username` is identity the handle
+ * editor writes through the server repository (#2733). Their writes go through
+ * the second, service-role client; the member's other fields stay on the
+ * session client. `last_seen_at` is not a profile edit either — it moves only
+ * through `public.touch_last_seen()`, which stamps `now()` for `auth.uid()`.
  */
 export function createUserProfileRepository(
   supabase: SupabaseClient<Database>,
@@ -116,19 +118,20 @@ export function createUserProfileRepository(
         name?: string | null;
         username?: string;
         bio?: string | null;
-        last_seen_at?: string | null;
         gender?: 'masculine' | 'feminine' | null;
       } = {};
       if (input.name !== undefined) updates.name = input.name;
       if (input.username !== undefined) updates.username = input.username;
       if (input.bio !== undefined) updates.bio = input.bio;
-      if (input.last_seen_at !== undefined) updates.last_seen_at = input.last_seen_at;
       if (input.gender !== undefined) updates.gender = input.gender;
 
-      if (input.avatar_url !== undefined) {
+      if (input.avatar_url !== undefined || input.username !== undefined) {
         const { error } = await admin
           .from('users')
-          .update({ ...updates, avatar_url: input.avatar_url })
+          .update({
+            ...updates,
+            ...(input.avatar_url !== undefined ? { avatar_url: input.avatar_url } : {}),
+          })
           .eq('id', id);
         if (error) throw error;
         return;
@@ -136,6 +139,11 @@ export function createUserProfileRepository(
 
       if (Object.keys(updates).length === 0) return;
       const { error } = await supabase.from('users').update(updates).eq('id', id);
+      if (error) throw error;
+    },
+
+    async touchLastSeen() {
+      const { error } = await supabase.rpc('touch_last_seen');
       if (error) throw error;
     },
   };

@@ -50,6 +50,26 @@ describe('SignupSchema', () => {
     expect(result.error?.issues[0]?.message).toContain('حرفين');
   });
 
+  it('rejects a name over 80 characters', () => {
+    const result = SignupSchema.safeParse({
+      name: 'a'.repeat(81),
+      email: 'test@example.com',
+      password: 'StrongP@ss1',
+    });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.message).toContain('طويل');
+  });
+
+  it('trims the name before storing it', () => {
+    const result = SignupSchema.safeParse({
+      name: '  Test User  ',
+      email: 'test@example.com',
+      password: 'StrongP@ss1',
+    });
+    expect(result.success).toBe(true);
+    expect(result.data?.name).toBe('Test User');
+  });
+
   it('rejects password without uppercase letter', () => {
     const result = SignupSchema.safeParse({
       name: 'Test User',
