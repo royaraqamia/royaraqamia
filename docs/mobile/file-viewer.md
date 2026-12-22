@@ -420,12 +420,13 @@ user-facing release note under `## Release note`.
   keeps the React viewer.
 - Preserve ADR-0246: no private chat bytes become persistent just to reach the native viewer; use a
   transient grant/stream for those items, and keep the existing web viewer intact for browsers and
-  fallback. Switch doors only after measured parity; do not delete the React viewer in this plan.
+  fallback. Keep the React viewer in this plan; any native-door regression restores `nativeDoors: false`.
   Implementation landed 2026-12-21: [file-viewer-phase-6.md](file-viewer-phase-6.md); the shared
-  capability/fixture table, Capacitor bridge and door hooks are in place with `nativeDoors: false`
-  until the owner's device parity pass. Emulator CI now proves the debug-only Capacitor bridge
-  harness opens the native viewer and cleans the transient cache; the physical signed-cookie shell
-  pass and door parity remain open: [device-tests.md](device-tests.md).
+  capability/fixture table, Capacitor bridge and door hooks are in place, and the owner enabled
+  `nativeDoors: true` on 2026-12-22 for the signed device pass. Emulator CI proves the debug-only
+  Capacitor bridge harness opens the native viewer and cleans the transient cache; door-by-door
+  device verification and the signed-cookie shell pass remain open:
+  [device-tests.md](device-tests.md).
 
 ## Evidence and gates
 

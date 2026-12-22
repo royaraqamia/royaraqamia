@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "notes": "One classification and capability table for the React viewer door and the Android native viewer bridge (ADR-0297 Phase 6). Both suites read this file: the web suite asserts `fileViewerKind`, the Kotlin suite asserts `ViewerFormat.classify` (using headerHex when present), the limits are asserted against the bridge constants, and the capability rows are the door's allow-list. `nativeDoors` stays false until the owner's device parity pass in docs/mobile/file-viewer-phase-6.md; the React viewer remains the browser and fallback renderer.",
-  "nativeDoors": false,
+  "notes": "One classification and capability table for the React viewer door and the Android native viewer bridge (ADR-0297 Phase 6). Both suites read this file: the web suite asserts `fileViewerKind`, the Kotlin suite asserts `ViewerFormat.classify` (using headerHex when present), the limits are asserted against the bridge constants, and the capability rows are the door's allow-list. The owner enabled `nativeDoors` on 2026-12-22 for the signed device pass in docs/mobile/file-viewer-phase-6.md; the React viewer remains the website, browser and fallback renderer.",
+  "nativeDoors": true,
   "limits": {
     "urlBytes": 268435456,
     "dataUrlChars": 16777216,

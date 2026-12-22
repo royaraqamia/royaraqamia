@@ -70,6 +70,7 @@ physical 16 KB hardware, real speaker/headphone background audio and PiP
 behaviour, codec/OEM quirks, the system chooser/installer/print spooler and
 TalkBack ergonomics. Those stay on the owner's short release checklist; routine
 viewer and bridge regressions are caught on every native pull request before
-the phone is needed. Product decisions (door-parity flag approval, queue
-reorder/subtitle delay, direct remote streaming, Play variant) remain owner
-decisions recorded in `docs/mobile/file-viewer.md`.
+the phone is needed. The owner approved enabling `nativeDoors` on 2026-12-22;
+door-by-door verification on the signed build remains. The queue reorder/
+subtitle delay, direct remote streaming and Play variant decisions remain
+owner decisions recorded in `docs/mobile/file-viewer.md`.

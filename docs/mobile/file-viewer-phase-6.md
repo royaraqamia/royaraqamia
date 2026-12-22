@@ -1,10 +1,10 @@
 # The device file viewer: Phase 6 report
 
 **Status:** Phase 6 convergence bridge and shared capability fixture landed
-2026-12-21. The bridge and door hooks are implemented, with the door switch
-kept closed (`nativeDoors: false`) until the owner's device parity pass; the
-React viewer remains the website and browser renderer and every fallback.
-Device, parity, privacy-cleanup and traffic gates remain open below. Decision:
+2026-12-21. The owner enabled the shared door switch (`nativeDoors: true`) on
+2026-12-22 for the signed device pass; the React viewer remains the website,
+browser and fallback renderer. Device verification of every door, privacy
+cleanup and traffic gates remain open below. Decision:
 [ADR-0297](../adr/0297-the-device-file-viewer-is-native-with-isolated-renderers.md).
 Work order: [file-viewer.md](file-viewer.md).
 
@@ -16,7 +16,7 @@ Work order: [file-viewer.md](file-viewer.md).
   optional magic `headerHex`, seven web-door capability rows with their allowed
   native kinds, the bridge size limits (`urlBytes` 256 MiB,
   `dataUrlChars` 16 MiB, `dataBytes` 8 MiB, `textBytes` 2 MiB), and the
-  `nativeDoors` parity switch (currently `false`). Cases cover raster images
+  `nativeDoors` parity switch (enabled 2026-12-22 after owner approval). Cases cover raster images
   (including the web-unsupported TIFF/HEIC and a text-poisoned `.png` that fails
   closed to native `UNKNOWN`), PDF, DOCX/XLSX/PPTX/ODS, Markdown/HTML/SVG, code
   and CSV, `.env`, MP3/MP4, APK and unknown binary bytes. The web fixture test
@@ -98,14 +98,16 @@ source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
 
 ## Open gates
 
-- **Door parity is not measured on a device.** `nativeDoors` stays `false` in
-  `shared/fixtures/file-viewer/capabilities.json`; the owner must compare each
-  supported door class (images, audio, video, PDF, Office document preview,
-  code/`.env`) between the React and native viewers on the reference device,
-  then flip the flag and re-run the gate with the owner's approval. Until then
-  every door stays on the React viewer by design. No web/browser behavior
-  changes. CI now covers API 26/28/35/36 and 16 KB emulator checks through
-  [device-tests.md](device-tests.md), including a debug-only bridge harness.
+- **Door parity verification remains the device gate.** `nativeDoors` is
+  enabled in `shared/fixtures/file-viewer/capabilities.json` by owner decision
+  (2026-12-22) so the signed device build exercises the native doors. The
+  owner still needs to compare each supported door class (images, audio, video,
+  PDF, Office document preview, code/`.env`) between the React and native
+  viewers on the reference device and report any regression; if one appears,
+  restore `nativeDoors: false` for that release while keeping the React fallback
+  path intact. No browser behavior changes. CI covers API 26/28/35/36 and 16 KB
+  emulator checks through [device-tests.md](device-tests.md), including a
+  debug-only bridge harness.
 - **Physical shell bridge pass still open.** CI's debug-only
   `BridgeHarnessActivity` loads `bridge-harness.html` through the localhost
   Capacitor server, proves `FileViewerPlugin` injection opens the native viewer and
