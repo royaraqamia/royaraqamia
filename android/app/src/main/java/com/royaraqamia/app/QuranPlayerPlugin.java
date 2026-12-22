@@ -76,6 +76,7 @@ public class QuranPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void loadSurah(PluginCall call) {
+        PlaybackNotifications.ensure(getActivity());
         int surah = intValue(call.getInt("surah"), 1);
         int ayah = intValue(call.getInt("ayah"), 1);
         double offset = doubleValue(call.getDouble("offset"), 0);
@@ -108,6 +109,7 @@ public class QuranPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void play(PluginCall call) {
+        PlaybackNotifications.ensure(getActivity());
         withController(call, (player, caller) -> {
             player.play();
             caller.resolve();

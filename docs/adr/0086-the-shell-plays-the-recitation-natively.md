@@ -98,6 +98,23 @@ screen, no media keys. The page could not fix either problem from inside the Web
   cache); the service, the notification and the controller are media3's and are covered by the
   on-device pass.
 
+## Amendment (2026-12-22): connection results keep the platform commands
+
+Both this session and the chat-audio session built their `onConnect` result by
+copying `MediaSession.Callback.super.onConnect(...)`. In media3 1.11.1 that
+legacy default carries `Player.Commands.EMPTY` and no session commands, so the
+controllers received only the custom commands appended by the callback: they
+could ask for a sura or clip to load, but `play`, `pause`, `seek` and the media
+notification's transport controls were unavailable. A page press could start a
+sura in the service and never receive a pause transition, and the notification
+could not hold the service in the foreground after the task closed.
+
+Both services now build their result through `PlaybackConnections.accept(...)`,
+which starts from the accepted defaults for that controller, adds the app's own
+custom commands only for this app's controller, and keeps the default player
+commands. `PlaybackConnectionsTest` checks both sides, and the existing source
+tests refuse a return to the legacy default.
+
 ## Amendment (2026-10-27, #626): the controller is built on the main looper
 
 `MediaController` asserts on every call that it is on the looper it was built on. Capacitor invokes

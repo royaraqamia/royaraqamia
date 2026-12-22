@@ -117,7 +117,7 @@ export function ChatAudioBar({
  * (the sheet renders its own copy above its composer).
  */
 export function ChatAudioFloat() {
-  const { track, bubbleVisible } = useChatAudio();
+  const { track, status, bubbleVisible } = useChatAudio();
   const panelOpen = useAssistantPanelOpen();
   const owner = useAudioFocusOwner();
   const { state: recitation } = useQuranPlayer();
@@ -125,10 +125,10 @@ export function ChatAudioFloat() {
   // One sound, one bar. The recitation's surfaces own the floor while it holds
   // the sound; a chat clip owns it when it claimed the sound or when there is no
   // claim yet (a restored page). A recitation still starting counts as playing,
-  // before its claim lands.
+  // before its claim lands. A failed clip stays in its bubble for retry.
   if (owner === 'recitation') return null;
   if (recitation.status === 'playing' || recitation.status === 'loading') return null;
-  if (!track || bubbleVisible || panelOpen) return null;
+  if (!track || status === 'error' || bubbleVisible || panelOpen) return null;
   return <FixedChatAudioFloat track={track} />;
 }
 
@@ -138,12 +138,12 @@ export function ChatAudioFloat() {
  * line below it.
  */
 export function ChatAudioInline({ onJump }: { onJump: (track: ChatAudioTrack) => void }) {
-  const { track, bubbleVisible } = useChatAudio();
+  const { track, status, bubbleVisible } = useChatAudio();
   const owner = useAudioFocusOwner();
   const { state: recitation } = useQuranPlayer();
   if (owner === 'recitation') return null;
   if (recitation.status === 'playing' || recitation.status === 'loading') return null;
-  if (!track || bubbleVisible) return null;
+  if (!track || status === 'error' || bubbleVisible) return null;
 
   return (
     <div className="shrink-0 border-t border-border/40 px-3 py-2">

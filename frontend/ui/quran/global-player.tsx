@@ -23,14 +23,15 @@ import { readerSurahFromPath } from './route';
 export function GlobalPlayer() {
   const pathname = usePathname();
   const { state } = useQuranPlayer();
-  const { track, status } = useChatAudio();
+  const { track: chatTrack, status: chatStatus } = useChatAudio();
   const owner = useAudioFocusOwner();
+  const chatActive = chatTrack !== null && chatStatus !== 'error';
 
-  if (owner === 'chat') return null;
-  if (status === 'playing' || status === 'loading') return null;
+  if (owner === 'chat' && chatActive) return null;
+  if (chatStatus === 'playing' || chatStatus === 'loading') return null;
   // A loaded but paused chat clip is still the member's current sound; without
   // a claim (a restored page) it is the one the bar should not cover.
-  if (owner === null && track !== null) return null;
+  if (owner === null && chatActive) return null;
   if (state.surah === null) return null;
   if (readerSurahFromPath(pathname) === state.surah) return null;
 

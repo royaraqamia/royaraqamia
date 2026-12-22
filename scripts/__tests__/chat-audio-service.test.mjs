@@ -99,6 +99,13 @@ function pluginMethods(text) {
 const withoutComments = (text) => text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/[^\n]*/g, '');
 
 describe('the chat audio controller’s thread', () => {
+  it('connects controllers with the platform commands and the chat custom commands', () => {
+    const connect = bodyOf(SERVICE, 'public MediaSession.ConnectionResult onConnect(');
+    expect(connect).toContain('PlaybackConnections.accept(');
+    expect(connect).not.toContain('super.onConnect');
+    expect(connect).not.toContain('Player.Commands.EMPTY');
+  });
+
   it('touches the controller from a plugin method only inside a main post', () => {
     const offenders = [];
     for (const method of pluginMethods(PLUGIN)) {

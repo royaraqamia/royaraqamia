@@ -22,10 +22,10 @@ import androidx.media3.session.DefaultMediaNotificationProvider;
 import androidx.media3.session.MediaSession;
 import androidx.media3.session.MediaSessionService;
 import androidx.media3.session.SessionCommand;
-import androidx.media3.session.SessionCommands;
 import androidx.media3.session.SessionResult;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
+import com.google.common.util.concurrent.SettableFuture;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -115,18 +115,12 @@ public class ChatAudioPlaybackService extends MediaSessionService {
             MediaSession session,
             MediaSession.ControllerInfo controller
         ) {
-            MediaSession.ConnectionResult accepted = MediaSession.Callback.super.onConnect(
+            return PlaybackConnections.accept(
+                ChatAudioPlaybackService.this,
                 session,
-                controller
+                controller,
+                CUSTOM_ACTIONS
             );
-            SessionCommands.Builder commands = accepted.availableSessionCommands.buildUpon();
-            for (String action : CUSTOM_ACTIONS) {
-                commands.add(new SessionCommand(action, Bundle.EMPTY));
-            }
-            return new MediaSession.ConnectionResult.AcceptedResultBuilder(session)
-                .setAvailableSessionCommands(commands.build())
-                .setAvailablePlayerCommands(accepted.availablePlayerCommands)
-                .build();
         }
 
         @Override
@@ -195,17 +189,27 @@ public class ChatAudioPlaybackService extends MediaSessionService {
                 new SessionResult(SessionResult.RESULT_ERROR_BAD_VALUE)
             );
         }
+        SettableFuture<SessionResult> result = SettableFuture.create();
         main.post(() -> {
-            queue = next;
-            int index = Math.min(Math.max(args.getInt("index", 0), 0), next.size() - 1);
-            long position = Math.max(args.getLong("positionMs", 0), 0);
-            player.setMediaItems(buildItems(next), index, position);
-            player.prepare();
-            // Loading is not playing: the viewer opens a clip paused, exactly as
-            // the browser's `<audio controls>` does. The page's play press —
-            // or the notification's — starts it.
+            try {
+                if (player == null) {
+                    result.set(new SessionResult(SessionResult.RESULT_ERROR_INVALID_STATE));
+                    return;
+                }
+                queue = next;
+                int index = Math.min(Math.max(args.getInt("index", 0), 0), next.size() - 1);
+                long position = Math.max(args.getLong("positionMs", 0), 0);
+                player.setMediaItems(buildItems(next), index, position);
+                player.prepare();
+                // Loading is not playing: the viewer opens a clip paused, exactly as
+                // the browser's `<audio controls>` does. The page's play press —
+                // or the notification's — starts it.
+                result.set(new SessionResult(SessionResult.RESULT_SUCCESS));
+            } catch (Exception failure) {
+                result.set(new SessionResult(SessionResult.RESULT_ERROR_IO));
+            }
         });
-        return Futures.immediateFuture(new SessionResult(SessionResult.RESULT_SUCCESS));
+        return result;
     }
 
     /**

@@ -196,6 +196,13 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
     setTrackState(next);
   }, []);
 
+  const failPlayback = useCallback(() => {
+    // A failed clip is not holding the sound: release focus so the recitation's
+    // controls and its float are not hidden behind a dead chat track.
+    releaseAudioFocus('chat');
+    commit({ ...playbackRef.current, status: 'error' });
+  }, [commit]);
+
   const clearNativeAttempt = useCallback(() => {
     const attempt = nativeAttemptRef.current;
     if (!attempt) return;
@@ -306,6 +313,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
     });
     audio.addEventListener('error', () => {
       if (!trackRef.current || audioId.current !== trackRef.current.attachment.id) return;
+      releaseAudioFocus('chat');
       commit({ ...playbackRef.current, status: 'error' });
     });
 
@@ -416,6 +424,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         speed: state.speed,
         peaks: playbackRef.current.peaks,
       });
+      if (state.status === 'error') releaseAudioFocus('chat');
       if (
         state.status === 'playing' &&
         durationMs > 0 &&
@@ -492,7 +501,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         await nativeRef.current?.play();
       } catch {
         if (!trackRef.current) return;
-        commit({ ...playbackRef.current, status: 'error' });
+        failPlayback();
       }
       return;
     }
@@ -502,9 +511,9 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       await audio.play();
     } catch {
       if (!trackRef.current) return;
-      commit({ ...playbackRef.current, status: 'error' });
+      failPlayback();
     }
-  }, [commit]);
+  }, [failPlayback]);
 
   const play = useCallback(
     async (next: ChatAudioTrack): Promise<void> => {
@@ -599,7 +608,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         if (at !== generation.current) return;
         if (!source) {
           engineRef.current = 'none';
-          commit({ ...playbackRef.current, status: 'error' });
+          failPlayback();
           return;
         }
         const audio = element();
@@ -616,7 +625,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         } catch {
           if (at !== generation.current) return;
           engineRef.current = 'none';
-          commit({ ...playbackRef.current, status: 'error' });
+          failPlayback();
           return;
         }
         void ensurePeaks(source, next.attachment.id, at);
@@ -696,7 +705,17 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
 
       await startBrowser(signedFallbackUrl);
     },
-    [attachNative, clearLocal, clearNativeAttempt, commit, element, ensurePeaks, resume, setTrack]
+    [
+      attachNative,
+      clearLocal,
+      clearNativeAttempt,
+      commit,
+      element,
+      ensurePeaks,
+      failPlayback,
+      resume,
+      setTrack,
+    ]
   );
 
   const toggle = useCallback(() => {
