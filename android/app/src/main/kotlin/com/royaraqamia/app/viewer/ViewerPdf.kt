@@ -643,7 +643,7 @@ private fun PdfDocumentContent(
                     enabled = currentPage > 0,
                 ) {
                     Text(
-                        text = "\\u2039",
+                        text = "\u2039",
                         modifier = Modifier.semantics { contentDescription = previousLabel },
                     )
                 }
@@ -661,14 +661,14 @@ private fun PdfDocumentContent(
                     enabled = currentPage < session.pageCount - 1,
                 ) {
                     Text(
-                        text = "\\u203a",
+                        text = "\u203a",
                         modifier = Modifier.semantics { contentDescription = nextLabel },
                     )
                 }
                 Spacer(Modifier.weight(1f))
                 TextButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
                     Text(
-                        text = "\\u2212",
+                        text = "\u2212",
                         modifier = Modifier.semantics { contentDescription = zoomOutLabel },
                     )
                 }
