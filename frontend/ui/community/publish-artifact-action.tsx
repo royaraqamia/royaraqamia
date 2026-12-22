@@ -9,7 +9,7 @@ import { useSession } from '@/frontend/state/session-provider';
 import { Button } from '@/frontend/ui/primitives/button';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
-import { PostComposerDialog } from './post-composer-dialog';
+import { PostComposerDialog } from './post-composer-dialog-lazy';
 import type { ArtifactPostDraftResponse } from '@/shared/contracts/community';
 import type { PostSourceKind } from '@/shared/contracts/blogpress';
 

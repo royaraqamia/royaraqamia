@@ -94,22 +94,22 @@ describe('ComposeFab', () => {
     expect(mocks.push).not.toHaveBeenCalled();
   });
 
-  it('opens the composer for signed-in users', () => {
+  it('opens the composer for signed-in users', async () => {
     mocks.user = { id: 'u1' };
     render(<ComposeFab />);
 
     fireEvent.click(screen.getByRole('button', { name: 'إضافة منشور جديد' }));
 
-    expect(screen.getByText('composer')).toBeInTheDocument();
+    expect(await screen.findByText('composer')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('keeps a saved draft reachable through a toast action', () => {
+  it('keeps a saved draft reachable through a toast action', async () => {
     mocks.user = { id: 'u1' };
     render(<ComposeFab />);
 
     fireEvent.click(screen.getByRole('button', { name: 'إضافة منشور جديد' }));
-    fireEvent.click(screen.getByRole('button', { name: 'save draft' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'save draft' }));
 
     expect(mocks.toastSuccess).toHaveBeenCalledWith(
       'تمَّ حفظ المسودَّة',
@@ -127,6 +127,6 @@ describe('ComposeFab', () => {
       postId: 'draft-1',
       initialBody: 'مسودة محفوظة',
     });
-    expect(screen.getByText('composer')).toBeInTheDocument();
+    expect(await screen.findByText('composer')).toBeInTheDocument();
   });
 });
