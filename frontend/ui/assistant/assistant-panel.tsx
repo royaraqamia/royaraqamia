@@ -207,6 +207,9 @@ export function AssistantPanel({
   const [forwardMessages, setForwardMessages] = useState<ChatMessage[] | null>(null);
   /** The thread the bootstrap has settled on, readable without re-running it. */
   const threadIdRef = useRef<string | null>(null);
+  /** The identity this render belongs to, so a late answer cannot cross accounts. */
+  const identityRef = useRef(identity);
+  identityRef.current = identity;
   /** One `shown` event per open, even when an effect re-runs. */
   const shownRef = useRef<string | null>(null);
   /** Concurrent first sends share one thread rather than racing two POSTs. */
@@ -450,13 +453,19 @@ export function AssistantPanel({
     }
 
     setFailure(null);
+    const requestIdentity = identity;
     // The panel is mounted for the life of the app, not of this effect. A
     // re-render can clean the effect up mid-read; cancelling the answer then
     // would leave the first screen loading forever while the dedupe key below
     // refuses to ask again. Keep the answer instead.
     void getChatAssistant({ opening: true })
       .then(async (state) => {
+        if (identityRef.current !== requestIdentity) return;
         setPreState({ available: state.available, allowance: state.allowance });
+        // A fresh device has no remembered id: the server still names the
+        // member's existing general-assistant thread, so the panel recovers the
+        // conversation instead of drawing the empty first screen over it.
+        if (!threadIdRef.current && state.threadId) rememberThread(state.threadId);
         // Keep the offline face until the remembered thread has actually been
         // re-read, so reconnecting cannot flip a cached open to a failure for
         // the frame the refresh is in flight.
@@ -464,6 +473,7 @@ export function AssistantPanel({
         setOfflineOpen(false);
       })
       .catch((error: unknown) => {
+        if (identityRef.current !== requestIdentity) return;
         // Offline is not a failed conversation: keep the cached page (or the
         // first screen when there is none) and let the composer say why it is
         // quiet, rather than painting the retry error over data the device has.

@@ -704,6 +704,7 @@ data class ChatAssistantStateResponse(
     val success: Boolean,
     val available: Boolean? = null,
     val allowance: ChatAssistantStateResponseAllowance? = null,
+    val threadId: String? = null,
     val error: String? = null,
 )
 
