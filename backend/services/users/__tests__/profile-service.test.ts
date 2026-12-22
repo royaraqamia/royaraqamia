@@ -24,10 +24,11 @@ function createService(overrides?: {
   const updateProfile = overrides?.updateError
     ? vi.fn().mockRejectedValue(overrides.updateError)
     : vi.fn().mockResolvedValue(undefined);
+  const touchLastSeen = vi.fn().mockResolvedValue(undefined);
   const getById = vi
     .fn()
     .mockResolvedValue(overrides?.profile === undefined ? { avatar_url: null } : overrides.profile);
-  const profiles = { updateProfile, getById } as unknown as UserProfileRepository;
+  const profiles = { updateProfile, touchLastSeen, getById } as unknown as UserProfileRepository;
   const publicUsers = {
     getByUsername: vi.fn().mockResolvedValue(overrides?.existing ?? null),
   } as unknown as PublicUsersRepository;
@@ -41,6 +42,7 @@ function createService(overrides?: {
   return {
     service: new ProfileService({ profiles, publicUsers, avatars }),
     updateProfile,
+    touchLastSeen,
     getById,
     publicUsers,
     avatars,
@@ -113,15 +115,12 @@ describe('ProfileService.updateName', () => {
 });
 
 describe('ProfileService.touchLastSeen', () => {
-  it('writes only the caller’s own last-seen column', async () => {
-    const { service, updateProfile } = createService();
+  it('stamps the caller through the heartbeat RPC', async () => {
+    const { service, touchLastSeen, updateProfile } = createService();
 
-    await expect(service.touchLastSeen('u-1')).resolves.toBeUndefined();
-    expect(updateProfile).toHaveBeenCalledTimes(1);
-    const [userId, input] = updateProfile.mock.calls[0] as [string, { last_seen_at: string }];
-    expect(userId).toBe('u-1');
-    expect(Object.keys(input)).toEqual(['last_seen_at']);
-    expect(Number.isNaN(Date.parse(input.last_seen_at))).toBe(false);
+    await expect(service.touchLastSeen()).resolves.toBeUndefined();
+    expect(touchLastSeen).toHaveBeenCalledTimes(1);
+    expect(updateProfile).not.toHaveBeenCalled();
   });
 });
 

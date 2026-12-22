@@ -57,11 +57,11 @@ export class ProfileService {
 
   /**
    * Stamp the caller's last seen. A foreground heartbeat, not a profile edit:
-   * it writes one column on the caller's own row (ADR 0212), so there is no
-   * normalization, cache invalidation or uniqueness rule around it.
+   * the RPC stamps `now()` on the `auth.uid()` row (ADR 0212, #2733), so there
+   * is no normalization, cache invalidation or uniqueness rule around it.
    */
-  async touchLastSeen(userId: string): Promise<void> {
-    await this.deps.profiles.updateProfile(userId, { last_seen_at: new Date().toISOString() });
+  async touchLastSeen(): Promise<void> {
+    await this.deps.profiles.touchLastSeen();
   }
 
   /** Set the caller's own wording for their presence line (ADR 0249). */

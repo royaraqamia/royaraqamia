@@ -5124,6 +5124,7 @@ export type Database = {
         Args: { p_results: Json };
         Returns: number;
       };
+      touch_last_seen: { Args: never; Returns: undefined };
       touch_mcp_catalog_probe_queue: {
         Args: {
           p_next_probe_at?: string | null;

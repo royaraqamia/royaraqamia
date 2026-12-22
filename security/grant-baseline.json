@@ -435,19 +435,11 @@
           "anon": [],
           "authenticated": ["UPDATE"]
         },
-        "last_seen_at": {
-          "anon": [],
-          "authenticated": ["UPDATE"]
-        },
         "name": {
           "anon": [],
           "authenticated": ["UPDATE"]
         },
         "timezone": {
-          "anon": [],
-          "authenticated": ["UPDATE"]
-        },
-        "username": {
           "anon": [],
           "authenticated": ["UPDATE"]
         }

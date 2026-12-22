@@ -515,6 +515,12 @@ columns: `authenticated` cannot write either storage reference, the member's oth
 assistant columns stay writable, and `service_role` keeps the server's write path. It is unrun
 locally like the rest; its `plan(23)` count needs `supabase test db` on the replay stack to confirm.
 
+`profile_column_bounds_test.sql` (#2733) covers the database boundary for the member-writable
+profile columns: `authenticated` has no UPDATE on `username` or `last_seen_at`, the profile
+constraints refuse an invalid handle, an over-long name or bio, a valid name and bio still save,
+the heartbeat RPC stamps `now()` for `auth.uid()` only, and `service_role` still writes a valid
+handle. Its `plan(32)` count needs `supabase test db` on the replay stack to confirm.
+
 ## Worth adding next
 
 - Positive paths: an allowlisted Admin can insert, update and delete a certificate

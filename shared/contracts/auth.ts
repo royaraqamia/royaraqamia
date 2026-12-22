@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PROFILE_NAME_MAX_LENGTH } from './users-constants';
 
 export const LoginSchema = z.object({
   email: z.string().email('البريد الإلكتروني غير صحيح'),
@@ -6,7 +7,11 @@ export const LoginSchema = z.object({
 });
 
 export const SignupSchema = z.object({
-  name: z.string().min(2, 'الاسم يجب أن يكون حرفين على الأقل'),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'الاسم يجب أن يكون حرفين على الأقل')
+    .max(PROFILE_NAME_MAX_LENGTH, 'الاسم طويل جدًا'),
   email: z.string().email('البريد الإلكتروني غير صحيح'),
   password: z
     .string()

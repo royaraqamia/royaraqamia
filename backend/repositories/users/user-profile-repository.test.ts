@@ -9,14 +9,16 @@ function makeClient() {
   const insert = vi.fn().mockResolvedValue({ error: null });
   const eq = vi.fn().mockResolvedValue({ error: null });
   const update = vi.fn().mockReturnValue({ eq });
+  const rpc = vi.fn().mockResolvedValue({ error: null });
   const from = vi.fn().mockReturnValue({ upsert, insert, update });
   return {
-    client: { from } as unknown as SupabaseClient<Database>,
+    client: { from, rpc } as unknown as SupabaseClient<Database>,
     from,
     upsert,
     insert,
     update,
     eq,
+    rpc,
     maybeSingle,
   };
 }
@@ -136,5 +138,38 @@ describe('createUserProfileRepository.updateProfile', () => {
 
     expect(admin.update).toHaveBeenCalledWith({ avatar_url: null });
     expect(session.update).not.toHaveBeenCalled();
+  });
+
+  it('writes username through the service-role client (#2733)', async () => {
+    const session = makeClient();
+    const admin = makeClient();
+    const repository = createUserProfileRepository(session.client, admin.client);
+
+    await repository.updateProfile('u-1', { username: 'ahmad' });
+
+    expect(admin.update).toHaveBeenCalledWith({ username: 'ahmad' });
+    expect(admin.eq).toHaveBeenCalledWith('id', 'u-1');
+    expect(session.update).not.toHaveBeenCalled();
+  });
+});
+
+describe('createUserProfileRepository.touchLastSeen', () => {
+  it('calls the heartbeat RPC on the caller client', async () => {
+    const session = makeClient();
+    const admin = makeClient();
+    const repository = createUserProfileRepository(session.client, admin.client);
+
+    await repository.touchLastSeen();
+
+    expect(session.rpc).toHaveBeenCalledWith('touch_last_seen');
+    expect(admin.rpc).not.toHaveBeenCalled();
+  });
+
+  it('rethrows a failed heartbeat', async () => {
+    const session = makeClient();
+    session.rpc.mockResolvedValue({ error: { code: '42501' } });
+    const repository = createUserProfileRepository(session.client);
+
+    await expect(repository.touchLastSeen()).rejects.toMatchObject({ code: '42501' });
   });
 });
