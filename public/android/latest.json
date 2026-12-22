@@ -1,11 +1,11 @@
 {
-  "versionCode": 21900,
-  "versionName": "1.19.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.19.0.apk",
-  "sha256": "cd4810c4b1a9e74ba34b6295d259ce6d1d82357653f67074a4d098ec01a1b4c8",
-  "sizeBytes": 34684829,
+  "versionCode": 22000,
+  "versionName": "1.20.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.0.apk",
+  "sha256": "974de0c48cd0301822a78291b0c73f293b54df5e3a0b475eab64a1b3e639bf54",
+  "sizeBytes": 34687348,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "تحسين: تحسينات عامة في الأداء والاستقرار.",
+  "notes": "إصلاح: أصلحنا أزرار التنقل والتكبير في عارض PDF وأعدنا زر خيارات العارض.",
   "releasedAt": "2026-12-22"
 }
