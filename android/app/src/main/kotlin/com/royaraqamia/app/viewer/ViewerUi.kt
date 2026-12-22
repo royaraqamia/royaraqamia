@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
@@ -719,6 +720,22 @@ fun ViewerContentScreen(
     }
 
     fun requestSaveEnvAs(file: ViewerFile, text: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            scope.launch {
+                val saved =
+                    withContext(Dispatchers.IO) {
+                        ViewerFiles.saveEnvToDownloads(context, file.displayName, text)
+                    }
+                if (saved != null) {
+                    cancelEnvEdit()
+                    onReplaced(file.uri, saved, file.displayName, text)
+                    onNotice(context.getString(R.string.viewer_env_saved_as))
+                } else {
+                    onNotice(context.getString(R.string.viewer_save_failed))
+                }
+            }
+            return
+        }
         val intent =
             Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)

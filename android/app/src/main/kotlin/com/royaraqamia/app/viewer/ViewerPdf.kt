@@ -20,6 +20,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -89,6 +91,7 @@ import io.legere.pdfiumandroid.PdfiumCore
 import java.io.Closeable
 import java.io.FileNotFoundException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -661,52 +664,56 @@ private fun PdfDocumentContent(
                         .padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                val previousLabel = vstr(R.string.viewer_previous)
-                val nextLabel = vstr(R.string.viewer_next)
-                val zoomOutLabel = vstr(R.string.viewer_pdf_zoom_out)
-                val zoomInLabel = vstr(R.string.viewer_pdf_zoom_in)
-                TextButton(
-                    onClick = { jumpToPage(currentPage - 1) },
-                    enabled = currentPage > 0,
-                ) {
+                    val previousLabel = vstr(R.string.viewer_previous)
+                    val nextLabel = vstr(R.string.viewer_next)
+                    val zoomOutLabel = vstr(R.string.viewer_pdf_zoom_out)
+                    val zoomInLabel = vstr(R.string.viewer_pdf_zoom_in)
+                    IconButton(
+                        onClick = { jumpToPage(currentPage - 1) },
+                        enabled = currentPage > 0,
+                    ) {
+                        Text(
+                            text = "\u2039",
+                            modifier = Modifier.semantics { contentDescription = previousLabel },
+                        )
+                    }
                     Text(
-                        text = "\u2039",
-                        modifier = Modifier.semantics { contentDescription = previousLabel },
+                        text = vstr(
+                            R.string.viewer_pdf_page,
+                            (currentPage + 1).toString(),
+                            session.pageCount.toString(),
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
                     )
-                }
-                Text(
-                    text = vstr(
-                        R.string.viewer_pdf_page,
-                        (currentPage + 1).toString(),
-                        session.pageCount.toString(),
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                )
-                TextButton(
-                    onClick = { jumpToPage(currentPage + 1) },
-                    enabled = currentPage < session.pageCount - 1,
-                ) {
-                    Text(
-                        text = "\u203a",
-                        modifier = Modifier.semantics { contentDescription = nextLabel },
-                    )
-                }
-                Spacer(Modifier.weight(1f))
-                TextButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
-                    Text(
-                        text = "\u2212",
-                        modifier = Modifier.semantics { contentDescription = zoomOutLabel },
-                    )
-                }
-                TextButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3f) }) {
-                    Text(
-                        text = "+",
-                        modifier = Modifier.semantics { contentDescription = zoomInLabel },
-                    )
-                }
-                    TextButton(onClick = { toolsOpen = true }) {
-                        Text(vstr(R.string.viewer_more))
+                    IconButton(
+                        onClick = { jumpToPage(currentPage + 1) },
+                        enabled = currentPage < session.pageCount - 1,
+                    ) {
+                        Text(
+                            text = "\u203a",
+                            modifier = Modifier.semantics { contentDescription = nextLabel },
+                        )
+                    }
+                    Spacer(Modifier.weight(1f))
+                    IconButton(onClick = { zoom = (zoom - 0.25f).coerceAtLeast(0.5f) }) {
+                        Text(
+                            text = "\u2212",
+                            modifier = Modifier.semantics { contentDescription = zoomOutLabel },
+                        )
+                    }
+                    IconButton(onClick = { zoom = (zoom + 0.25f).coerceAtMost(3f) }) {
+                        Text(
+                            text = "+",
+                            modifier = Modifier.semantics { contentDescription = zoomInLabel },
+                        )
+                    }
+                    TextButton(
+                        onClick = { toolsOpen = true },
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                    ) {
+                        Text(vstr(R.string.viewer_more), maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -1106,8 +1113,11 @@ private fun PdfPageImage(
     night: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var bitmap by remember(session, page, widthPx, rotation, night) { mutableStateOf<Bitmap?>(null) }
+    var bitmap by remember(session, page, rotation, night) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(session, page, widthPx, rotation, night) {
+        // Keep the previous page visible while pinch gestures settle, then
+        // render the final width once instead of flashing the loading state.
+        if (bitmap != null) delay(90)
         bitmap = session.renderPage(page, widthPx, rotation, night)
     }
     DisposableEffect(bitmap) {

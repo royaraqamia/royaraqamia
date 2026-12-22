@@ -28,8 +28,9 @@ Work order: [file-viewer.md](file-viewer.md).
   maps only supported web kinds, resolves relative media URLs to absolute
   `http(s)`, refuses credentials and non-web schemes, enforces URL/data limits,
   and calls the `FileViewer` plugin once with `{ fileName, mimeType, byteSize,
-source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
-  returns `false`, leaving the React viewer fallback in place. A tiny
+source }`. A bounded cached `blob:` file is read into a data URL within the
+  bridge data limits; larger blobs, errors, plugin absence and staged-composer
+  blob sources return `false`, leaving the React viewer fallback in place. A tiny
   `native-viewer-door.ts` check keeps browsers synchronous without importing the
   capability table and lazy-loads the helper only in the shell, so route
   first-load budgets are unchanged.

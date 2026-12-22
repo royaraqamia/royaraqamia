@@ -1,8 +1,12 @@
 package com.royaraqamia.app.viewer
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import java.io.ByteArrayOutputStream
 import java.io.FileNotFoundException
@@ -276,6 +280,45 @@ object ViewerFiles {
         } catch (_: Exception) {
             deleteTarget(context, targetUri)
             false
+        }
+    }
+
+    /** Saves an `.env` copy in Downloads with its exact name on Android 10+. */
+    fun saveEnvToDownloads(context: Context, displayName: String, text: String): String? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
+        val resolver = context.contentResolver
+        val values =
+            ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+        val uri =
+            try {
+                resolver.insert(
+                    MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    values,
+                )
+            } catch (_: Exception) {
+                null
+            } ?: return null
+        return try {
+            val output = resolver.openOutputStream(uri) ?: error("no output stream")
+            output.use {
+                it.write(text.toByteArray(Charsets.UTF_8))
+                it.flush()
+            }
+            resolver.update(
+                uri,
+                ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) },
+                null,
+                null,
+            )
+            uri.toString()
+        } catch (_: Exception) {
+            runCatching { resolver.delete(uri, null, null) }
+            null
         }
     }
 
