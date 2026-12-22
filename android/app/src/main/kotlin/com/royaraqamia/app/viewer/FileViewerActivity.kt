@@ -1231,6 +1231,8 @@ class FileViewerActivity : ComponentActivity() {
                         truncated = false,
                         sizeBytes = bytes,
                         loadError = null,
+                        sourceHost = null,
+                        sourceOffline = false,
                     )
                 } else {
                     file

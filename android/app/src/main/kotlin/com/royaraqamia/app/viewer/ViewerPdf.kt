@@ -838,8 +838,9 @@ private fun PdfDocumentContent(
                     ) {
                         Text(
                             vstr(
-                                if (fitPage) R.string.viewer_pdf_fit_page
-                                else R.string.viewer_pdf_fit_width
+                                // The menu names the action, not the current mode.
+                                if (fitPage) R.string.viewer_pdf_fit_width
+                                else R.string.viewer_pdf_fit_page
                             )
                         )
                     }

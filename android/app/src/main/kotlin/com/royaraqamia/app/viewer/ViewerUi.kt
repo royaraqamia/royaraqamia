@@ -764,6 +764,12 @@ fun ViewerContentScreen(
 
     fun saveEnvDraft(file: ViewerFile) {
         if (saving) return
+        // A remote download lives only in the transient cache; editing it must
+        // land in Downloads with its exact name rather than rewriting that copy.
+        if (file.sourceHost != null) {
+            requestSaveEnvAs(file, envDraft)
+            return
+        }
         saving = true
         scope.launch {
             try {
@@ -826,14 +832,49 @@ fun ViewerContentScreen(
         val window = activity?.window
         if (window != null) {
             val controller = WindowCompat.getInsetsController(window, view)
+            val bars = WindowInsetsCompat.Type.statusBars() or
+                WindowInsetsCompat.Type.navigationBars()
             if (hideSystemBars) {
                 controller.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                controller.hide(WindowInsetsCompat.Type.systemBars())
+                controller.hide(bars)
+                // Realme/ColorOS 3-button navigation keeps the bar on the
+                // compat controller alone; the legacy immersive flags hide it.
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    window.decorView.systemUiVisibility or
+                        android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                        android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                        android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                        android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                        android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                        android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             } else {
-                controller.show(WindowInsetsCompat.Type.systemBars())
+                controller.show(bars)
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    window.decorView.systemUiVisibility and
+                        (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+                            .inv()
             }
-            onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
+            onDispose {
+                controller.show(bars)
+                @Suppress("DEPRECATION")
+                window.decorView.systemUiVisibility =
+                    window.decorView.systemUiVisibility and
+                        (android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                            android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or
+                            android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                            android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                            android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                            android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+                            .inv()
+            }
         } else {
             onDispose {}
         }
