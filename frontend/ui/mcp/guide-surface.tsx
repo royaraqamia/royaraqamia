@@ -1,6 +1,7 @@
 import '@/app/mcp/app.css';
 
 import { CodeSnippet } from '@/frontend/ui/mcp/code-snippet';
+import { InlineCode } from '@/frontend/ui/shared/inline-code';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 
 /**
@@ -70,8 +71,8 @@ export function McpGuideSurface({ serverUrl }: { serverUrl: string }) {
 
         <StepCard id="opencode" step={3} title="OpenCode">
           <p>
-            أضِف الخادم إلى ملف <code className="font-mono">opencode.json</code> في مجلد المشروع (أو
-            الإعدادات العامة):
+            أضِف الخادم إلى ملف <InlineCode>opencode.json</InlineCode> في مجلد المشروع (أو الإعدادات
+            العامة):
           </p>
           <CodeSnippet
             copyLabel="نسخ تكوين OpenCode"
@@ -97,7 +98,7 @@ export function McpGuideSurface({ serverUrl }: { serverUrl: string }) {
             copyLabel="نسخ أمر Codex"
           />
           <p>
-            أو أضِف الخادم يدويًا إلى ملف <code className="font-mono">~/.codex/config.toml</code>:
+            أو أضِف الخادم يدويًا إلى ملف <InlineCode>~/.codex/config.toml</InlineCode>:
           </p>
           <CodeSnippet
             label="التَّكوين النَّاتِج"
