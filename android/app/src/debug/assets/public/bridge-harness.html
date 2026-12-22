@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>FileViewer bridge harness</title>
+  </head>
+  <body>
+    <p id="status">Bridge harness loading</p>
+    <script>
+      (function () {
+        var attempts = 0;
+        function attempt() {
+          attempts += 1;
+          try {
+            var cap = window.Capacitor;
+            var plugin = cap && cap.Plugins && cap.Plugins.FileViewer;
+            if (plugin && typeof plugin.open === 'function') {
+              document.getElementById('status').textContent = 'Opening via bridge';
+              plugin
+                .open({
+                  fileName: 'bridge-harness.txt',
+                  mimeType: 'text/plain',
+                  byteSize: 34,
+                  source: { type: 'text', value: 'Bridge text sample from harness' },
+                })
+                .then(function () {
+                  document.getElementById('status').textContent = 'Bridge opened';
+                })
+                .catch(function (error) {
+                  document.getElementById('status').textContent = 'Bridge error: ' + error;
+                });
+              return;
+            }
+          } catch (error) {
+            document.getElementById('status').textContent = 'Harness error: ' + error;
+          }
+          if (attempts < 100) setTimeout(attempt, 150);
+        }
+        setTimeout(attempt, 200);
+      })();
+    </script>
+  </body>
+</html>

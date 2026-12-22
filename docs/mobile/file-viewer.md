@@ -406,7 +406,8 @@ user-facing release note under `## Release note`.
   URL and offline download round-trip; universal Open-with toggle verified on/off; remove/disable
   nothing existing; adb-free evidence recorded; Arabic release note present; all relevant repo
   gates green. Implementation landed 2026-12-21: [file-viewer-phase-5.md](file-viewer-phase-5.md);
-  entry-point, remote-round-trip, print, input/accessibility, baseline-profile and release-size
+  emulator CI covers Settings/Open link and a loopback remote/offline-shelf round-trip, while
+  real-caller entry-point, print spooler, input/accessibility, baseline-profile and release-size
   device gates remain open.
 
 ### Phase 6 — Convergence with the in-app web viewer (follow-on)
@@ -420,7 +421,9 @@ user-facing release note under `## Release note`.
   fallback. Switch doors only after measured parity; do not delete the React viewer in this plan.
   Implementation landed 2026-12-21: [file-viewer-phase-6.md](file-viewer-phase-6.md); the shared
   capability/fixture table, Capacitor bridge and door hooks are in place with `nativeDoors: false`
-  until the owner's device parity pass. Emulator CI for device checks: [device-tests.md](device-tests.md).
+  until the owner's device parity pass. Emulator CI now proves the debug-only Capacitor bridge
+  harness opens the native viewer and cleans the transient cache; the physical signed-cookie shell
+  pass and door parity remain open: [device-tests.md](device-tests.md).
 
 ## Evidence and gates
 
@@ -431,11 +434,13 @@ user-facing release note under `## Release note`.
 - **Compose/Robolectric UI tests:** every viewer state in Arabic/English and light/dark at 320 dp,
   393 x 852 and a large-screen width; gallery, player controls/gestures and PDF toolbar states;
   focus order, semantics, 200% font, RTL/LTR and action sets.
-- **Instrumented/device tests:** real SAF/chooser/share calls; universal Open-with on/off and alias
-  appearance/disappearance; `content://` grant propagation; WebView no-bridge/no-cookie/network-
-  block assertions; native PDF text selection/outline/search/night; background/PiP/notification
-  behaviour; APK install/cancel/refusal; process death and grant loss; Android 16 predictive back
-  and insets; keyboard/mouse/stylus input where available.
+- **Instrumented/device tests:** CI emulator coverage on API 26/28/35/36 and 16 KB images is in
+  [device-tests.md](device-tests.md); real SAF/chooser/share calls; universal Open-with on/off and
+  alias appearance/disappearance; `content://` grant propagation; WebView no-bridge/no-cookie/
+  network-block assertions; native PDF text selection/outline/search/night;
+  background/PiP/notification behaviour; APK install/cancel/refusal; process death and grant loss;
+  Android 16 predictive back and insets; keyboard/mouse/stylus input where available remain the
+  physical-device gate.
 - **Security tests:** hostile HTML/SVG/Markdown/Mermaid, redirects, malformed PDFs, zip bombs and
   Office preview files, oversized images/audio/video, path-like display names, APK signer/split
   malformed fixtures, no logs containing file data.

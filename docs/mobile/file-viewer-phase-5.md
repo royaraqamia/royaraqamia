@@ -94,21 +94,24 @@ Work order: [file-viewer.md](file-viewer.md).
 
 ## Open device and delivery gates
 
-- **No device or emulator on the VPS.** Every entry point from a real caller
+- **Emulator coverage and remaining phone pass.** CI exercises the Settings
+  screen, Open-link dialog, a loopback HTTP download feeding the offline shelf
+  save/open/delete round-trip, and the launcher entry on API 26/28/35/36 and
+  16 KB images ([device-tests.md](device-tests.md)). Real caller entry points
   (chooser, Files, Share/Share multiple, SAF folder providers, launcher
   shortcuts, drag-and-drop), universal Open-with on/off, all local formats in
-  airplane mode, remote-link and offline-shelf round-trip over real networks,
-  cancel/permission paths and remove/disable regression checks remain for the
-  owner's phone pass. No device/16 KB/API 36 evidence is claimed here.
+  airplane mode, real-network remote links, cancel/permission paths and
+  remove/disable regression checks remain for the owner's phone pass.
 - **Remote streaming is download-then-open, not direct range streaming.**
   Remote files open after a bounded local download (256 MiB cap); direct Media3/
   PDFium/WebView range streaming for larger files or server-dependent readers is
   not added. Larger links fail with the visible too-large state and remain an
   open follow-up if direct streaming is required.
 - **Print fidelity and support are device-gated.** Native image/PDF print
-  adapters and WebView print compile and are bounded, but no print service job
-  was observed on a device; A4 scaling, landscape pages, password PDFs,
-  multi-page ranges and printer spoolers still need the device pass.
+  adapters and WebView print compile and are bounded, and CI confirms the PDF
+  Print action is exposed, but no print service job has been observed on a
+  device; A4 scaling, landscape pages, password PDFs, multi-page ranges and
+  printer spoolers still need the device pass.
 - **Input and accessibility:** keyboard handling, drag-and-drop and the >=600 dp
   layout are implemented but not exercised with a hardware keyboard, mouse,
   stylus, trackpad, foldable or 200% font/TalkBack run. Hover tooltips, stylus/

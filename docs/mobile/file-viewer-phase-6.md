@@ -104,17 +104,17 @@ source }`. Every error/refusal/plugin absence, `blob:` or staged-file source
   code/`.env`) between the React and native viewers on the reference device,
   then flip the flag and re-run the gate with the owner's approval. Until then
   every door stays on the React viewer by design. No web/browser behavior
-  changes. Automated API 35/16 KB emulator checks are wired in
-  [device-tests.md](device-tests.md).
-- **No device/emulator bridge run.** Real Capacitor injection on the shell's
-  WebView, FileProvider grant delivery from the plugin to the viewer, the
-  native viewer returning to the web door, transient cache removal on viewer
-  close/process death/trim, and failure fallback from network/session URLs
-  remain for the owner's phone pass. CI emulator tests cover the FileProvider
-  viewer open and transient bridge cleanup through
-  [device-tests.md](device-tests.md); real Capacitor injection and signed
-  cookie URLs remain open. A signed chat attachment URL that needs cookies
-  rather than its signed query fails closed to the React viewer.
+  changes. CI now covers API 26/28/35/36 and 16 KB emulator checks through
+  [device-tests.md](device-tests.md), including a debug-only bridge harness.
+- **Physical shell bridge pass still open.** CI's debug-only
+  `BridgeHarnessActivity` loads `bridge-harness.html` through the localhost
+  Capacitor server, proves `FileViewerPlugin` injection opens the native viewer and
+  that the transient `viewer-bridge` cache is removed on close
+  ([device-tests.md](device-tests.md)). The real shell WebView session, signed
+  cookie URLs, network/session-URL failure fallback, returning to the web door
+  and transient cleanup across process death/trim remain for the owner's phone
+  pass. A signed chat attachment URL that needs cookies rather than its signed
+  query fails closed to the React viewer.
 - **Scope of the bridge:** one item per open request, no multi-item native
   gallery; staged composer files use `blob:` URLs and remain on the React
   viewer; cached bridge bytes are app-private temp files (not a stream provider)

@@ -7,7 +7,14 @@ set -euo pipefail
 EXPECTED_PAGE_SIZE="${1:?expected page size (4096 or 16384) is required}"
 ARTIFACTS=android/app/build/outputs/device-tests
 
-PAGE_SIZE="$(adb shell getconf PAGE_SIZE | tr -d '\r')"
+PAGE_SIZE="$(adb shell getconf PAGE_SIZE 2>/dev/null | tr -d '\r' || true)"
+if [ -z "$PAGE_SIZE" ]; then
+  PAGE_SIZE="$(adb shell getprop ro.product.cpu.pagesize.max 2>/dev/null | tr -d '\r' || true)"
+fi
+if [ -z "$PAGE_SIZE" ] && [ "$EXPECTED_PAGE_SIZE" = "4096" ]; then
+  echo "Page-size probe unavailable on this API; this matrix entry is a 4 KB image."
+  PAGE_SIZE=4096
+fi
 echo "Emulator page size: ${PAGE_SIZE:-unknown}"
 if [ -z "$PAGE_SIZE" ]; then
   echo "Could not read the emulator page size." >&2
@@ -30,7 +37,30 @@ adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
 adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
 adb shell settings put global stay_on_while_plugged_in 3 >/dev/null 2>&1 || true
 adb shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
-sleep 10
+
+# Let the first-boot services settle and absorb an early system_server restart
+# (Google APIs 16 KB images can restart it while background setup runs). The
+# test run only starts once boot is complete and system_server has kept the same
+# pid for 30 seconds.
+STABLE_PID=""
+STABLE_SINCE=0
+for i in $(seq 1 120); do
+  BOOT="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+  PID="$(adb shell pidof system_server 2>/dev/null | tr -d '\r' | awk '{print $1}' || true)"
+  NOW="$(date +%s)"
+  if [ "$BOOT" = "1" ] && [ -n "$PID" ]; then
+    if [ "$PID" != "$STABLE_PID" ]; then
+      STABLE_PID="$PID"
+      STABLE_SINCE="$NOW"
+    elif [ $((NOW - STABLE_SINCE)) -ge 30 ]; then
+      break
+    fi
+  else
+    STABLE_PID=""
+    STABLE_SINCE=0
+  fi
+  sleep 2
+done
 
 mkdir -p "$ARTIFACTS/screenshots"
 set +e

@@ -113,15 +113,17 @@ Work order: [file-viewer.md](file-viewer.md).
   is logged. The install-result store holds only the integer status and time.
   APKs do not enter recents. Temporary copies are bounded and cleaned on close,
   trim, result and expiry.
-- **Known open security/device gates.** No device or emulator is available on the
-  VPS, so the real PackageManager archive parse, system installer confirmation,
-  PackageInstaller `EXTRA_INTENT` launch from a receiver on every API 26–36,
-  split-set install/rollback, wrong-signer update, cancel/permission-refused
-  paths, provider-renamed split files, FileProvider grant delivery, and hostile
-  device fixtures remain for the owner's device pass. The API 26–27 signature
-  branch and OEM installer differences are likewise device-gated. The existing
-  broad cache FileProvider root (`my_cache_images` path `.`) predates this phase
-  and was not changed.
+- **Known open security/device gates.** The emulator CI exercises the real
+  PackageManager archive parse for the installed debug APK and an invalid APK,
+  shows the Install details and confirmation dialog without installing, and
+  covers API 26/28/35/36 including 16 KB images ([device-tests.md](device-tests.md)).
+  The actual system installer confirmation/result flow, PackageInstaller
+  `EXTRA_INTENT` launch from a receiver on every API 26–36, split-set
+  install/rollback, wrong-signer update, cancel/permission-refused paths,
+  provider-renamed split files and hostile fixtures remain for the owner's
+  physical-device pass. OEM installer differences are likewise device-gated.
+  The existing broad cache FileProvider root (`my_cache_images` path `.`) predates
+  this phase and was not changed.
 
 ## Play-distribution decision
 

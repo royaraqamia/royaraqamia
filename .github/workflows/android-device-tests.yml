@@ -47,14 +47,36 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - label: API 35
+          - label: API 26 · 4 KB pages
+            api-level: 26
+            target: google_apis
+            expected-page-size: 4096
+            ram-size: 3072M
+          - label: API 28 · 4 KB pages
+            api-level: 28
+            target: google_apis
+            expected-page-size: 4096
+            ram-size: 3072M
+          - label: API 35 · 4 KB pages
             api-level: 35
             target: google_apis
             expected-page-size: 4096
+            ram-size: 3072M
           - label: API 35 · 16 KB pages
             api-level: 35
             target: google_apis_ps16k
             expected-page-size: 16384
+            ram-size: 6144M
+          - label: API 36 · 4 KB pages
+            api-level: 36
+            target: google_apis
+            expected-page-size: 4096
+            ram-size: 3072M
+          - label: API 36 · 16 KB pages
+            api-level: 36
+            target: google_apis_ps16k
+            expected-page-size: 16384
+            ram-size: 6144M
 
     steps:
       - name: Checkout
@@ -93,14 +115,37 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle', 'android/gradle/wrapper/gradle-wrapper.properties', 'package-lock.json') }}
           restore-keys: |
             gradle-${{ runner.os }}-
+
+      - name: Prefer Google's Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat > "$HOME/.gradle/init.d/maven-mirror.gradle" <<'EOF'
+          beforeProject { project ->
+              project.buildscript.repositories.maven {
+                  url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+              }
+              project.repositories.maven {
+                  url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+              }
+          }
+          EOF
 
       - name: Build debug and test APKs
         run: |
           npm run android:sync
-          ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --console=plain
+          for attempt in 1 2 3; do
+            if ./android/gradlew -p android :app:assembleDebug :app:assembleDebugAndroidTest --console=plain; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 3 ]; then
+              exit 1
+            fi
+            echo "Gradle build failed (attempt $attempt); retrying after a short wait."
+            sleep $((attempt * 15))
+          done
 
       - name: Run device tests on ${{ matrix.label }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -110,7 +155,7 @@ jobs:
           arch: x86_64
           profile: pixel_5
           cores: 4
-          ram-size: 3072M
+          ram-size: ${{ matrix.ram-size }}
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -accel on -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
@@ -120,7 +165,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: device-tests-${{ matrix.target }}
+          name: device-tests-${{ matrix.api-level }}-${{ matrix.target }}
           path: |
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/
