@@ -1,11 +1,11 @@
 {
-  "versionCode": 22001,
-  "versionName": "1.20.1",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.1.apk",
-  "sha256": "e337b488fff040d695d563f0d1308a154a0ebbf2b9c342c89e6882738e7248bb",
-  "sizeBytes": 34703832,
+  "versionCode": 22002,
+  "versionName": "1.20.2",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.2.apk",
+  "sha256": "82d8e37a0de706dceb037dbd577ea1b5bd75872aa5cfcc80fbcbc74d31686258",
+  "sizeBytes": 34704156,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: أصلحنا تكبير PDF بإصبعين، وتنسيق زر خيارات، وحفظ ملفات .env باسمها الصحيح، وفتح الملفات المحفوظة في المحادثات بالعارض الجديد.",
+  "notes": "إصلاح: أخفينا شريط التنقّل في وضع ملء الشاشة، وحفظنا تعديلات ملفات .env من الروابط في التنزيلات باسمها، وأصلحنا تشغيل الرسائل الصوتية من الفقاعة.",
   "releasedAt": "2026-12-22"
 }
