@@ -12,19 +12,21 @@ KVM instead. Physical-device checks remain the owner's release sign-off (below).
 native build reads, and on `workflow_dispatch`. It does not run on web-only
 changes.
 
-The matrix covers six x86_64 emulators:
+The matrix covers five x86_64 emulators:
 
 - API 26, API 28, API 35 and API 36 on `google_apis` — ordinary 4 KB pages
   (`getconf PAGE_SIZE` = `4096`).
-- API 35 and API 36 on `google_apis_ps16k` — the official 16 KB page-size
-  images (`getconf PAGE_SIZE` = `16384`).
+- API 36 on `google_apis_ps16k` — the official 16 KB page-size image
+  (`getconf PAGE_SIZE` = `16384`). The API 35 16 KB image was dropped from
+  the hosted matrix after repeated `system_server` native crashes during boot
+  and tests; API 35 still runs on 4 KB pages.
 
 Each job installs Node 24, JDK 21, Android SDK 36, enables `/dev/kvm` with the
 hosted-runner udev rule, runs `npm run android:sync`, builds the debug and
 androidTest APKs, boots a headless Pixel 5 AVD with SwiftShader and KVM
 (`-accel on`), verifies the expected page size via `scripts/android-device-tests.sh`,
 and runs `:app:connectedDebugAndroidTest`. The 4 KB jobs request 3 GB of emulator
-RAM and the 16 KB jobs 6 GB (the Google APIs 16 KB images need the headroom to
+RAM and the 16 KB job 6 GB (the Google APIs 16 KB images need the headroom to
 avoid lmkd pressure). The debug APK build retries a transient Maven Central 429
 before failing the job. JUnit reports, logcat, screenshots
 and UI hierarchy dumps (on timeout) are uploaded as artifacts even on failure.

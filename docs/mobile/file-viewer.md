@@ -190,7 +190,7 @@ than advertised as working.
 | Network            | Local viewing makes no network request. Remote opens and offline downloads are explicit. Remote HTML/Markdown assets are blocked unless the user opts in for that file; redirects from http(s) to file/content are rejected. No credentials in logs, recents or task labels.                                                                                                                                                                                                                                            |
 | Sensitive files    | `.env` and credential-like files get masked values, no recent entry, excluded backup/transfer and `FLAG_SECURE` while open (screenshots and Recents previews blocked). The protection is scoped, not applied to every file. APK files are excluded from recents by policy; APK installation is separately confirmed.                                                                                                                                                                                                    |
 | APK installation   | Validate the archive is readable before enabling the primary Install action; show SHA-256 and signer certificate fingerprints; launch only Android's system installer/PackageInstaller flow with a temporary content grant; never silently install or bypass "Install unknown apps"; if the user refuses the source permission, show the settings path and keep the viewer open.                                                                                                                                        |
-| Local storage      | Content DTOs are read through `ContentResolver`; no broad storage permission, no `MANAGE_EXTERNAL_STORAGE`, no media-library scan. Temporary copies live in a bounded app-private cache and are removed on close or trim; explicit offline downloads live in a separate user-managed shelf.                                                                                                                                                                                                                             |
+| Local storage      | Content DTOs are read through `ContentResolver`; no broad storage permission, no `MANAGE_EXTERNAL_STORAGE`, no media-library scan. Temporary copies live in a bounded app-private cache and are removed on close, new load or cache clear; a low-memory trim never deletes a remote file still open in the viewer. Explicit offline downloads live in a separate user-managed shelf.                                                                                                                                    |
 | Telemetry and logs | No file names, paths, URIs, `.env` values, package names or document text in logs or failure reports. Report only class/size/error codes if a report is needed. Existing app reporting must not gain a new payload field from this feature.                                                                                                                                                                                                                                                                             |
 
 New permissions: none for reading local files. Background playback uses the existing media playback
@@ -202,8 +202,10 @@ query permission is added.
 ## Storage, recents and offline copies
 
 - **Temporary cache:** only for renderers that need a real descriptor or a bounded stream copy.
-  It is app-private, bounded, cleared on viewer close and `onTrimMemory`/low storage, and never
-  included in backup. A maximum cache budget is measured in phase 0.
+  It is app-private, bounded, cleared on viewer close, new load or explicit cache clear, and
+  expires within 24 hours; low-memory trim drops APK staging but never a remote file still open in
+  the viewer or document host. It is never included in backup. A maximum cache budget is measured
+  in phase 0.
 - **Recents and resume:** local only, in viewer-private storage excluded from Android backup and
   device-to-device transfer. An entry holds display name, size, MIME, last-opened time and a hashed
   file identity; remote entries keep only the origin/path with query and fragments stripped. Resume

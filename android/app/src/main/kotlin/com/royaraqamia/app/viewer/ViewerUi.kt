@@ -781,7 +781,8 @@ fun ViewerContentScreen(
 
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
     val chromeShown = !inPip && (!imageGallery || chromeVisible || envEditing)
-    val statusText = if (files.size > 1) "${currentIndex + 1} / ${files.size}" else null
+    val statusText =
+        if (files.size > 1) "\u2066${currentIndex + 1} / ${files.size}\u2069" else null
     val actionItems: List<ViewerActionItem> =
         if (envEditing) {
             listOf(

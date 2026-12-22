@@ -32,7 +32,9 @@ Work order: [file-viewer.md](file-viewer.md).
   into app-private `cacheDir/viewer-remote/`, checked for content type/name and
   opened through the normal content pipeline with a visible source-host marker.
   Opening and saving both come from explicit user actions; temp copies expire
-  after 24 hours and are removed on close, trim or a new load.
+  after 24 hours and are removed on close, a new load or cache clear. A
+  low-memory trim does not delete a remote file still open in the preview or
+  isolated document host.
 - **Offline download shelf.** `ViewerOfflineShelf` stores explicit copies under
   `filesDir/viewer-downloads/files/` with a 512 MiB / 50-entry quota, index
   metadata limited to cleaned display name, host, MIME, size, kind and time
