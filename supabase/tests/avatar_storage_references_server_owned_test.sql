@@ -105,8 +105,8 @@ values
 
 insert into public.users (id, email, username)
 values
-  ('00000000-0000-0000-0000-00000000a101', 'avatar-owner@example.invalid', 'avatar_owner'),
-  ('00000000-0000-0000-0000-00000000a102', 'avatar-other@example.invalid', 'avatar_other');
+  ('00000000-0000-0000-0000-00000000a101', 'avatar-owner@example.invalid', 'avatar-owner'),
+  ('00000000-0000-0000-0000-00000000a102', 'avatar-other@example.invalid', 'avatar-other');
 
 set local session_replication_role = origin;
 
