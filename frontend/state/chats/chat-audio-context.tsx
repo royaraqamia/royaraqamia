@@ -117,6 +117,15 @@ const INITIAL: PlaybackState = {
 
 const META_KEY = 'roy.chat-audio.track';
 
+/** How long a native start may stay silent before the cached clip plays in-page. */
+const NATIVE_START_TIMEOUT_MS = 4_000;
+
+interface NativeStartAttempt {
+  readonly at: number;
+  readonly timer: ReturnType<typeof setTimeout>;
+  readonly fallback: () => void;
+}
+
 const DETACHED: ChatAudioPlayback = {
   track: null,
   status: 'idle',
@@ -167,6 +176,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const nativeRef = useRef<NativeChatAudioPlayer | null>(null);
   const nativeOff = useRef<(() => void) | null>(null);
+  const nativeAttemptRef = useRef<NativeStartAttempt | null>(null);
   const engineRef = useRef<'none' | 'starting' | 'browser' | 'native'>('none');
   /** Which clip the element's events belong to; a late pause is not the new one. */
   const audioId = useRef<string | null>(null);
@@ -186,7 +196,15 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
     setTrackState(next);
   }, []);
 
+  const clearNativeAttempt = useCallback(() => {
+    const attempt = nativeAttemptRef.current;
+    if (!attempt) return;
+    nativeAttemptRef.current = null;
+    clearTimeout(attempt.timer);
+  }, []);
+
   const clearLocal = useCallback(() => {
+    clearNativeAttempt();
     generation.current += 1;
     engineRef.current = 'none';
     audioId.current = null;
@@ -201,7 +219,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         // A private window may refuse the store; there is nothing to clear then.
       }
     }
-  }, [commit, setTrack]);
+  }, [clearNativeAttempt, commit, setTrack]);
 
   const stop = useCallback(() => {
     const active = trackRef.current;
@@ -374,6 +392,18 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         return;
       }
 
+      const attempt = nativeAttemptRef.current;
+      if (attempt?.at === generation.current) {
+        if (state.status === 'playing') clearNativeAttempt();
+        if (state.status === 'error') {
+          // The service accepted the load but the signed stream could not play
+          // (offline cache, blocked storage host); a cached blob still can.
+          nativeAttemptRef.current = null;
+          clearTimeout(attempt.timer);
+          attempt.fallback();
+          return;
+        }
+      }
       if (engine === 'starting') engineRef.current = 'native';
       audioId.current = null;
       const durationMs =
@@ -397,7 +427,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       }
       if (state.status === 'playing') claimAudioFocus('chat');
     },
-    [clearLocal, commit, setTrack]
+    [clearLocal, clearNativeAttempt, commit, setTrack]
   );
 
   const attachNative = useCallback(
@@ -549,6 +579,50 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
       if (at !== generation.current) return;
       if (controller) attachNative(controller);
 
+      const startBrowser = async (fallbackUrl: string | null): Promise<void> => {
+        let source: string | null;
+        try {
+          source = next.resolveUrl ? await next.resolveUrl(next.attachment) : null;
+        } catch {
+          source = null;
+        }
+        if (!source) {
+          try {
+            source =
+              fallbackUrl ??
+              (await attachmentUrlFor(next.conversationId, next.attachment.id))?.url ??
+              null;
+          } catch {
+            source = null;
+          }
+        }
+        if (at !== generation.current) return;
+        if (!source) {
+          engineRef.current = 'none';
+          commit({ ...playbackRef.current, status: 'error' });
+          return;
+        }
+        const audio = element();
+        audioId.current = next.attachment.id;
+        audio.src = source;
+        audio.playbackRate = playbackRef.current.speed;
+        engineRef.current = 'browser';
+        if (audioFocusOwner() !== 'chat') {
+          commit({ ...playbackRef.current, status: 'paused' });
+          return;
+        }
+        try {
+          await audio.play();
+        } catch {
+          if (at !== generation.current) return;
+          engineRef.current = 'none';
+          commit({ ...playbackRef.current, status: 'error' });
+          return;
+        }
+        void ensurePeaks(source, next.attachment.id, at);
+      };
+
+      let signedFallbackUrl: string | null = null;
       if (controller) {
         // The service lives in another process, so a queued note's blob cannot
         // cross to it. A sent clip asks the server for a fresh signed URL, which
@@ -556,6 +630,7 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         const signed = await attachmentUrlFor(next.conversationId, next.attachment.id);
         if (at !== generation.current) return;
         if (signed) {
+          signedFallbackUrl = signed.url;
           const refreshUrl = async () =>
             (await attachmentUrlFor(next.conversationId, next.attachment.id))?.url ?? null;
           let loaded: boolean;
@@ -583,11 +658,33 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
               commit({ ...playbackRef.current, status: 'paused' });
               return;
             }
+            const fallback = () => {
+              if (at !== generation.current || engineRef.current !== 'native') return;
+              engineRef.current = 'browser';
+              nativeRef.current?.stop();
+              void startBrowser(signed.url);
+            };
+            let attempt: NativeStartAttempt | null = null;
+            attempt = {
+              at,
+              fallback,
+              timer: setTimeout(() => {
+                if (nativeAttemptRef.current !== attempt) return;
+                nativeAttemptRef.current = null;
+                fallback();
+              }, NATIVE_START_TIMEOUT_MS),
+            };
+            nativeAttemptRef.current = attempt;
             try {
               await controller.play();
+              if (at !== generation.current) {
+                clearNativeAttempt();
+                return;
+              }
               void ensurePeaks(signed.url, next.attachment.id, at);
               return;
             } catch {
+              clearNativeAttempt();
               if (at !== generation.current) return;
               // The service refused the start; the page can still play a blob.
             }
@@ -597,41 +694,9 @@ export function ChatAudioProvider({ children }: { children: ReactNode }) {
         controller.stop();
       }
 
-      let source: string | null;
-      try {
-        source = next.resolveUrl
-          ? await next.resolveUrl(next.attachment)
-          : ((await attachmentUrlFor(next.conversationId, next.attachment.id))?.url ?? null);
-      } catch {
-        source = null;
-      }
-      if (at !== generation.current) return;
-      if (!source) {
-        engineRef.current = 'none';
-        commit({ ...playbackRef.current, status: 'error' });
-        return;
-      }
-
-      const audio = element();
-      audioId.current = next.attachment.id;
-      audio.src = source;
-      audio.playbackRate = playbackRef.current.speed;
-      engineRef.current = 'browser';
-      if (audioFocusOwner() !== 'chat') {
-        commit({ ...playbackRef.current, status: 'paused' });
-        return;
-      }
-      try {
-        await audio.play();
-      } catch {
-        if (at !== generation.current) return;
-        engineRef.current = 'none';
-        commit({ ...playbackRef.current, status: 'error' });
-        return;
-      }
-      void ensurePeaks(source, next.attachment.id, at);
+      await startBrowser(signedFallbackUrl);
     },
-    [attachNative, clearLocal, commit, element, ensurePeaks, resume, setTrack]
+    [attachNative, clearLocal, clearNativeAttempt, commit, element, ensurePeaks, resume, setTrack]
   );
 
   const toggle = useCallback(() => {

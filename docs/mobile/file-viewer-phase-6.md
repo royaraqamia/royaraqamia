@@ -97,6 +97,26 @@ source }`. A bounded cached `blob:` file is read into a data URL within the
   `check:digits`, `check:tokens`, `check:surfaces` and
   `check:native-manifest` pass.
 
+## Device-pass follow-ups (2026-12-22)
+
+On the reference Realme C25 (RMX3195, Android 13) with 1.20.0/1.20.1, the
+owner verified native doors for cached chat images, PDFs and voice notes plus
+remote HTML web-page mode, and reported the remaining fixes landed here:
+
+- PDF pinch keeps the last page visible and debounces width renders; the
+  toolbar uses compact icon buttons so **خيارات** stays on one line; the fit
+  menu names the action (`ملاءمة العرض` / `ملاءمة الصفحة`), not the current
+  mode; full-screen also applies the immersive legacy flags for 3-button
+  navigation bars.
+- `.env` Save As writes directly to Downloads with the exact name via
+  MediaStore on Android 10+; edits to a remote `.env` copy save there instead
+  of rewriting the transient cache, and the replaced viewer entry becomes the
+  saved local copy.
+- Chat voice-note playback on Android falls back to the cached `blob:` in the
+  page element when the media3 service reports an error or does not start
+  within four seconds, while keeping the native background service when it
+  works.
+
 ## Open gates
 
 - **Door parity verification remains the device gate.** `nativeDoors` is
