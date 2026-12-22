@@ -5750,6 +5750,13 @@ export type Database = {
         };
         Returns: undefined;
       };
+      resolve_active_direct_peers: {
+        Args: { p_peer_ids: string[]; p_viewer_id: string };
+        Returns: {
+          conversation_id: string;
+          peer_id: string;
+        }[];
+      };
       restore_habits: {
         Args: { p_backup: Json };
         Returns: undefined;

@@ -27,10 +27,16 @@ export function createBlockListRepository(supabase: SupabaseClient<Database>): B
       // Both halves are visible to the service role; a policy would only ever
       // show the caller the rows they wrote, which is why the judgement lives
       // here and the SQL rule lives in `private.not_blocked_with`.
+      // Restrict the read to the requested ids at the query so a large block
+      // list cannot push them past the API's page limit.
+      const requestedIds = unique.join(',');
       const { data, error } = await supabase
         .from('blocks')
         .select('blocker_id, blocked_id')
-        .or(`blocker_id.eq.${viewerId},blocked_id.eq.${viewerId}`);
+        .or(
+          `and(blocker_id.eq.${viewerId},blocked_id.in.(${requestedIds})),` +
+            `and(blocked_id.eq.${viewerId},blocker_id.in.(${requestedIds}))`
+        );
 
       if (error) throw error;
 

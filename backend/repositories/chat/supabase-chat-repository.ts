@@ -345,6 +345,19 @@ export function createSupabaseChatRepository(
       return (data as string | null) ?? null;
     },
 
+    async resolveActiveDirectPeers(viewerId, peerIds) {
+      const unique = [...new Set(peerIds)].filter((id) => id !== viewerId);
+      if (unique.length === 0) return new Map();
+
+      const { data, error } = await supabase.rpc('resolve_active_direct_peers', {
+        p_viewer_id: viewerId,
+        p_peer_ids: unique,
+      });
+
+      if (error) throw repositoryFailure('chat.resolveActiveDirectPeers', error);
+      return new Map((data ?? []).map((row) => [row.peer_id, row.conversation_id]));
+    },
+
     async findThreadIdByDirectKey(key) {
       const { data, error } = await supabase
         .from('chat_conversations')

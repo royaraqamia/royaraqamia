@@ -1603,32 +1603,18 @@ export class ChatService {
    */
   async searchForwardMembers(userId: string, query: string): Promise<ChatForwardMember[]> {
     const members = await this.searchMembers(userId, query);
-    return Promise.all(
-      members.map(async (member) => ({
-        ...member,
-        conversationId: await this.activeDirectConversationId(userId, member.id),
-      }))
-    );
-  }
+    if (members.length === 0) return [];
 
-  private async activeDirectConversationId(userId: string, peerId: string): Promise<string | null> {
-    const conversationId = await this.findDirectThread(userId, peerId);
-    if (!conversationId) return null;
-    const conversation = await this.repo.findConversation(conversationId);
-    if (
-      !conversation ||
-      conversation.kind !== 'direct' ||
-      conversation.status !== 'active' ||
-      conversation.archivedAt
-    ) {
-      return null;
-    }
-    const participants = await this.repo.findParticipants(conversationId);
-    const me = participants.find((participant) => participant.userId === userId);
-    const peer = participants.find((participant) => participant.userId === peerId);
-    if (me?.status !== 'active' || peer?.status !== 'active') return null;
-    const blocked = await this.repo.blockedAmong(userId, [peerId]);
-    return blocked.includes(peerId) ? null : conversationId;
+    const peerIds = members.map((member) => member.id);
+    const [conversationByPeer, blockedIds] = await Promise.all([
+      this.repo.resolveActiveDirectPeers(userId, peerIds),
+      this.repo.blockedAmong(userId, peerIds),
+    ]);
+    const blocked = new Set(blockedIds);
+    return members.map((member) => ({
+      ...member,
+      conversationId: blocked.has(member.id) ? null : (conversationByPeer.get(member.id) ?? null),
+    }));
   }
 
   private async resolveForwardTarget(

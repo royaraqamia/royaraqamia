@@ -261,6 +261,12 @@ export interface ChatRepository {
   findDirectPeer(conversationId: string): Promise<string | null>;
   findThreadIdByDirectKey(key: string): Promise<string | null>;
   /**
+   * Every candidate peer's active, unarchived direct conversation with the
+   * viewer in one read. A peer is present only when both roster rows are
+   * active; blocking is checked once by the caller through `blockedAmong`.
+   */
+  resolveActiveDirectPeers(viewerId: string, peerIds: string[]): Promise<Map<string, string>>;
+  /**
    * The member's assistant thread, read by creator rather than through the
    * roster (#890). A create that loses the one-thread race may find the winner's
    * conversation before its participant row exists, and `listThreads` joins the
