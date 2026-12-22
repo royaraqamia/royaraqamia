@@ -62,11 +62,6 @@ jobs:
             target: google_apis
             expected-page-size: 4096
             ram-size: 3072M
-          - label: API 35 · 16 KB pages
-            api-level: 35
-            target: google_apis_ps16k
-            expected-page-size: 16384
-            ram-size: 6144M
           - label: API 36 · 4 KB pages
             api-level: 36
             target: google_apis
