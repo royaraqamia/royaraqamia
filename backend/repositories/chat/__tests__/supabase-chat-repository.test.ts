@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import type { Database } from '@/backend/models/database.types';
 import { createSupabaseChatRepository } from '@/backend/repositories/chat/supabase-chat-repository';
 import { RepositoryError } from '@/backend/shared/repository-error';
 
@@ -297,5 +298,35 @@ describe('SupabaseChatRepository.findMessageVisual (#2324)', () => {
     const repository = createSupabaseChatRepository(client);
 
     await expect(repository.findMessageVisual('m-1')).resolves.toBeNull();
+  });
+});
+
+describe('SupabaseChatRepository.resolveActiveDirectPeers (#2740)', () => {
+  it('maps the batch RPC answer and drops the viewer and duplicate ids', async () => {
+    const rpc = vi.fn(async () => ({
+      data: [{ peer_id: 'u-a', conversation_id: 'c-a' }],
+      error: null,
+    }));
+    const repository = createSupabaseChatRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    const result = await repository.resolveActiveDirectPeers('u-me', ['u-a', 'u-a', 'u-me']);
+
+    expect(rpc).toHaveBeenCalledWith('resolve_active_direct_peers', {
+      p_viewer_id: 'u-me',
+      p_peer_ids: ['u-a'],
+    });
+    expect(result).toEqual(new Map([['u-a', 'c-a']]));
+  });
+
+  it('answers an empty map without calling the RPC when there is no candidate', async () => {
+    const rpc = vi.fn();
+    const repository = createSupabaseChatRepository({
+      rpc,
+    } as unknown as SupabaseClient<Database>);
+
+    await expect(repository.resolveActiveDirectPeers('u-me', ['u-me'])).resolves.toEqual(new Map());
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

@@ -93,6 +93,7 @@ function setup(options: {
     ]),
     blockedAmong: vi.fn(async () => []),
     findThreadIdByDirectKey: vi.fn(async () => null),
+    resolveActiveDirectPeers: vi.fn(async () => new Map<string, string>()),
     findMessagesByIds: vi.fn(async () => options.messages ?? [sourceMessage()]),
     findAttachments: vi.fn(async () => options.attachments ?? []),
     insertForwardedMessage: vi.fn(async (input: InsertForwardedMessageInput) => {
@@ -367,27 +368,75 @@ describe('ChatService.forwardMessages', () => {
 });
 
 describe('ChatService.searchForwardMembers', () => {
-  it('returns the active direct chat id, or null when only a pending/closed chat exists', async () => {
+  function searchPeer(id: string) {
+    return {
+      id,
+      username: `peer-${id}`,
+      name: `Peer ${id}`,
+      avatar_url: null,
+      bio: null,
+      verified: true,
+      last_seen_at: null,
+      gender: null,
+    };
+  }
+
+  it('pairs each member with the batch map and leaves absent peers null', async () => {
     const { service, repository, deps } = setup({});
-    vi.mocked(deps.users.search).mockResolvedValue([
-      {
-        id: PEER,
-        username: 'peer',
-        name: 'Peer Name',
-        avatar_url: null,
-        bio: null,
-        verified: true,
-        last_seen_at: null,
-        gender: null,
-      },
+    vi.mocked(deps.users.search).mockResolvedValue([searchPeer(PEER), searchPeer('u-pending')]);
+    vi.mocked(repository.resolveActiveDirectPeers).mockResolvedValue(new Map([[PEER, TARGET]]));
+
+    const results = await service.searchForwardMembers(ME, 'pe');
+
+    expect(results).toMatchObject([
+      { id: PEER, conversationId: TARGET },
+      { id: 'u-pending', conversationId: null },
     ]);
-    vi.mocked(repository.findThreadIdByDirectKey).mockResolvedValue(TARGET);
+    expect(repository.resolveActiveDirectPeers).toHaveBeenCalledWith(ME, [PEER, 'u-pending']);
+    expect(repository.blockedAmong).toHaveBeenCalledTimes(1);
+    expect(repository.blockedAmong).toHaveBeenCalledWith(ME, [PEER, 'u-pending']);
+  });
 
-    const [active] = await service.searchForwardMembers(ME, 'pe');
-    expect(active).toMatchObject({ id: PEER, conversationId: TARGET });
+  it('returns null for a blocked peer even when a direct conversation resolves', async () => {
+    const { service, repository, deps } = setup({});
+    vi.mocked(deps.users.search).mockResolvedValue([searchPeer(PEER)]);
+    vi.mocked(repository.resolveActiveDirectPeers).mockResolvedValue(new Map([[PEER, TARGET]]));
+    vi.mocked(repository.blockedAmong).mockResolvedValue([PEER]);
 
-    vi.mocked(repository.findConversation).mockResolvedValueOnce(null);
-    const [missing] = await service.searchForwardMembers(ME, 'pe');
-    expect(missing).toMatchObject({ id: PEER, conversationId: null });
+    const [blocked] = await service.searchForwardMembers(ME, 'pe');
+
+    expect(blocked).toMatchObject({ id: PEER, conversationId: null });
+  });
+
+  it('bounds a ten-peer search to one users search, one batch resolver and one block filter', async () => {
+    const { service, repository, deps } = setup({});
+    const peers = Array.from({ length: 10 }, (_, index) => searchPeer(`u-peer-${index}`));
+    const conversations = new Map(peers.map((peer, index) => [peer.id, `c-peer-${index}`]));
+    vi.mocked(deps.users.search).mockResolvedValue(peers);
+    vi.mocked(repository.resolveActiveDirectPeers).mockResolvedValue(conversations);
+
+    const results = await service.searchForwardMembers(ME, 'pe');
+
+    expect(results.map((member) => member.conversationId)).toEqual(
+      peers.map((peer) => conversations.get(peer.id))
+    );
+    const peerIds = peers.map((peer) => peer.id);
+    expect(deps.users.search).toHaveBeenCalledTimes(1);
+    expect(repository.resolveActiveDirectPeers).toHaveBeenCalledTimes(1);
+    expect(repository.resolveActiveDirectPeers).toHaveBeenCalledWith(ME, peerIds);
+    expect(repository.blockedAmong).toHaveBeenCalledTimes(1);
+    expect(repository.blockedAmong).toHaveBeenCalledWith(ME, peerIds);
+    expect(repository.findThreadIdByDirectKey).not.toHaveBeenCalled();
+    expect(repository.findConversation).not.toHaveBeenCalled();
+    expect(repository.findParticipants).not.toHaveBeenCalled();
+
+    const repositoryCalls =
+      vi.mocked(deps.users.search).mock.calls.length +
+      vi.mocked(repository.resolveActiveDirectPeers).mock.calls.length +
+      vi.mocked(repository.blockedAmong).mock.calls.length +
+      vi.mocked(repository.findThreadIdByDirectKey).mock.calls.length +
+      vi.mocked(repository.findConversation).mock.calls.length +
+      vi.mocked(repository.findParticipants).mock.calls.length;
+    expect(repositoryCalls).toBe(3);
   });
 });

@@ -40,6 +40,7 @@ function makeRepository(
     findParticipants: vi.fn(async () => []),
     findDirectPeer: vi.fn(async () => null),
     findThreadIdByDirectKey: vi.fn(async () => null),
+    resolveActiveDirectPeers: vi.fn(async () => new Map<string, string>()),
     findAgentThreadId: vi.fn(async () => null),
     findActiveAgentThreadId: vi.fn(async () => null),
     countAssistantThreads: vi.fn(async () => 0),
