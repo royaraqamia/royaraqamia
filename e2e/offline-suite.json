@@ -306,6 +306,10 @@
       "reason": "MCP guide anchor regression; not an offline persistence scenario."
     },
     {
+      "spec": "e2e/mcp-guide-inline-code-ltr.spec.ts",
+      "reason": "MCP guide inline-code bidi-order regression; not an offline persistence scenario."
+    },
+    {
       "spec": "e2e/notes-refresh.spec.ts",
       "reason": "Notes refresh-notice regression; not an offline persistence scenario."
     },
