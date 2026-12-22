@@ -493,6 +493,7 @@ export async function getChatAssistant(
   return {
     available: result.available === true,
     allowance: result.allowance,
+    ...(result.threadId !== undefined ? { threadId: result.threadId } : {}),
     ...(result.opening ? { opening: result.opening } : {}),
   };
 }

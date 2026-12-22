@@ -438,6 +438,12 @@ export interface AssistantOpening {
 export interface ChatAssistantState {
   available: boolean;
   allowance: ChatAgentAllowance;
+  /**
+   * The member's existing general-assistant thread on an opening read, or null
+   * before the first message mints it. Lets a device without the panel's local
+   * snapshot recover the conversation instead of drawing an empty first screen.
+   */
+  threadId?: string | null;
   opening?: AssistantOpening;
 }
 
@@ -985,6 +991,7 @@ export const ChatAssistantAllowanceSchema = z.object({
 export const ChatAssistantStateSchema = z.object({
   available: z.boolean(),
   allowance: ChatAssistantAllowanceSchema,
+  threadId: z.string().nullable().optional(),
 });
 
 /**
@@ -1053,6 +1060,7 @@ export const ChatAssistantStateResponseSchema = z.object({
   success: z.boolean(),
   available: z.boolean().optional(),
   allowance: ChatAssistantAllowanceSchema.optional(),
+  threadId: z.string().nullable().optional(),
   error: z.string().optional(),
 });
 

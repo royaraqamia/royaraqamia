@@ -68,6 +68,7 @@ vi.mock('@/frontend/state/chats/use-chat-assistant', () => ({
 // bootstrap and the frame, so the rows and their writes are stubbed here and
 // exercised in `use-chat-thread.test.tsx` and `chat-message-list.test.tsx`.
 const conversation = vi.hoisted(() => ({
+  conversationId: '',
   thread: null as unknown,
   messages: [] as unknown[],
   actions: [] as unknown[],
@@ -90,7 +91,10 @@ const conversation = vi.hoisted(() => ({
 }));
 
 vi.mock('@/frontend/state/chats/use-chat-thread', () => ({
-  useChatThread: () => conversation,
+  useChatThread: (conversationId: string) => {
+    conversation.conversationId = conversationId;
+    return conversation;
+  },
 }));
 
 // A handle is a link only when there is a profile behind it (ADR-0192), and the
@@ -270,6 +274,7 @@ describe('AssistantPanel', () => {
       .mockReset()
       .mockResolvedValue({ messages: [], nextCursor: null, actions: [] });
     api.markChatRead.mockReset().mockResolvedValue({ success: true });
+    conversation.conversationId = '';
     conversation.thread = THREAD;
     conversation.messages = [];
     conversation.readFailed = false;
@@ -324,6 +329,25 @@ describe('AssistantPanel', () => {
     await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
     expect(document.querySelector('[data-assistant-first-screen]')).toBeNull();
     // An abandoned open leaves no row: the thread is minted by the first send.
+    expect(api.startAssistantChat).not.toHaveBeenCalled();
+  });
+
+  it('recovers the existing assistant thread from the server when no snapshot exists', async () => {
+    conversation.thread = null;
+    api.getChatAssistant.mockImplementation(async () => ({
+      available: assistant.available,
+      allowance: assistant.allowance,
+      opening: { lead: null },
+      threadId: 'a-1',
+    }));
+    render(<AssistantPanel open onDismiss={vi.fn()} />);
+
+    await waitFor(() => expect(conversation.conversationId).toBe('a-1'));
+    await waitFor(() =>
+      expect(
+        JSON.parse(window.localStorage.getItem('royaraqamia:assistant:user:u-1') ?? '{}')
+      ).toMatchObject({ threadId: 'a-1' })
+    );
     expect(api.startAssistantChat).not.toHaveBeenCalled();
   });
 

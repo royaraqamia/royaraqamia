@@ -477,6 +477,16 @@ export class ChatService {
   }
 
   /**
+   * The member's existing general-assistant thread, or null before the first
+   * message mints it. Opening the floating panel asks this read so a device
+   * without the panel's snapshot still finds the conversation instead of
+   * drawing the first screen over real history.
+   */
+  async assistantThreadId(userId: string): Promise<string | null> {
+    return this.repo.findAgentThreadId(userId);
+  }
+
+  /**
    * One thread's header, roster and the caller's own rights in it.
    *
    * `withQuota` is off for the site's open read (#2325): the composer's meters

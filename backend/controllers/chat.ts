@@ -1240,7 +1240,12 @@ export async function getChatAssistant(
   return mapHandlerError(
     async () => {
       const { userId, supabase } = identity;
-      const state = await createSupabaseChatAgentService(supabase).state(userId);
+      const [state, threadId] = await Promise.all([
+        createSupabaseChatAgentService(supabase).state(userId),
+        options.opening
+          ? createSupabaseChatService(supabase).assistantThreadId(userId)
+          : Promise.resolve(undefined),
+      ]);
       const opening = options.opening
         ? await assistantOpening(userId, supabase, createChatAgentToolsDeps(supabase))
         : undefined;
@@ -1258,6 +1263,7 @@ export async function getChatAssistant(
         {
           success: true,
           ...state,
+          ...(options.opening ? { threadId: threadId ?? null } : {}),
           ...(opening ? { opening } : {}),
         } satisfies { success: true } & ChatAssistantState,
         { headers: NO_STORE }

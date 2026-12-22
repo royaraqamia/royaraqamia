@@ -321,6 +321,17 @@ describe('ChatService.startAssistantThread', () => {
     expect(repository.ensureOwnerParticipant).toHaveBeenCalledWith('a-existing', me);
   });
 
+  it('reads the member’s general thread without creating or reopening one', async () => {
+    const { repository, service } = makeRepository({
+      findAgentThreadId: vi.fn(async () => 'a-existing'),
+    });
+
+    await expect(service.assistantThreadId(me)).resolves.toBe('a-existing');
+    expect(repository.findAgentThreadId).toHaveBeenCalledWith(me);
+    expect(repository.createConversation).not.toHaveBeenCalled();
+    expect(repository.ensureOwnerParticipant).not.toHaveBeenCalled();
+  });
+
   it('opens the general thread on the first visit, with the member as its owner', async () => {
     const { repository, service } = makeRepository({
       createConversation: vi.fn(async () => agentRow),
