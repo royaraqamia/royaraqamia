@@ -3,6 +3,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { DISCOVERED_PROBE_ROUTES, PRIVATE_PATHS, PUBLIC_PATHS } from './check-edge-cache.mjs';
+import { validateEdgeDocuments, writeEdgeDocumentDocs } from './edge-documents.mjs';
 import { EDGE_API_FILE, validateEdgeApi, writeEdgeApiDocs } from './edge-api.mjs';
 import { normalizeRoute, resolveBudgetRoutes } from './perf-baseline.mjs';
 
@@ -671,6 +672,21 @@ export function validate({
   checkBudgetCoverage(matrix, routeBudgetCoverage(matrix, repoRoot), errors);
   if (probes) checkEdgeProbes(matrix, probes, errors);
 
+  const edgeDocsPath = join(repoRoot, 'docs', 'edge-cache.md');
+  if (existsSync(edgeDocsPath)) {
+    try {
+      const docs = readFileSync(edgeDocsPath, 'utf8');
+      errors.push(
+        ...validateEdgeDocuments({
+          matrix,
+          docs: checkEdgeApiDocs ? docs : null,
+        })
+      );
+    } catch (error) {
+      errors.push(`docs/edge-cache.md: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   const edgeApiPath = join(repoRoot, 'perf', 'edge-api.json');
   if (existsSync(edgeApiPath)) {
     try {
@@ -778,6 +794,9 @@ export function main(argv = process.argv.slice(2)) {
   if (write && errors.length === 0) {
     writeFileSync(RENDERED, rendered);
     console.log(`  ✓ ${relative(ROOT, RENDERED)} regenerated`);
+    if (writeEdgeDocumentDocs(ROOT, matrix)) {
+      console.log('  ✓ docs/edge-cache.md Rule 1 expression and table regenerated');
+    }
     const edgeApiPath = join(ROOT, EDGE_API_FILE);
     if (existsSync(edgeApiPath)) {
       const manifest = JSON.parse(readFileSync(edgeApiPath, 'utf8'));

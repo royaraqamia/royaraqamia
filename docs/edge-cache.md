@@ -26,23 +26,47 @@ HTML and is `private, no-store` for a reason (ADR-0176).
 
 Expression:
 
+<!-- edge-documents:expression:start -->
+
 ```text
-(http.request.method eq "GET" and (http.request.uri.path eq "/" or http.request.uri.path eq "/community" or http.request.uri.path in {"/terms" "/privacy" "/security" "/pricing" "/app-info" "/mcp/guide" "/verify" "/chats" "/chats/start" "/cards" "/notes" "/habitflow" "/spendtrack" "/scan" "/quran" "/athkar" "/news" "/rates"} or (starts_with(http.request.uri.path, "/community/") and not starts_with(http.request.uri.path, "/community/following")) or (starts_with(http.request.uri.path, "/quran/") and not starts_with(http.request.uri.path, "/quran/api/")) or starts_with(http.request.uri.path, "/athkar/") or starts_with(http.request.uri.path, "/verify/")))
+(http.request.method eq "GET" and (http.request.uri.path eq "/" or http.request.uri.path in {"/app-info" "/athkar" "/athkar/evening" "/calculator" "/cards" "/chats" "/chats/start" "/community" "/habitflow" "/mcp/guide" "/migrate" "/news" "/notes" "/pricing" "/privacy" "/quran" "/rates" "/scan" "/security" "/spendtrack" "/terms" "/verify"} or (starts_with(http.request.uri.path, "/community/") and not starts_with(http.request.uri.path, "/community/following")) or (starts_with(http.request.uri.path, "/quran/") and not starts_with(http.request.uri.path, "/quran/api/")) or starts_with(http.request.uri.path, "/verify/")))
 ```
 
-| Path                                                                     | What it is                                                     | Origin TTL  |
-| ------------------------------------------------------------------------ | -------------------------------------------------------------- | ----------- |
-| `/`                                                                      | the door, prerendered; every `?tab=` variant is the same shell | 1 h         |
-| `/terms`, `/privacy`, `/security`, `/pricing`, `/app-info`, `/mcp/guide` | static documents                                               | 1 y / 5 min |
-| `/community`, `/community/<slug>`                                        | the public hub and published posts (ISR)                       | 5 min       |
-| `/quran`, `/quran/<surah>`, `/quran/tafsir/**`, `/quran/search/**`       | the reader root, static surah pages and vendored data          | 1 y         |
-| `/athkar`, `/athkar/evening`                                             | the athkar roots, static collections                           | 1 y         |
-| `/verify`, `/verify/<code>`                                              | public certificates                                            | 1 y / 1 min |
-| `/chats`                                                                 | the conversation list, a data-free prerendered shell           | 1 y         |
-| `/chats/start`                                                           | the public visible-directory picker (ISR)                      | 5 min       |
-| `/cards`                                                                 | the flashcards surface, a data-free prerendered shell          | 1 y         |
-| `/notes`, `/habitflow`, `/spendtrack`, `/scan`                           | the product roots, data-free prerendered shells                | 1 y         |
-| `/news`, `/rates`                                                        | the readers; `/rates` refreshes hourly                         | 1 y / 1 h   |
+<!-- edge-documents:expression:end -->
+
+<!-- edge-documents:table:start -->
+
+| Path                 | What it is                                                     | Origin TTL  |
+| -------------------- | -------------------------------------------------------------- | ----------- |
+| `/`                  | the door, prerendered; every `?tab=` variant is the same shell | 1 h         |
+| `/pricing`           | static documents                                               | 1 y / 5 min |
+| `/privacy`           | static documents                                               | 1 y / 5 min |
+| `/security`          | static documents                                               | 1 y / 5 min |
+| `/terms`             | static documents                                               | 1 y / 5 min |
+| `/app-info`          | static documents                                               | 1 y / 5 min |
+| `/habitflow`         | the product roots, data-free prerendered shells                | 1 y         |
+| `/spendtrack`        | the product roots, data-free prerendered shells                | 1 y         |
+| `/quran`             | the reader root, prerendered                                   | 1 y         |
+| `/notes`             | the product roots, data-free prerendered shells                | 1 y         |
+| `/cards`             | the product roots, data-free prerendered shells                | 1 y         |
+| `/calculator`        | the internal calculator root, a data-free prerendered shell    | 1 y         |
+| `/quran/<surah>`     | static surah pages                                             | 1 y         |
+| `/quran/page/<page>` | the mushaf page reader                                         | 1 y         |
+| `/athkar`            | the athkar root, static collections                            | 1 y         |
+| `/athkar/evening`    | the evening athkar collection                                  | 1 y         |
+| `/chats`             | the conversation list, a data-free prerendered shell           | 1 y         |
+| `/chats/start`       | the public visible-directory picker (ISR)                      | 5 min       |
+| `/community`         | the public hub (ISR)                                           | 5 min       |
+| `/community/<slug>`  | published posts (ISR)                                          | 5 min       |
+| `/news`              | the news reader                                                | 1 y         |
+| `/rates`             | the rates reader, refreshed hourly                             | 1 y / 1 h   |
+| `/verify`            | public certificates                                            | 1 y         |
+| `/verify/<code>`     | public certificate codes                                       | 1 y / 1 min |
+| `/scan`              | the product roots, data-free prerendered shells                | 1 y         |
+| `/mcp/guide`         | static documents                                               | 1 y / 5 min |
+| `/migrate`           | the one-time origin hand-off page, static                      | 1 y         |
+
+<!-- edge-documents:table:end -->
 
 Four boundaries are deliberate:
 
@@ -53,7 +77,8 @@ Four boundaries are deliberate:
 - `/quran`, `/athkar` and `/scan` are matched **exactly** and cached as their own 200 documents
   (#2666). `/quran` and `/athkar` used to be 307s to `/?tab=/quran` and `/?tab=/athkar`; both
   roots now prerender, and `/scan` ships no public child routes, so no `/scan/` prefix is listed.
-  The `/quran/` branch still excludes `/quran/api/`; `/athkar/` covers its collection routes.
+  The `/quran/` branch still excludes `/quran/api/`; `/athkar/evening` is matched exactly, like its
+  root.
 - `/chats` and `/cards` are matched **exactly**, never as prefixes. The chats surface ships four
   documents and only two are public: `/chats/[id]` is the member's thread and `/chats/new` is the
   composer whose `?to=` names a person, so a `/chats/` prefix would store one viewer's conversation
@@ -63,11 +88,14 @@ Four boundaries are deliberate:
   `npm run check:surfaces` reads; that replaced three hand-kept copies (#2451, ADR-0187's
   2026-12-13 amendment).
 
-The rows above and the expression are generated by hand from `perf/surfaces.json`; the table in
-`docs/specs/surfaces.md` is the same decision rendered, and `npm run check:surfaces` fails when a
-route marked `public` is not probed by the verifier below, when a probed path has no verdict, when
+The rows above and the expression are generated from the `edge: public` rows of
+`perf/surfaces.json` and their explicit prefix exceptions by `npm run check:surfaces -- --write`;
+`npm run check:surfaces` fails when either block drifts from the matrix. The table in
+`docs/specs/surfaces.md` is the same decision rendered, and `npm run check:surfaces` also fails when
+a route marked `public` is not probed by the verifier below, when a probed path has no verdict, when
 a `public` row describes a route that cannot prerender, and when a `never` row is a `force-static`
-document or has no redirect, per-address/request screen, form or explicit source-backed reason.
+document or has no redirect, per-address/request screen, form or explicit source-backed reason. A
+new public route joins the Rule 1 projection automatically (#2729).
 
 ### 2. Optimized images
 
@@ -241,6 +269,11 @@ npm run check:edge                       # production
 npm run check:edge -- --base https://…   # a preview
 npm run check:edge -- --json             # machine-readable
 ```
+
+The live probe is read-only and targets the deployed origin, so it runs on a
+schedule and by dispatch rather than on pull requests:
+`.github/workflows/edge-cache.yml` runs `npm run check:edge` daily and fails the
+job on any `FAIL public <route> ... DYNAMIC`.
 
 It requests every public path twice (the first request is what fills the edge), requires the second
 answer to be `HIT` or `REVALIDATED`, checks one real `/_next/static` chunk, one optimized image, the

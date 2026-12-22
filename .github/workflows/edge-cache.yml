@@ -1,0 +1,46 @@
+# Measures the live edge cache rules against the public-document and API
+# manifests in the repository. The rules live in the Cloudflare dashboard, so a
+# dashboard edit that drops a public route is invisible to pull-request checks;
+# this scheduled probe turns it into a failing job (#2729).
+#
+# The probe is read-only: it requests each public path twice and requires the
+# second answer to be HIT/REVALIDATED, then asserts the private paths are not
+# cached. It targets the live origin, not a pull request's preview, so it runs
+# on a schedule and by dispatch rather than on pull requests.
+
+name: 'Edge cache check'
+
+on:
+  schedule:
+    # 06:29 UTC, clear of the other unattended jobs.
+    - cron: '29 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: edge-cache
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Verify the live edge cache rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Use Node 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # Node built-ins only: the probe imports the repository manifests and does
+      # not need `npm ci`. It fails on any `FAIL public <route> ... DYNAMIC`.
+      - name: Probe the public documents and API reads
+        run: node scripts/check-edge-cache.mjs --base "${{ vars.SITE_BASE_URL || 'https://royaraqamia.com' }}"
