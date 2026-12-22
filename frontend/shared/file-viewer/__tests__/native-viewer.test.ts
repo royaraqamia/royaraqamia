@@ -31,6 +31,7 @@ function setNative(plugin: { open: (options: unknown) => Promise<unknown> } | un
 
 afterEach(() => {
   Reflect.deleteProperty(globalThis, 'Capacitor');
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -99,18 +100,48 @@ describe('native viewer doors', () => {
     );
   });
 
-  it('does not switch the React viewer for unsupported kinds, blobs, credentials or failures', async () => {
+  it('reads a bounded cached blob into a native data source', async () => {
+    const open = vi.fn(async () => ({ opened: true }));
+    setNative({ open });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        blob: async () => ({
+          size: 3,
+          type: 'image/png',
+          arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+        }),
+      }))
+    );
+
+    await expect(
+      openInNativeFileViewer(item({ resolveUrl: async () => 'blob:https://localhost/abc' }), {
+        capabilities: ENABLED,
+      })
+    ).resolves.toBe(true);
+    expect(open).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: { type: 'data', value: 'data:image/png;base64,AQID' },
+      })
+    );
+
+    await expect(
+      openInNativeFileViewer(item({ resolveUrl: async () => 'blob:https://localhost/abc' }), {
+        capabilities: {
+          ...ENABLED,
+          limits: { ...ENABLED.limits, dataBytes: 2 },
+        },
+      })
+    ).resolves.toBe(false);
+  });
+
+  it('does not switch the React viewer for unsupported kinds, credentials or failures', async () => {
     const open = vi.fn(async () => ({ opened: true }));
     setNative({ open });
 
     await expect(
       openInNativeFileViewer(item({ fileName: 'icon.svg', mimeType: 'image/svg+xml' }), {
-        capabilities: ENABLED,
-      })
-    ).resolves.toBe(false);
-
-    await expect(
-      openInNativeFileViewer(item({ resolveUrl: async () => 'blob:https://localhost/abc' }), {
         capabilities: ENABLED,
       })
     ).resolves.toBe(false);

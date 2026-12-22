@@ -85,6 +85,29 @@ export function nativeViewerSource(
   return { type: 'url', value: absolute };
 }
 
+async function blobDataUrl(
+  url: string,
+  fallbackMime: string,
+  caps: NativeViewerCapabilities
+): Promise<string | null> {
+  try {
+    const response = await fetch(url);
+    if (!response.ok) return null;
+    const blob = await response.blob();
+    if (blob.size > caps.limits.dataBytes) return null;
+    if (Math.ceil(blob.size / 3) * 4 + 64 > caps.limits.dataUrlChars) return null;
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += 8_192) {
+      binary += String.fromCharCode(...bytes.subarray(offset, offset + 8_192));
+    }
+    const mime = (blob.type || fallbackMime || 'application/octet-stream').split(';')[0];
+    return `data:${mime};base64,${btoa(binary)}`;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Asks the shell's narrow FileViewer Capacitor plugin to open one item in the
  * native device viewer. The bridge materializes a transient private copy only
@@ -114,7 +137,13 @@ export async function openInNativeFileViewer(
   if (!resolved) return false;
 
   const byteSize = Number.isFinite(item.byteSize) ? Math.max(0, item.byteSize) : 0;
-  const source = nativeViewerSource(resolved, byteSize, caps);
+  let source: NativeViewerSource | null;
+  if (resolved.startsWith('blob:')) {
+    const data = await blobDataUrl(resolved, item.mimeType, caps);
+    source = data ? { type: 'data', value: data } : null;
+  } else {
+    source = nativeViewerSource(resolved, byteSize, caps);
+  }
   if (!source) return false;
 
   try {
