@@ -5,11 +5,13 @@ import {
   PROJECT_REQUEST_STATUS_LABELS,
 } from '@/shared/contracts/project-requests-constants';
 import { useCallback, useEffect, useMemo, useReducer } from 'react';
+import dynamic from 'next/dynamic';
 import { ClipboardList, Pencil, RefreshCw } from 'lucide-react';
 
 import { Button } from '@/frontend/ui/primitives/button';
 import { EmptyState } from '@/frontend/ui/primitives/empty-state';
 import { Skeleton } from '@/frontend/ui/primitives/skeleton';
+import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
 import { formatHijriDate } from '@/frontend/shared/format';
 import { useAccountGate, useAccountScreen } from '@/frontend/state/use-account-list';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
@@ -36,11 +38,51 @@ import {
 import type { TrainingApplication } from '@/shared/contracts/training';
 import { CONSULTATION_BOOKING_STATUS_LABELS } from '@/shared/contracts/consultation-constants';
 import type { ConsultationBooking } from '@/shared/contracts/consultation';
-import { ProjectRequestEditForm } from './project-request-edit-form';
-import { RetainerEditForm } from './retainer-edit-form';
-import { TrainingApplicationEditForm } from './training-application-edit-form';
-import { ConsultationBookingEditForm } from './consultation-booking-edit-form';
 import { submissionsInitialState, submissionsReducer } from './my-submissions-view.reducer';
+
+/**
+ * The four edit forms load on the row's first edit: a member who only reads
+ * their submissions should not pay for react-hook-form, the wizard steps and
+ * the edit endpoints. Each form stays a separate chunk so opening one kind
+ * never fetches the other three.
+ */
+const editFormLoading = () => <Skeleton className="h-32 w-full rounded-xl" />;
+
+const ProjectRequestEditForm = dynamic(
+  tolerateChunkFailure('project request edit form', () =>
+    import('./project-request-edit-form').then((module) => ({
+      default: module.ProjectRequestEditForm,
+    }))
+  ),
+  { ssr: false, loading: editFormLoading }
+);
+
+const RetainerEditForm = dynamic(
+  tolerateChunkFailure('retainer edit form', () =>
+    import('./retainer-edit-form').then((module) => ({
+      default: module.RetainerEditForm,
+    }))
+  ),
+  { ssr: false, loading: editFormLoading }
+);
+
+const TrainingApplicationEditForm = dynamic(
+  tolerateChunkFailure('training application edit form', () =>
+    import('./training-application-edit-form').then((module) => ({
+      default: module.TrainingApplicationEditForm,
+    }))
+  ),
+  { ssr: false, loading: editFormLoading }
+);
+
+const ConsultationBookingEditForm = dynamic(
+  tolerateChunkFailure('consultation booking edit form', () =>
+    import('./consultation-booking-edit-form').then((module) => ({
+      default: module.ConsultationBookingEditForm,
+    }))
+  ),
+  { ssr: false, loading: editFormLoading }
+);
 
 type Kind = 'project_request' | 'retainer' | 'training_application' | 'consultation_booking';
 

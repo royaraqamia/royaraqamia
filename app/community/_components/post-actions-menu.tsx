@@ -24,7 +24,7 @@ import {
 } from '@/frontend/api/blogpress';
 import { downloadPostAsFile } from '@/frontend/shared/blogpress/export-post';
 import { postExcerpt } from '@/shared/reading-time';
-import { PostComposerDialog } from '@/frontend/ui/community/post-composer-dialog';
+import { PostComposerDialog } from '@/frontend/ui/community/post-composer-dialog-lazy';
 import { POST_CARD_COPY } from './post-card-copy';
 import { actionCellClass } from './post-action-cell';
 import type { PostStatus } from '@/shared/contracts/blogpress';

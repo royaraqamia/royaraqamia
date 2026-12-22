@@ -7,10 +7,8 @@ import { toast } from 'sonner';
 import { useSession } from '@/frontend/state/session-provider';
 import { useUI } from '@/frontend/state/UIContext';
 import { useSignInPrompt } from '@/frontend/ui/shared/use-sign-in-prompt';
-import {
-  type ComposerDraftHandle,
-  PostComposerDialog,
-} from '@/frontend/ui/community/post-composer-dialog';
+import type { ComposerDraftHandle } from '@/frontend/ui/community/post-composer-dialog';
+import { PostComposerDialog } from '@/frontend/ui/community/post-composer-dialog-lazy';
 import { COMMUNITY_COMPOSE_FAB_COPY } from './community-compose-fab-copy';
 
 /**

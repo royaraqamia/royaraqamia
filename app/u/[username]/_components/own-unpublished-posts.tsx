@@ -9,10 +9,8 @@ import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { useComposerDrafts } from '@/frontend/state/blogpress/use-composer-drafts';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { formatHijriDate } from '@/frontend/shared/format';
-import {
-  type ComposerDraftHandle,
-  PostComposerDialog,
-} from '@/frontend/ui/community/post-composer-dialog';
+import type { ComposerDraftHandle } from '@/frontend/ui/community/post-composer-dialog';
+import { PostComposerDialog } from '@/frontend/ui/community/post-composer-dialog-lazy';
 import { postExcerpt } from '@/shared/reading-time';
 import type { Post } from '@/shared/contracts/blogpress';
 import { OWN_POSTS_COPY } from '../own-posts-copy';
