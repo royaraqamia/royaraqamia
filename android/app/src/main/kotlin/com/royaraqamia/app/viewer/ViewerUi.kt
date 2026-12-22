@@ -2,7 +2,11 @@ package com.royaraqamia.app.viewer
 
 import android.app.Activity
 import android.content.ClipData
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -81,6 +85,7 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -91,10 +96,15 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil3.compose.AsyncImage
 import com.royaraqamia.app.R
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun vstr(@StringRes id: Int, vararg args: Any): String {
@@ -618,6 +628,7 @@ fun ViewerContentScreen(
     val safeInitial = initialIndex.coerceIn(0, files.lastIndex)
     val pagerState = rememberPagerState(initialPage = safeInitial, pageCount = { files.size })
     val imageGallery = files.all { it.kind == ViewerKind.IMAGE }
+    val chromeHideable = files.all { it.kind == ViewerKind.IMAGE || it.kind == ViewerKind.PDF }
     var plainIndex by remember { mutableIntStateOf(safeInitial) }
 
     var envEditing by remember { mutableStateOf(false) }
@@ -655,11 +666,19 @@ fun ViewerContentScreen(
             scope.launch {
                 when (pending) {
                     is PendingCreate.EnvSaveAs -> {
-                        if (writeTextToNewUri(target, pending.text)) {
+                        val renamed =
+                            withContext(Dispatchers.IO) {
+                                preserveEnvDocumentName(
+                                    context,
+                                    target,
+                                    pending.file.displayName,
+                                )
+                            }
+                        if (writeTextToNewUri(renamed, pending.text)) {
                             cancelEnvEdit()
                             onReplaced(
                                 pending.file.uri,
-                                target,
+                                renamed,
                                 pending.file.displayName,
                                 pending.text,
                             )
@@ -703,7 +722,9 @@ fun ViewerContentScreen(
         val intent =
             Intent(Intent.ACTION_CREATE_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain")
+                // Octet-stream avoids the provider appending .txt to .env names;
+                // preserveEnvDocumentName verifies and renames when needed.
+                .setType("application/octet-stream")
                 .putExtra(Intent.EXTRA_TITLE, file.displayName)
         launchCreate(intent, PendingCreate.EnvSaveAs(file, text))
     }
@@ -780,7 +801,26 @@ fun ViewerContentScreen(
     }
 
     val wideLayout = LocalConfiguration.current.screenWidthDp >= 600
-    val chromeShown = !inPip && (!imageGallery || chromeVisible || envEditing)
+    val chromeShown = !inPip && (!chromeHideable || chromeVisible || envEditing)
+    val view = LocalView.current
+    val activity = remember(view) { view.context.findActivity() }
+    val hideSystemBars = chromeHideable && !chromeShown && !inPip
+    DisposableEffect(hideSystemBars, activity) {
+        val window = activity?.window
+        if (window != null) {
+            val controller = WindowCompat.getInsetsController(window, view)
+            if (hideSystemBars) {
+                controller.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                controller.hide(WindowInsetsCompat.Type.systemBars())
+            } else {
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
+            onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
+        } else {
+            onDispose {}
+        }
+    }
     val statusText =
         if (files.size > 1) "\u2066${currentIndex + 1} / ${files.size}\u2069" else null
     val actionItems: List<ViewerActionItem> =
@@ -954,7 +994,13 @@ fun ViewerContentScreen(
                     resumeFor = resumeFor,
                     saveResume = saveResume,
                 )
-                ViewerKind.PDF -> ViewerPdfPage(file = current, onRetry = onRetry)
+                ViewerKind.PDF ->
+                    ViewerPdfPage(
+                        file = current,
+                        onRetry = onRetry,
+                        chromeVisible = chromeShown,
+                        onToggleChrome = { chromeVisible = !chromeVisible },
+                    )
                 ViewerKind.DOCUMENT, ViewerKind.OFFICE ->
                     DocumentPage(file = current, onOpen = { onOpenDocument(current) })
                 ViewerKind.APK ->
@@ -1132,6 +1178,31 @@ fun ViewerContentScreen(
             },
         )
     }
+}
+
+private fun preserveEnvDocumentName(
+    context: Context,
+    rawUri: String,
+    desiredName: String,
+): String {
+    val uri = Uri.parse(rawUri)
+    fun displayName(): String? =
+        runCatching {
+            context.contentResolver
+                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (!cursor.moveToFirst()) return@use null
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0 && !cursor.isNull(index)) cursor.getString(index) else null
+                }
+        }.getOrNull()
+
+    if (displayName() == desiredName) return rawUri
+    val renamed =
+        runCatching {
+            DocumentsContract.renameDocument(context.contentResolver, uri, desiredName)
+        }.getOrNull() ?: return rawUri
+    return renamed.toString()
 }
 
 @Composable

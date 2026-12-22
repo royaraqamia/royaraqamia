@@ -221,41 +221,70 @@ object ViewerFiles {
         return EnvSaveOutcome.Failed(restored)
     }
 
-    fun writeTextToUri(context: Context, rawUri: String, text: String): Boolean =
-        try {
-            context.contentResolver.openOutputStream(Uri.parse(rawUri), "wt")?.use {
+    fun writeTextToUri(context: Context, rawUri: String, text: String): Boolean {
+        val target = Uri.parse(rawUri)
+        val output =
+            try {
+                context.contentResolver.openOutputStream(target, "wt")
+            } catch (_: Exception) {
+                null
+            }
+        if (output == null) {
+            deleteTarget(context, target)
+            return false
+        }
+        return try {
+            output.use {
                 it.write(text.toByteArray(Charsets.UTF_8))
                 it.flush()
-            } != null
-        } catch (_: Exception) {
-            false
-        }
-
-    fun copyToUri(context: Context, sourceRawUri: String, targetRawUri: String): Boolean =
-        try {
-            val source =
-                context.contentResolver.openInputStream(Uri.parse(sourceRawUri)) ?: return false
-            val target =
-                context.contentResolver.openOutputStream(Uri.parse(targetRawUri), "wt")
-                    ?: run {
-                        source.close()
-                        return false
-                    }
-            source.use { input ->
-                target.use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                    }
-                    output.flush()
-                }
             }
             true
         } catch (_: Exception) {
+            deleteTarget(context, target)
             false
         }
+    }
+
+    fun copyToUri(context: Context, sourceRawUri: String, targetRawUri: String): Boolean {
+        val targetUri = Uri.parse(targetRawUri)
+        val source =
+            try {
+                context.contentResolver.openInputStream(Uri.parse(sourceRawUri))
+            } catch (_: Exception) {
+                null
+            } ?: return false
+        return try {
+            source.use { input ->
+                val target =
+                    context.contentResolver.openOutputStream(targetUri, "wt") ?: return false
+                try {
+                    target.use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                        output.flush()
+                    }
+                    true
+                } catch (_: Exception) {
+                    deleteTarget(context, targetUri)
+                    false
+                }
+            }
+        } catch (_: Exception) {
+            deleteTarget(context, targetUri)
+            false
+        }
+    }
+
+    private fun deleteTarget(context: Context, uri: Uri) {
+        runCatching {
+            if (context.contentResolver.delete(uri, null, null) > 0) return
+        }
+        runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+    }
 
     /** Masks every non-empty value after the first `=` on each line. */
     fun maskEnv(text: String): String =
