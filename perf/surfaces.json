@@ -2,6 +2,48 @@
   "schemaVersion": 1,
   "notes": "The surface matrix. Every app/**/page.tsx route must be covered by exactly one surface (an exact `routes` entry wins over a `prefix`). This file is authoritative: docs/specs/surfaces.md is generated from it, and scripts/check-surfaces.mjs fails the build when a route is uncovered, a claimed spec does not exist, or a surface marked `shell: precached` reads `searchParams`/cookies (which would mean it can never be precached). `shell` describes the REMOTE document. The app has no bundle: a surface it does not draw natively is the document, so there is no second column. See #561, #557, #558 and #486. `weightSamples` maps each dynamic route pattern to a concrete public path the live weight gate prices; a new dynamic pattern without a sample fails `check:surfaces` (#1662). A sample may be a single path or a list of paths; every path in a list is priced, so a pattern whose weight tracks its segment (the surah reader) is held to one ceiling at both its lightest and heaviest member (#1774). A sample must be a document the origin serves: a token surface with no stable live row publishes a static, noindex sample page of its own rather than a literal the route can never mint (#2356). A static page at the sample path wins over the segment in Next's route table, so `check:surfaces` refuses one unless the page declares `weight-sample: <pattern>`, the marker the cards sample page carries (#1875). `edge` is what the Cloudflare public-document rule does with each route (ADR-0187, #2451): `public` means the rule must match it and `check:edge` must see a HIT, `private` means the edge must not store it and the document must not promise a shared cache, and `never` means it is not an edge document at all (a redirect, a per-address screen, a form). A row without a verdict, a `public` row that cannot prerender, or a probe list that disagrees with these rows fails `check:surfaces`; `docs/specs/surfaces.md` renders the verdicts. `readPolicy` names each surface's member read: `device` (with `cache` and the modules that keep the copy), `live` (with the reason it must not paint stale) or `none`; `scripts/check-read-policy.mjs` fails when the claim and the code disagree, or when a route starts a read on mount without one (ADR-0268, #2402).",
   "defaultUngated": "No paint budget or behaviour spec asserts this row yet — #558 tracks the paint budgets and the owners' issues add the specs.",
+  "edgeDocuments": {
+    "notes": "Table metadata and explicit prefix exceptions for Rule 1 of the Cloudflare Cache Rules. The Rule 1 expression and the table in docs/edge-cache.md are generated from the `edge: public` rows of this file plus these exceptions by `npm run check:surfaces -- --write`; `npm run check:surfaces` fails when either block drifts. A public route added to a surface joins the expression automatically; its table row falls back to the surface id when no metadata is listed here.",
+    "prefixExceptions": {
+      "/community/": ["/community/following"],
+      "/quran/": ["/quran/api/"]
+    },
+    "routes": {
+      "/": {
+        "what": "the door, prerendered; every `?tab=` variant is the same shell",
+        "ttl": "1 h"
+      },
+      "/pricing": { "what": "static documents", "ttl": "1 y / 5 min" },
+      "/privacy": { "what": "static documents", "ttl": "1 y / 5 min" },
+      "/security": { "what": "static documents", "ttl": "1 y / 5 min" },
+      "/terms": { "what": "static documents", "ttl": "1 y / 5 min" },
+      "/app-info": { "what": "static documents", "ttl": "1 y / 5 min" },
+      "/mcp/guide": { "what": "static documents", "ttl": "1 y / 5 min" },
+      "/habitflow": { "what": "the product roots, data-free prerendered shells", "ttl": "1 y" },
+      "/spendtrack": { "what": "the product roots, data-free prerendered shells", "ttl": "1 y" },
+      "/notes": { "what": "the product roots, data-free prerendered shells", "ttl": "1 y" },
+      "/cards": { "what": "the product roots, data-free prerendered shells", "ttl": "1 y" },
+      "/scan": { "what": "the product roots, data-free prerendered shells", "ttl": "1 y" },
+      "/calculator": {
+        "what": "the internal calculator root, a data-free prerendered shell",
+        "ttl": "1 y"
+      },
+      "/quran": { "what": "the reader root, prerendered", "ttl": "1 y" },
+      "/quran/[surah]": { "what": "static surah pages", "ttl": "1 y" },
+      "/quran/page/[page]": { "what": "the mushaf page reader", "ttl": "1 y" },
+      "/athkar": { "what": "the athkar root, static collections", "ttl": "1 y" },
+      "/athkar/evening": { "what": "the evening athkar collection", "ttl": "1 y" },
+      "/chats": { "what": "the conversation list, a data-free prerendered shell", "ttl": "1 y" },
+      "/chats/start": { "what": "the public visible-directory picker (ISR)", "ttl": "5 min" },
+      "/community": { "what": "the public hub (ISR)", "ttl": "5 min" },
+      "/community/[slug]": { "what": "published posts (ISR)", "ttl": "5 min" },
+      "/news": { "what": "the news reader", "ttl": "1 y" },
+      "/rates": { "what": "the rates reader, refreshed hourly", "ttl": "1 y / 1 h" },
+      "/verify": { "what": "public certificates", "ttl": "1 y" },
+      "/verify/[code]": { "what": "public certificate codes", "ttl": "1 y / 1 min" },
+      "/migrate": { "what": "the one-time origin hand-off page, static", "ttl": "1 y" }
+    }
+  },
   "weightSamples": {
     "/chats/[id]": "/chats/00000000-0000-0000-0000-000000000000",
     "/coding/[taskId]": "/coding/00000000-0000-0000-0000-000000000000",
