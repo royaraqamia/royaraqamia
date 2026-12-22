@@ -95,9 +95,9 @@ describe('validateExceptions', () => {
     validateExceptions({ version: 1, exceptions }, today);
 
   it('accepts the committed file', () => {
-    const result = validateExceptions(committed(), '2026-11-17');
+    const result = validateExceptions(committed(), '2026-12-22');
     expect(result.errors).toEqual([]);
-    expect(result.exceptions).toEqual([]);
+    expect(result.exceptions.map((item) => item.id)).toEqual(['GHSA-RWWR-MCMF-WHXP']);
   });
 
   it('fails an expired entry, so an accepted risk is re-checkable', () => {
