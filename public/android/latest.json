@@ -1,11 +1,11 @@
 {
-  "versionCode": 21800,
-  "versionName": "1.18.0",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.18.0.apk",
-  "sha256": "4b48d759b26bac700777d9d72827976918b6f18d8943c7254ea1cd7c73c2b66d",
-  "sizeBytes": 22273081,
+  "versionCode": 21900,
+  "versionName": "1.19.0",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.19.0.apk",
+  "sha256": "cd4810c4b1a9e74ba34b6295d259ce6d1d82357653f67074a4d098ec01a1b4c8",
+  "sizeBytes": 34684829,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "تحسين: تحسينات عامة في الأداء والاستقرار",
-  "releasedAt": "2026-12-20"
+  "notes": "تحسين: تحسينات عامة في الأداء والاستقرار.",
+  "releasedAt": "2026-12-22"
 }
