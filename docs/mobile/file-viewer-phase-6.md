@@ -117,6 +117,18 @@ remote HTML web-page mode, and reported the remaining fixes landed here:
   within four seconds, while keeping the native background service when it
   works.
 
+### Owner device pass — 1.20.3
+
+Reference device: Realme C25 (**RMX3195**, Android 13), release **1.20.3**
+(versionCode **22003**), APK SHA-256
+`8bc327ac12b2f20639ab8900227d4edfb754b1a1d0f9f6b416452b4b8fa8b4fd`.
+
+- **Audio (Quran and chat):** Quran played with the pause state shown, pause/resume worked, playback survived closing the app and the notification pause/play controls worked; Stop from the notification cleared the bar. The Quran mini-player appeared across pages, paused when a voice note started and returned paused afterward. Voice-note bubbles played/paused, the floating bar appeared on other pages, notification controls worked and playback survived closing the app. After reopening the app the active Quran clip stayed at its Ayah and the floating bar still controlled it. The native controller connection fix came from media3's legacy `super.onConnect` empty-command result; see ADR-0086's 2026-12-22 amendment.
+- **Remote `.env` save:** an edited remote `.env.example` saved in **التنزيلات** as `.env.example` (no `.txt`) via MediaStore on Android 10+.
+- **Doors and viewer:** cached chat image, PDF and voice-note doors opened in the native viewer and Back returned to the chat; remote HTML opened in safe mode and **فتح كصفحة ويب** switched to web-page mode. Remote Markdown could not be checked because the device network blocked GitHub/jsDelivr despite the VPN; local Markdown was verified earlier.
+- **Open visual item:** the PDF full-screen app bars hide, but the Realme 3-button navigation bar still stays visible after both the compat controller and legacy immersive flags. This looks like a ColorOS navigation-bar policy (the system "hide navigation bar / auto-hide buttons" setting is unavailable because AppBlock blocks Settings); it remains a visual open item, not an audio blocker.
+- **Deferred physical gates unchanged:** physical 16 KB hardware, TalkBack/200% (Settings blocked), and formal RMX3195 timing/jank measurements.
+
 ## Open gates
 
 - **Door parity verification remains the device gate.** `nativeDoors` is
