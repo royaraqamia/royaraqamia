@@ -67,6 +67,23 @@ describe('local Office preview extraction', () => {
     ).rejects.toBeInstanceOf(OfficeReadError);
   });
 
+  it('ignores unread embedded fonts and images in the archive budget', async () => {
+    const zip = new JSZip();
+    zip.file(
+      'word/document.xml',
+      `<?xml version="1.0"?><w:document xmlns:w="w"><w:body><w:p><w:r><w:t>Kept</w:t></w:r></w:p></w:body></w:document>`
+    );
+    zip.file('word/fonts/font1.odttf', new Uint8Array(OFFICE_ENTRY_MAX_BYTES + 1));
+    zip.file('word/fonts/font2.odttf', new Uint8Array(OFFICE_ENTRY_MAX_BYTES + 1));
+    const bytes = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+    const preview = await readOfficePreview(
+      bytes,
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'demo.docx'
+    );
+    expect(preview.sections[0]?.paragraphs).toEqual(['Kept']);
+  });
+
   it('rejects a malformed zip or missing document part', async () => {
     await expect(
       readOfficePreview(

@@ -130,7 +130,6 @@ class FileViewerActivity : ComponentActivity() {
     private var returnToFolder: ViewerUiState.Folder? = null
     private var remoteGeneration = 0
     private var remoteSessionDir: File? = null
-    private var downloadingRemote = false
     private var apkSessionDir: File? = null
     private var apkStaged: Map<String, File> = emptyMap()
     private var installHandedOff = false
@@ -330,8 +329,10 @@ class FileViewerActivity : ComponentActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW && !installHandedOff) {
+            // Remote bytes stay until the viewer closes, loads another file or
+            // clears the cache: the preview screen and the isolated document
+            // host still read them while the activity is backgrounded.
             apkSessionDir?.let(ViewerApk::cleanupSession)
-            if (!downloadingRemote) remoteSessionDir?.let(ViewerRemoteCache::cleanupSession)
         }
     }
 
@@ -480,7 +481,6 @@ class FileViewerActivity : ComponentActivity() {
         cleanupApkStaging()
         cleanupRemoteSession()
         remoteGeneration += 1
-        downloadingRemote = false
         val generation = ++loadGeneration
         uiState = ViewerUiState.Loading
         lifecycleScope.launch {
@@ -775,7 +775,6 @@ class FileViewerActivity : ComponentActivity() {
     private fun startRemoteDownload(target: ViewerRemoteTarget, saveOffline: Boolean) {
         cleanupRemoteSession()
         remoteGeneration += 1
-        downloadingRemote = true
         val generation = remoteGeneration
         uiState = ViewerUiState.Loading
         lifecycleScope.launch {
@@ -845,7 +844,6 @@ class FileViewerActivity : ComponentActivity() {
                         }
                     }
                 }
-            downloadingRemote = false
             if (generation != remoteGeneration) {
                 (outcome as? RemoteOpenOutcome.Opened)?.session?.let(
                     ViewerRemoteCache::cleanupSession

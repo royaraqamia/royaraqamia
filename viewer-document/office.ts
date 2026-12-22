@@ -155,14 +155,9 @@ async function openZip(bytes: Uint8Array): Promise<{ zip: JSZip; budget: Archive
   const entries = Object.keys(zip.files);
   if (entries.length > OFFICE_ENTRIES_MAX) throw new OfficeReadError();
   budget.entries = entries.length;
-  for (const path of entries) {
-    const entry = zip.files[path];
-    if (!entry || entry.dir) continue;
-    const size = entrySize(entry);
-    if (size > OFFICE_ENTRY_MAX_BYTES) throw new OfficeReadError();
-    budget.total += size;
-    if (budget.total > OFFICE_ARCHIVE_MAX_BYTES) throw new OfficeReadError();
-  }
+  // Embedded fonts and images are never decompressed by the preview. Only
+  // entries actually read count against the expansion budget, so a normal
+  // Word file with embedded fonts is not rejected as oversized.
   return { zip, budget };
 }
 
@@ -178,10 +173,8 @@ async function readEntry(zip: JSZip, budget: ArchiveBudget, path: string): Promi
     throw new OfficeReadError();
   }
   if (text.length > OFFICE_ENTRY_MAX_BYTES) throw new OfficeReadError();
-  if (size === 0) {
-    budget.total += text.length;
-    if (budget.total > OFFICE_ARCHIVE_MAX_BYTES) throw new OfficeReadError();
-  }
+  budget.total += Math.max(size, text.length);
+  if (budget.total > OFFICE_ARCHIVE_MAX_BYTES) throw new OfficeReadError();
   return text;
 }
 
