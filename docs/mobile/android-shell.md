@@ -21,18 +21,19 @@ ADR-0088.
 > work is [native-app.md](native-app.md). This page stays the runbook for the shell while it exists,
 > and its measurements are the baseline the native app has to beat.
 >
-> **Since #647 the launcher is the app's own.** `com.royaraqamia.app.shell.ShellActivity` draws the
-> first Compose frame — the token theme, RTL, the tab bar — and then hands the route to
-> `MainActivity`, which is now the document as a destination rather than the app. The splash is
-> installed by the shell, the deep-link filters are declared on it, and `MainActivity` keeps no
-> splash of its own ([ADR-0105](../adr/0105-the-shell-launches-and-the-document-is-a-destination.md)).
-> A manual launch for a runbook step therefore starts `.shell.ShellActivity`; starting
-> `.MainActivity` directly still opens the document, which is what the shell drills used to drive
-> (`npm run android:drill` is retired with the WebView drain, [#651](https://github.com/royaraqamia/royaraqamia/issues/651)).
+> **One activity, splash until the document paints (ADR-0300).**
+> `com.royaraqamia.app.shell.ShellActivity` extends `MainActivity`: the launcher is also the
+> Capacitor document activity, so there is no `WebSurface` hand-off and no second window on a cold
+> start. The splash is installed by `ShellActivity` and held with
+> `setKeepOnScreenCondition { !isContentReadyForSplash() }` until the bundled document calls
+> `RoyShellPerf.documentReady()` after its first painted frame (with a bounded fallback for static
+> or remote pages). The update card is a Compose overlay in the same activity. A manual launch for a
+> runbook step starts `.shell.ShellActivity`; `.MainActivity` is the base class rather than a
+> separate manifest entry ([ADR-0105](../adr/0105-the-shell-launches-and-the-document-is-a-destination.md),
+> [ADR-0300](../adr/0300-one-activity-and-splash-until-document-painted.md)).
 >
-> **Since #872 the document is every destination.** `NativeSurfaces` is empty, so the shell hands
-> every route over - signed in or not - and is only the launch frame, the update card and the
-> hand-off. A native screen returns one route at a time, switched on by the change that makes it the
+> **The document is every destination.** `NativeSurfaces` is empty, so every route opens in the
+> WebView; a native screen returns one route at a time, switched on by the change that makes it the
 > same screen as the page (`docs/mobile/screens.md` marks the ports `(off)`); the decision and its
 > costs are [ADR-0117](../adr/0117-the-document-is-the-app-until-a-port-is-the-same-screen.md).
 
@@ -121,16 +122,17 @@ against its surface's target and exits non-zero on a miss, and
 `npm test` (`scripts/logo-shape.mjs` is the measurement both use).
 
 The splash is the launch theme — one `AppTheme.NoActionBarLaunch` in
-`android/app/src/main/res/values/styles.xml` declaring three items: `windowSplashScreenBackground`
-(`@color/roy_background`, the generated token the app's own first Compose frame paints, so the
-splash lifts onto that frame with no colour change), `windowSplashScreenAnimatedIcon`
-(`@drawable/splash_icon`) and `postSplashScreenTheme`. Android 12+
-draws that natively; `androidx.core:core-splashscreen` draws the same theme below it, which is why
-the launcher, `ShellActivity`, calls `installSplashScreen()` before `super.onCreate`. Neither family
-leaves a duration of ours to keep in step with a page — a fixed duration had no relationship to when
-the app's own frame was ready. What the dismissal reveals is that frame. The document a destination
-is handed over to used to keep its own skeleton; phase 10 removed it once the bundled document
-answered from local storage (#2512, below).
+`android/app/src/main/res/values/styles.xml` declaring the background
+(`windowSplashScreenBackground`, `@color/roy_background`), `windowSplashScreenAnimatedIcon`
+(`@drawable/splash_icon`), `android:windowBackground` (`@color/roy_launch_background`) and
+`postSplashScreenTheme`. Android 12+ draws that natively; `androidx.core:core-splashscreen` draws
+the same theme below it, which is why the launcher, `ShellActivity`, calls `installSplashScreen()`
+before `super.onCreate` and holds it with `setKeepOnScreenCondition { !isContentReadyForSplash() }`.
+The condition flips when the bundled document calls `RoyShellPerf.documentReady()` after its first
+painted frame; a static/remote page marks ready on its committed frame, with a bounded commit
+fallback and a hard timeout so the splash never hangs. There is no fixed duration and no second
+activity: the splash lifts directly onto the homepage. The launch skeleton was removed in phase 10
+(#2512, below).
 
 `@drawable/splash_icon` is **generated from the launcher artwork** at `SPLASH_ICON_DP` (288dp)
 rather than being the launcher icon itself, and that difference is the one number worth knowing.
@@ -278,27 +280,27 @@ as a routine check.
 
 ## What the shell wires up
 
-| Capability                                              | Where                                                                                                              | State                                                                                                                                                                                                |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| capability                                              | where                                                                                                              | state                                                                                                                                                                                                |
-| ------------------------------------                    | -----------------------------------------------------                                                              | --------------------------------------------------------------------------------------                                                                                                               |
-| Load the live site (the remote-URL shell)               | `capacitor.config.ts` `server.url`                                                                                 | Withdrawn in #2503: `server.url` is unset, so the WebView boots the bundle. This row is the shape every measurement above was taken on.                                                              |
-| Load a bundled document (the shipped shape since #2503) | `server.url` unset, `npm run native:build` into `webDir`, `MainActivity.bundledRootFor`                            | Shipped as phase 1 of [bundled-app.md](bundled-app.md): the APK holds `https://localhost/`, and phases 2-5 grow that document until it is the app. Spike: [two-origin-spike.md](two-origin-spike.md) |
-| Offline / unsupported fallback                          | `capacitor.config.ts` `server.errorPath`, `android.minWebViewVersion`                                              | Working — a bundled page with retry or update copy (ADR-0067)                                                                                                                                        |
-| Announcing web updates                                  | `frontend/shared/sw-update.ts`                                                                                     | Silent - a document load takes a waiting build and reloads once; no prompt, so there is nothing to show in the shell (ADR-0134)                                                                      |
-| Announcing a new APK                                    | `ShellUpdatePrompt`, `public/android/latest.json`                                                                  | Working — a Compose card in the shell's frame (#652, ADR-0114), and it installs in place (ADR-0044); `/account` re-checks on demand                                                                  |
-| Deep links (App Links + `royar://`)                     | manifest intent filters, `MainActivity.webUrlFor`                                                                  | Working                                                                                                                                                                                              |
-| Custom-scheme OAuth return                              | manifest + `MainActivity`                                                                                          | Working — needs two Supabase allowlist entries (below)                                                                                                                                               |
-| Splash (platform), status bar, RTL, back button         | launch theme, `capacitor.config.ts` plugins, `MainActivity`                                                        | Working — the splash lifts onto the shell frame; the launch skeleton was removed in phase 10 (#2512); Back walks the WebView's history and closes the app at the root (ADR-0082, below)              |
-| WebView settings                                        | `MainActivity.installWebViewSettings`                                                                              | `cacheMode` left at `LOAD_DEFAULT` (#499, "What the document costs", above); last-document restore cleared (#2508); offscreen pre-raster left with the skeleton (#2512)                              |
-| Native file save / share                                | `@capacitor/filesystem`, `@capacitor/share` installed                                                              | Installed, unused by app code yet                                                                                                                                                                    |
-| Biometric lock                                          | `@capgo/capacitor-native-biometric` installed                                                                      | Installed, unused by app code yet                                                                                                                                                                    |
-| Bluetooth LE + Contacts                                 | plugins installed, **no manifest permissions**                                                                     | Scaffolding only, by decision                                                                                                                                                                        |
-| Push (FCM)                                              | `@capacitor/push-notifications` + manifest + `google-services.json`                                                | Working — the client config is committed (ADR-0050); the server side needs three Vercel variables, see "Push notifications" below                                                                    |
-| Camera (the Scanner)                                    | manifest `CAMERA` + `frontend/ui/scan/scan-page.tsx`                                                               | Working — declared from `1.0.6` (`20006`); an older shell is told to update (ADR-0053)                                                                                                               |
-| Background drain                                        | `OutboxDrainWorker`, `SyncScheduler` (native, #651); `SyncFlushWorker` + `public/sync-flush.html` were the shell's | Working — the app replays its own Outbox with the app closed; the drain page remains for shells installed before #651                                                                                |
-| Background wake (FCM)                                   | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                    |
-| Battery-exemption prompt                                | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381)   |
+| Capability                                              | Where                                                                                                              | State                                                                                                                                                                                                                  |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| capability                                              | where                                                                                                              | state                                                                                                                                                                                                                  |
+| ------------------------------------                    | -----------------------------------------------------                                                              | --------------------------------------------------------------------------------------                                                                                                                                 |
+| Load the live site (the remote-URL shell)               | `capacitor.config.ts` `server.url`                                                                                 | Withdrawn in #2503: `server.url` is unset, so the WebView boots the bundle. This row is the shape every measurement above was taken on.                                                                                |
+| Load a bundled document (the shipped shape since #2503) | `server.url` unset, `npm run native:build` into `webDir`, `MainActivity.bundledRootFor`                            | Shipped as phase 1 of [bundled-app.md](bundled-app.md): the APK holds `https://localhost/`, and phases 2-5 grow that document until it is the app. Spike: [two-origin-spike.md](two-origin-spike.md)                   |
+| Offline / unsupported fallback                          | `capacitor.config.ts` `server.errorPath`, `android.minWebViewVersion`                                              | Working — a bundled page with retry or update copy (ADR-0067)                                                                                                                                                          |
+| Announcing web updates                                  | `frontend/shared/sw-update.ts`                                                                                     | Silent - a document load takes a waiting build and reloads once; no prompt, so there is nothing to show in the shell (ADR-0134)                                                                                        |
+| Announcing a new APK                                    | `ShellUpdatePrompt`, `public/android/latest.json`                                                                  | Working — a Compose card in the shell's frame (#652, ADR-0114), and it installs in place (ADR-0044); `/account` re-checks on demand                                                                                    |
+| Deep links (App Links + `royar://`)                     | manifest intent filters, `MainActivity.webUrlFor`                                                                  | Working                                                                                                                                                                                                                |
+| Custom-scheme OAuth return                              | manifest + `MainActivity`                                                                                          | Working — needs two Supabase allowlist entries (below)                                                                                                                                                                 |
+| Splash (platform), status bar, RTL, back button         | launch theme, `ShellActivity` keep-condition, `capacitor.config.ts` plugins, `MainActivity`                        | Working — the splash stays until the document's first painted frame (ADR-0300); the launch skeleton was removed in phase 10 (#2512); Back walks the WebView's history and closes the app at the root (ADR-0082, below) |
+| WebView settings                                        | `MainActivity.installWebViewSettings`                                                                              | `cacheMode` left at `LOAD_DEFAULT` (#499, "What the document costs", above); last-document restore cleared (#2508); offscreen pre-raster left with the skeleton (#2512)                                                |
+| Native file save / share                                | `@capacitor/filesystem`, `@capacitor/share` installed                                                              | Installed, unused by app code yet                                                                                                                                                                                      |
+| Biometric lock                                          | `@capgo/capacitor-native-biometric` installed                                                                      | Installed, unused by app code yet                                                                                                                                                                                      |
+| Bluetooth LE + Contacts                                 | plugins installed, **no manifest permissions**                                                                     | Scaffolding only, by decision                                                                                                                                                                                          |
+| Push (FCM)                                              | `@capacitor/push-notifications` + manifest + `google-services.json`                                                | Working — the client config is committed (ADR-0050); the server side needs three Vercel variables, see "Push notifications" below                                                                                      |
+| Camera (the Scanner)                                    | manifest `CAMERA` + `frontend/ui/scan/scan-page.tsx`                                                               | Working — declared from `1.0.6` (`20006`); an older shell is told to update (ADR-0053)                                                                                                                                 |
+| Background drain                                        | `OutboxDrainWorker`, `SyncScheduler` (native, #651); `SyncFlushWorker` + `public/sync-flush.html` were the shell's | Working — the app replays its own Outbox with the app closed; the drain page remains for shells installed before #651                                                                                                  |
+| Background wake (FCM)                                   | `SyncMessagingService`, `ShellSyncWake`, `POST /api/push/wake`                                                     | Working — a delivered write wakes the account's other devices with a silent data message; a force-stopped app waits for the floor                                                                                      |
+| Battery-exemption prompt                                | `ShellBatteryPrompt`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`                                                       | Working — a drain that ends with work still owed, or a wake received in the background, asks once with the reason stated; the tap opens the platform's one-tap dialog (ADR-0059's amendment, #381)                     |
 
 ### What a backup takes off the device
 

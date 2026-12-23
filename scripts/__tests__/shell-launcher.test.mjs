@@ -1,32 +1,27 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /**
- * The launcher draws the app's own frame, and the engine is behind it (#647).
+ * The launcher is the document activity, and the splash waits for the document
+ * (#647, ADR-0105, ADR-0300).
  *
- * #647's last acceptance criterion is "no WebView is instantiated at launch,
- * asserted by a test rather than by reading the code". On a device that is a claim
- * about the activity the system starts, so this file asserts the two facts that
- * *make* it true of the launcher, from the tree:
- *
- * 1. the launcher is the Compose shell — MAIN/LAUNCHER, the splash theme, both
- *    deep-link filters — and the document is not the launcher at all;
- * 2. nothing the launcher draws names `WebView` or the Capacitor bridge. The only
- *    shell file that may name the document activity is the one call that hands a
- *    route over, and it runs after the plain frame, on a navigation — never to
- *    draw it.
- *
- * It does not, and cannot, assert the process-wide claim #662 makes ("instantiates
- * none at launch"): the hand-over starts the document, which builds one. ADR-0105
- * records that gap rather than hiding it.
+ * The shell used to draw a plain Compose frame, dismiss the splash and hand the
+ * route to a second Capacitor activity. That exposed the WebView boot as a blank
+ * frame. Now `ShellActivity` extends `MainActivity`, so the launcher is the one
+ * activity that owns the WebView, and the splash's keep-condition waits for the
+ * document's own painted frame.
  */
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const APP = join(ROOT, 'android', 'app', 'src', 'main');
 const SHELL = join(APP, 'kotlin', 'com', 'royaraqamia', 'app', 'shell');
+const JAVA = join(APP, 'java', 'com', 'royaraqamia', 'app');
 
 const manifest = readFileSync(join(APP, 'AndroidManifest.xml'), 'utf8');
+const main = readFileSync(join(JAVA, 'MainActivity.java'), 'utf8');
+const shell = readFileSync(join(SHELL, 'ShellActivity.kt'), 'utf8');
+const styles = readFileSync(join(APP, 'res', 'values', 'styles.xml'), 'utf8');
 
 /** The `<activity>` element whose name ends with [name]. */
 export function activityBlock(source, name) {
@@ -34,21 +29,8 @@ export function activityBlock(source, name) {
   return match ? match[0] : null;
 }
 
-function shell(name) {
-  return readFileSync(join(SHELL, name), 'utf8');
-}
-
-/** The file without its comments: a comment may name what the code does not do. */
-function code(name) {
-  return shell(name)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('//'))
-    .join('\n');
-}
-
 describe('the launcher', () => {
-  it('is the Compose shell, with the splash theme', () => {
+  it('is the one activity, with the splash theme', () => {
     const launcher = activityBlock(manifest, 'shell.ShellActivity');
     expect(launcher, 'AndroidManifest.xml declares no .shell.ShellActivity').not.toBeNull();
     expect(launcher).toContain('android:exported="true"');
@@ -60,51 +42,35 @@ describe('the launcher', () => {
     expect(filters).toContain('android:scheme="royar" android:host="auth"');
   });
 
-  it('is the only activity with a MAIN/LAUNCHER filter', () => {
+  it('is the only activity with a MAIN/LAUNCHER filter and there is no second document activity', () => {
     const launchers = [...manifest.matchAll(/android\.intent\.category\.LAUNCHER/g)];
     expect(launchers).toHaveLength(1);
     expect(activityBlock(manifest, 'shell.ShellActivity')).not.toBeNull();
+    expect(activityBlock(manifest, '.MainActivity')).toBeNull();
   });
 
-  it('leaves the document without a launcher role or a second splash', () => {
-    const document = activityBlock(manifest, '.MainActivity');
-    expect(document).not.toBeNull();
-    expect(document).not.toContain('LAUNCHER');
-    expect(document).not.toContain('android.intent.action.VIEW');
-    expect(document).toContain('android:theme="@style/AppTheme.NoActionBar"');
-    // `singleTop`: a second hand-over reuses the instance instead of stacking
-    // another copy of the same screen behind the same frame.
-    expect(document).toContain('android:launchMode="singleTop"');
+  it('makes the launcher the document activity instead of handing off to a second one', () => {
+    expect(shell).toContain('class ShellActivity : MainActivity()');
+    expect(shell).not.toContain('document.launch');
+    expect(shell).not.toContain('WebSurface');
   });
 
-  it('draws its first frame from Compose, with nothing that builds a browser', () => {
-    const frame = [
-      'ShellActivity.kt',
-      'Routes.kt',
-      'DeepLink.kt',
-      'ShellBackStack.kt',
-      'ShellUpdatePrompt.kt',
-    ];
-
-    for (const name of frame) {
-      const source = code(name);
-      expect(source, `${name} names a WebView`).not.toMatch(/\bWebView\b/);
-      expect(source, `${name} names the Capacitor bridge`).not.toMatch(/\bCapacitor\b/);
-    }
-
-    const launcher = shell('ShellActivity.kt');
-    expect(launcher).toContain('installSplashScreen()');
-    expect(launcher).toContain('RoyaraqamiaTheme');
-    expect(launcher).toContain('LayoutDirection.Rtl');
-    // The frame is drawn before anything is opened on top of it.
-    expect(launcher).toContain('withFrameNanos');
+  it('holds the splash until the document has painted its first frame', () => {
+    expect(shell.indexOf('installSplashScreen()')).toBeGreaterThanOrEqual(0);
+    expect(shell.indexOf('installSplashScreen()')).toBeLessThan(
+      shell.indexOf('super.onCreate(savedInstanceState)')
+    );
+    expect(shell).toContain('setKeepOnScreenCondition { !isContentReadyForSplash() }');
+    expect(main).toContain('protected boolean isContentReadyForSplash()');
+    expect(main).toContain('protected void markContentReady(String source)');
+    expect(main).toContain('markContentReady("document")');
+    expect(main).toContain('perfBridge.setBootListener');
+    expect(main).toContain('documentReady');
+    expect(main).toContain('SPLASH_FALLBACK_MS');
+    expect(main).toContain('COMMIT_FALLBACK_MS');
   });
 
-  it('paints the splash in the colour the first frame paints', () => {
-    // #752: the platform splash lifts onto the shell's own frame, so the two are
-    // one colour. Neither spells it: the launch theme reads the generated
-    // `roy_background`, and that resource is the token `ShellFrame` paints.
-    const styles = readFileSync(join(APP, 'res', 'values', 'styles.xml'), 'utf8');
+  it('paints the splash, the window and the WebView in the same colour', () => {
     const launch = /<style name="AppTheme\.NoActionBarLaunch"[^>]*>([\s\S]*?)<\/style>/.exec(
       styles
     );
@@ -112,41 +78,26 @@ describe('the launcher', () => {
     expect(launch[1]).toContain(
       '<item name="windowSplashScreenBackground">@color/roy_background</item>'
     );
-
-    const colors = readFileSync(join(APP, 'res', 'values', 'colors.xml'), 'utf8');
-    const resource = /<color name="roy_background">#([0-9A-F]{8})<\/color>/.exec(colors);
-    expect(resource, 'values/colors.xml: no roy_background').not.toBeNull();
-
-    const tokens = readFileSync(join(SHELL, '..', 'theme', 'DesignTokens.kt'), 'utf8');
-    const frame = /const val background: Long = 0x([0-9A-F]{8})/.exec(tokens);
-    expect(frame, 'DesignTokens.kt: no Colors.background').not.toBeNull();
-
-    expect(resource[1]).toBe(frame[1]);
-    expect(code('ShellActivity.kt')).toContain('MaterialTheme.colorScheme.background');
+    const normal = /<style name="AppTheme\.NoActionBar"[^>]*>([\s\S]*?)<\/style>/.exec(styles);
+    expect(normal, 'values/styles.xml: no AppTheme.NoActionBar theme').not.toBeNull();
+    expect(normal[1]).toContain(
+      '<item name="android:windowBackground">@color/roy_launch_background</item>'
+    );
+    expect(main).toContain('webView.setBackgroundColor');
   });
 
-  it('keeps the document behind one named call', () => {
-    const files = [
-      'ShellActivity.kt',
-      'Routes.kt',
-      'DeepLink.kt',
-      'ShellBackStack.kt',
-      'ShellUpdatePrompt.kt',
-      'WebSurface.kt',
-    ].filter((name) => existsSync(join(SHELL, name)));
-
-    const naming = files.filter((name) => /\bMainActivity\b/.test(code(name)));
-    expect(naming).toEqual(['WebSurface.kt']);
-    // The route becomes a URL in one place, on our own origin — the hand-over
-    // cannot open a host the deep-link grammar refuses.
-    expect(shell('WebSurface.kt')).toContain('DeepLink.webUrl');
+  it('keeps the update card as an overlay on the same activity', () => {
+    expect(shell).toContain('ShellUpdatePrompt');
+    expect(shell).toContain('ComposeView');
+    expect(shell).toContain('addView');
+    expect(shell).not.toContain(
+      'startActivity(\n            Intent(this, ShellActivity::class.java)'
+    );
   });
 
   it('routes every deep link the manifest accepts', () => {
-    // The two filters the launcher declares are the two shapes `DeepLink` parses;
-    // a third filter with no route behind it would open the shell and go nowhere.
     expect(manifest).not.toContain('android:scheme="http"');
-    const deepLink = shell('DeepLink.kt');
+    const deepLink = readFileSync(join(SHELL, 'DeepLink.kt'), 'utf8');
     expect(deepLink).toContain('const val SCHEME = "royar"');
     expect(deepLink).toContain('const val HOST = "royaraqamia.com"');
   });

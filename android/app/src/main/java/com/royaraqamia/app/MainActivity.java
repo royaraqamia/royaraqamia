@@ -18,6 +18,7 @@ import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
 
 import com.getcapacitor.Bridge;
 import com.getcapacitor.BridgeActivity;
@@ -34,7 +35,6 @@ import com.royaraqamia.app.shell.DeviceMigration;
 import com.royaraqamia.app.shell.DocumentExit;
 import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.RemoteFallback;
-import com.royaraqamia.app.shell.ShellActivity;
 import com.royaraqamia.app.shell.ShellFileBridge;
 import com.royaraqamia.app.shell.ShellMigrationBridge;
 import com.royaraqamia.app.shell.ShellLocalStoreBridge;
@@ -81,6 +81,37 @@ public class MainActivity extends BridgeActivity {
      * #1639 has to be measurable on. The lines carry no URL, user or session.
      */
     static final String LAUNCH_TAG = "RoyLaunch";
+
+    /**
+     * How long the splash may wait for the document's own first-paint signal
+     * before it lifts anyway. The bundled document reports `documentReady` after
+     * its first painted frame; this ceiling is the safety net for a page that
+     * never reaches it (a static fallback, an older remote page, or a broken
+     * document). It is deliberately a ceiling, not a launch duration.
+     */
+    private static final long SPLASH_FALLBACK_MS = 10_000L;
+
+    /**
+     * How long after the first committed frame the splash waits for the app's
+     * `documentReady` before revealing the committed page. A document that does
+     * not report (the diagnostics instrument, a static page whose commit landed
+     * through the bundled path) still lifts the splash instead of hanging.
+     */
+    private static final long COMMIT_FALLBACK_MS = 2_000L;
+
+    /**
+     * What the launcher's splash keep-condition reads: `true` once the document
+     * has painted its first real frame or one of the bounded fallbacks fired.
+     */
+    private volatile boolean contentReadyForSplash;
+
+    private final Handler launchHandler = new Handler(Looper.getMainLooper());
+
+    private final Runnable splashFallback =
+            () -> markContentReady("splash timeout");
+
+    private final Runnable commitFallback =
+            () -> markContentReady("commit fallback");
 
     /**
      * When the WebView began loading the launch document (#1639).
@@ -151,6 +182,7 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
         logLaunch("onCreate");
+        launchHandler.postDelayed(splashFallback, SPLASH_FALLBACK_MS);
         // The one-time origin migration (#2514, ADR-0283): a device upgrading
         // from the site origin may still have Local Store rows at
         // `royaraqamia.com`, and neither origin can read the other's storage.
@@ -160,13 +192,18 @@ public class MainActivity extends BridgeActivity {
         DeviceMigration.beginLaunch(this);
         final String migrationTarget =
                 DeviceMigration.launchUrl(this, DeviceMigration.hasOldOriginData(this));
+        // The provider return (`royar://auth/callback`) is completed by the
+        // shell before the document is allowed to load that route (#2509); hold
+        // the default bundle load until it names the destination, so the site's
+        // callback page is never opened before the native PKCE exchange.
+        final boolean deferAuthCallback = isNativeAuthCallback(getIntent() != null ? getIntent().getData() : null);
         // A fresh launch opens the bundled document (unless the old-origin
         // migration page goes first); navigation callbacks update this before
         // any later origin change.
-        bundledOriginActive = migrationTarget == null;
+        bundledOriginActive = migrationTarget == null && !deferAuthCallback;
         syncDocumentForeground();
-        final boolean[] stopInitialLoad = { migrationTarget != null };
-        if (migrationTarget != null) {
+        final boolean[] stopInitialLoad = { migrationTarget != null || deferAuthCallback };
+        if (migrationTarget != null || deferAuthCallback) {
             bridgeBuilder.addWebViewListener(
                     new WebViewListener() {
                         @Override
@@ -230,10 +267,10 @@ public class MainActivity extends BridgeActivity {
                         if (pageStartedAtMs == null) pageStartedAtMs = System.currentTimeMillis();
                     }
                 });
-        // The splash is the launcher's now (#647): `ShellActivity` installs it,
-        // because the app's first drawn frame is the shell's rather than this
-        // document's. A second splash here would be a frame of the platform between
-        // the app's own frame and the surface the user asked for.
+        // The splash is installed by the launcher, `ShellActivity`, which extends
+        // this activity and owns its keep-condition: it stays on screen until the
+        // document reports its first painted frame (`markContentReady`), not an
+        // intermediate shell frame. No second splash is installed here.
         super.onCreate(savedInstanceState);
         installWebViewSettings(getBridge());
         installBundledNavigationClient(getBridge());
@@ -293,6 +330,12 @@ public class MainActivity extends BridgeActivity {
                 }
                 webView.loadUrl(migrationTarget);
             }
+        } else if (deferAuthCallback) {
+            WebView webView = getBridge() != null ? getBridge().getWebView() : null;
+            if (webView != null && stopInitialLoad[0]) {
+                stopInitialLoad[0] = false;
+                webView.stopLoading();
+            }
         }
         // Off the launch thread: WorkManager's own initialisation is main-thread
         // work the app's start cannot pay for (#1639).
@@ -329,6 +372,57 @@ public class MainActivity extends BridgeActivity {
         // restored after process death came back on the last remote page. The
         // shell owns the boot destination; a reopened app starts on the bundle.
         webView.setSaveEnabled(false);
+        // The page paints over the window's own background before its first
+        // frame; matching the splash's surface keeps any gap between the splash
+        // lifting and the first committed frame the app's colour rather than the
+        // platform's default.
+        webView.setBackgroundColor(ContextCompat.getColor(this, R.color.roy_launch_background));
+    }
+
+    /**
+     * Whether the launcher's splash may lift: `true` once the document painted
+     * its first real frame (or one of the bounded fallbacks fired).
+     */
+    protected boolean isContentReadyForSplash() {
+        return contentReadyForSplash;
+    }
+
+    /** Marks the launch's visual destination ready, dismissing the splash. */
+    protected void markContentReady(String source) {
+        if (contentReadyForSplash) return;
+        contentReadyForSplash = true;
+        launchHandler.removeCallbacks(splashFallback);
+        launchHandler.removeCallbacks(commitFallback);
+        logLaunch("content ready (" + source + ")");
+    }
+
+    /**
+     * Whether a URI is the provider flow's `royar://auth/callback` return (#2509).
+     * The shell completes the native PKCE exchange before loading the route, so
+     * this activity must not open the callback URL as a web document itself.
+     */
+    public static boolean isNativeAuthCallback(@Nullable Uri uri) {
+        if (uri == null) return false;
+        return REDIRECT_SCHEME.equalsIgnoreCase(uri.getScheme())
+                && "auth".equalsIgnoreCase(uri.getHost())
+                && "/callback".equals(uri.getPath());
+    }
+
+    /**
+     * Opens an in-app route in the document, mapping it through the same
+     * bundled-versus-remote split as an incoming link. Used by the shell after a
+     * native provider exchange (#2509).
+     */
+    protected void openRoute(@Nullable String route) {
+        if (route == null || route.isEmpty()) return;
+        String path = route.startsWith("/") ? route : "/" + route;
+        Uri uri = Uri.parse(WEB_ORIGIN + path);
+        String target = webUrlFor(uri);
+        if (target == null) return;
+        Bridge bridge = getBridge();
+        WebView webView = bridge != null ? bridge.getWebView() : null;
+        if (webView == null) return;
+        webView.loadUrl(target);
     }
 
     /**
@@ -576,6 +670,17 @@ public class MainActivity extends BridgeActivity {
                     // sends it with the launch record, so the seconds between
                     // the shell and the rows can be divided without a device.
                     if (perfBridge != null) perfBridge.phase("committed");
+                    // A remote or static page has no bundled `documentReady`
+                    // signal; its committed frame is the first content the user
+                    // can see. A bundled app document waits for its own painted
+                    // frame, with a short fallback so a page without the signal
+                    // cannot hold the splash forever.
+                    if (!isBundledUrl(url) || isStaticBundledPage(url)) {
+                        markContentReady("page commit");
+                    } else {
+                        launchHandler.removeCallbacks(commitFallback);
+                        launchHandler.postDelayed(commitFallback, COMMIT_FALLBACK_MS);
+                    }
                     // Deferred, because this callback runs inside the bridge's own
                     // iteration over its listener list — removing the listener here
                     // throws `ConcurrentModificationException`, which is what the API
@@ -800,6 +905,12 @@ public class MainActivity extends BridgeActivity {
         return NavigationLog.read(this);
     }
 
+    /** A local HTML page without the app's `RoyShellPerf` hook. */
+    private static boolean isStaticBundledPage(@Nullable String url) {
+        return url != null
+                && (url.contains("/unavailable.html") || url.contains("/needs-connection.html"));
+    }
+
     /**
      * Exposes `RoyShellPerf.mark()` to the page (#1639).
      *
@@ -816,7 +927,13 @@ public class MainActivity extends BridgeActivity {
         perfBridge.setNavigationSource(this::navigationOriginsJson);
         perfBridge.setBundleSource(
                 () -> ShellBundleStore.diagnosticsJson(this, BuildConfig.VERSION_CODE));
-        perfBridge.setBootListener(() -> ShellBundleStore.confirmBoot(this));
+        perfBridge.setBootListener(() -> {
+            // The document mounted and painted its first frame (#2511, #2512):
+            // this is the destination the splash was waiting for, and the same
+            // signal confirms a newly activated bundle.
+            ShellBundleStore.confirmBoot(this);
+            markContentReady("document");
+        });
         webView.addJavascriptInterface(perfBridge, ShellPerfBridge.NAME);
     }
 
@@ -1102,11 +1219,10 @@ public class MainActivity extends BridgeActivity {
         return "https".equalsIgnoreCase(scheme) ? 443 : 80;
     }
 
-    /** Publishes the floor the page was told, and returns to the card that draws it. */
+    /** Publishes the floor the page was told for the update card overlay to draw. */
     private void requireUpdate(int minimumVersionCode) {
         if (minimumVersionCode <= 0) return;
         ShellUpdateChannel.require(minimumVersionCode);
-        bringShellForward();
     }
 
     /**
@@ -1114,20 +1230,10 @@ public class MainActivity extends BridgeActivity {
      *
      * No floor is published: the checker only found a release, and the shell still
      * reads its own manifest before deciding what card — if any — it can draw.
-     * Bringing the frame forward is necessary because the document is on top, and
-     * the card the shell draws is its own.
+     * The shell observes the channel in the same window, so no hand-off is needed.
      */
     private void offerUpdate() {
         ShellUpdateChannel.requestOffer();
-        bringShellForward();
-    }
-
-    /** Returns to the shell frame, which owns the update card. */
-    private void bringShellForward() {
-        startActivity(
-            new Intent(this, ShellActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        );
     }
 
     /**
@@ -1177,6 +1283,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onDestroy() {
+        launchHandler.removeCallbacks(splashFallback);
+        launchHandler.removeCallbacks(commitFallback);
         // A page that is gone is not in front, whatever order `onPause` arrived
         // in (#1194): the shell must be free to rotate the session again.
         pageResumed = false;
@@ -1292,6 +1400,7 @@ public class MainActivity extends BridgeActivity {
 
     private void openFromIntent(@Nullable Intent intent) {
         if (creating && restoring) return;
+        if (intent != null && isNativeAuthCallback(intent.getData())) return;
         String target = webUrlFor(intent != null ? intent.getData() : null);
         if (target == null) return;
 

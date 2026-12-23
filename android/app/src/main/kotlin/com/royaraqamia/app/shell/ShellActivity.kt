@@ -6,21 +6,10 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.Uri
 import android.os.Bundle
-import androidx.activity.ComponentActivity
-import androidx.activity.OnBackPressedCallback
-import androidx.activity.compose.setContent
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
@@ -31,6 +20,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.lifecycleScope
 import com.royaraqamia.app.AppGraph
 import com.royaraqamia.app.BuildConfig
+import com.royaraqamia.app.MainActivity
 import com.royaraqamia.app.net.Connectivity
 import com.royaraqamia.app.session.NativeAuthProvider
 import com.royaraqamia.app.session.ProviderCompletion
@@ -42,57 +32,38 @@ import com.royaraqamia.app.update.BundleUpdateScheduler
 import com.royaraqamia.app.update.ShellUpdateChannel
 import com.royaraqamia.app.update.ShellUpdateController
 import com.royaraqamia.app.update.ShellUpdateUiState
-import com.royaraqamia.app.update.dismissable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * The app's launcher (#647, ADR-0105, ADR-0281, #2620).
+ * The app's one activity: the launcher, the splash and the bundled document (#647,
+ * ADR-0105, ADR-0281, #2620).
  *
- * A cold launch is the platform splash, then this activity's first Compose frame,
- * then the bundled document. The native ports are retired, so the frame is a plain
- * background rather than a second drawing of any screen; the document is the only
- * UI ([WebSurface]).
+ * The shell used to launch, draw a plain frame and hand the route over to a second
+ * Capacitor activity. That second activity was where the WebView actually booted,
+ * so the splash dismissed onto an empty frame before the homepage ever began to
+ * load. This activity now *is* the document activity ([MainActivity] carries the
+ * WebView), and the splash stays on screen until the document reports its first
+ * painted frame over [com.royaraqamia.app.ShellPerfBridge.documentReady].
  *
- * The activity is the app's navigation root, so it owns three things the WebView
- * owned by accident: the route a launch intent named ([DeepLink]), the stack the
- * back gesture walks ([ShellBackStack]), and the update card ([ShellUpdatePrompt]).
- * The only screen the frame still owns is the update gate (#872, #652): a build
- * below the site's floor never reaches the document, and a newer APK is offered
- * over it.
+ * What the shell still owns is the update gate (#872, #652): its Compose card is an
+ * overlay over the document when a manifest answer or a server floor asks for one,
+ * and a dialog-less state lets the WebView keep the window. The route model and the
+ * deep-link intent filters remain on this launcher so the app still has one entry
+ * point for links, notifications and the recents task.
  */
-class ShellActivity : ComponentActivity() {
-    /** Where the user is, and where back goes from there. */
-    private lateinit var stack: ShellBackStack
-
+class ShellActivity : MainActivity() {
     /** The app's composition root (#770): the session, the client and the store. */
     private lateinit var graph: AppGraph
 
-    /** One resolver for the whole app, so the preload and the composition share a cache. */
+    /** One resolver for the whole app, so the update card and shell share a cache. */
     private val fonts: FontFamily.Resolver by lazy { createFontFamilyResolver(this) }
 
     /**
-     * A `royar://auth/callback` that launched the activity cold (#2509): the
-     * PKCE exchange has to finish before the document is handed over, so it is
-     * kept until the first frame can run it.
-     */
-    private var pendingAuthCallback: String? = null
-
-    /**
-     * Whether the frame was brought forward for an update card (#872).
-     *
-     * The document is on top by default, so a card that appears after launch has
-     * to bring this activity forward to be seen at all; once the user has answered
-     * it, [ShellUpdateUiState.Idle] is what sends them back to the document. The
-     * flag is what keeps that second hand-over from happening at launch, where the
-     * document was never vacated.
-     */
-    private var cardShown by mutableStateOf(false)
-
-    /**
      * The update channel (#652): the check, the download, the install, and the
-     * card the frame draws when one of them has something to say. It is the
+     * card the shell draws when one of them has something to say. It is the
      * shell's rather than the page's — the document cannot reach native code
      * reliably ([com.royaraqamia.app.update.ShellUpdateController]) — and a build
      * below the site's floor never gets past it to the document at all.
@@ -102,6 +73,9 @@ class ShellActivity : ComponentActivity() {
     /** The radio-returns trigger for the Outbox (#650); closed with the activity. */
     private var networkWatch: java.io.Closeable? = null
 
+    /** The Compose host that draws the update card while it is on screen. */
+    private var updateOverlay: ComposeView? = null
+
     /** The background worker's "bundle is staged" signal, while this frame lives. */
     private val bundleStagedReceiver =
         object : BroadcastReceiver() {
@@ -109,61 +83,46 @@ class ShellActivity : ComponentActivity() {
                 if (intent?.action != BundleUpdateNotifier.ACTION_STAGED) return
                 if (update.state !is ShellUpdateUiState.Idle) return
                 update.onBundleStaged()
-                if (update.state is ShellUpdateUiState.BundleReady) {
-                    cardShown = true
-                    bringFrameForward()
-                }
             }
         }
 
     /**
-     * The document, launched for result (#872).
-     *
-     * Since every destination is the document, the frame underneath has nothing to
-     * show, so the document finishing is the one back that leaves the app
-     * (ADR-0082). A plain `startActivity` cannot hear that; this can.
-     *
-     * The result now says *who* closed the document (#1246), and only the
-     * document's own root back closes the app. The document is destroyed without
-     * being asked in three other cases — a deep link rebasing this `singleTask`
-     * activity's task, [bringFrameForward] drawing the update card over it, and a
-     * process death whose task is restored — and the system reports each of them as
-     * `RESULT_CANCELED`. Treating that as the root back closed the app from a screen
-     * the user never left, so the frame now stays in front for every result but
-     * [DocumentExit.LEAVES_THE_APP].
+     * A `royar://auth/callback` that launched the activity cold (#2509): the PKCE
+     * exchange has to finish before the document is handed the route, and the
+     * initial bundle load is held back until [completeNativeAuth] names it.
      */
-    private val document: ActivityResultLauncher<Intent> =
-        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-            if (DocumentExit.leavesTheApp(result.resultCode)) finish()
-        }
+    private var pendingAuthCallback: String? = null
+
+    /**
+     * Whether [onCreate] has finished. Capacitor's bridge calls `onNewIntent` from
+     * inside `super.onCreate`, before this subclass has created its update/session
+     * state; an `onNewIntent` before this point is the launch intent already being
+     * handled in [onCreate].
+     */
+    private var created = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // The launch theme declares the platform splash items; this is what reads
         // them below API 31, and it has to run before `super.onCreate`, which is
-        // where the starting window is replaced. The splash lifts on the app's own
-        // first drawn frame — the frame below — so there is no colour change and no
-        // second splash between here and [handOver].
-        installSplashScreen()
+        // where the starting window is replaced. The splash stays on screen until
+        // the document has painted its first real frame, rather than dismissing on
+        // an empty shell frame before the WebView has even started loading.
+        val splash = installSplashScreen()
+        splash.setKeepOnScreenCondition { !isContentReadyForSplash() }
         super.onCreate(savedInstanceState)
 
         // The Arabic faces are ~350 KB of TTF, and decoding them is what the first
         // text costs: measured on the RMX3195, an empty frame reaches its first
         // `withFrameNanos` at ~290 ms and the same frame with these faces at ~440.
-        // Warming them off the main thread moves that ~90 ms under the window work
-        // instead of onto the frame. If the frame wins the race, Compose draws the
-        // first text in the system face and re-lays it out when the font arrives.
+        // The update card is the only surface the shell composes, so this warms
+        // the faces off the main thread while the document loads.
         lifecycleScope.launch(Dispatchers.Default) {
             fonts.preload(RoyFonts.ui)
             fonts.preload(RoyFonts.digits)
         }
 
-        val launchData = intent?.data
         pendingAuthCallback =
-            launchData?.toString()?.takeIf { isNativeAuthCallback(launchData) }
-        val launch =
-            if (pendingAuthCallback != null) Routes.HOME
-            else DeepLink.targetOf(launchData?.toString()) ?: Routes.HOME
-        stack = ShellBackStack(launch)
+            intent?.data?.toString()?.takeIf { MainActivity.isNativeAuthCallback(intent?.data) }
         graph = AppGraph.create(this, BuildConfig.SITE_URL, BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY)
         update =
             ShellUpdateController(this, BuildConfig.SITE_URL, lifecycleScope) {
@@ -193,155 +152,116 @@ class ShellActivity : ComponentActivity() {
         // owes its queued writes.
         SyncScheduler.ensurePeriodicOffThread(this)
 
-        setContent {
-            RoyaraqamiaTheme {
-                // The app is RTL before it is anything else (ADR-0089): the site is
-                // Arabic, and a screen laid out left-to-right is the wrong screen.
-                CompositionLocalProvider(
-                    LocalLayoutDirection provides LayoutDirection.Rtl,
-                    LocalFontFamilyResolver provides fonts,
-                ) {
-                    // The document is the only surface: the frame is a plain
-                    // background until the WebView opens over it, so a cold start
-                    // never paints a second copy of the homepage.
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = MaterialTheme.colorScheme.background,
-                    ) {}
-                }
+        observeUpdateUi()
+        observeUpdateChannels()
 
-                LaunchedEffect(Unit) {
-                    // One drawn frame first: the splash lifts onto the app's own
-                    // surface, and only then does the destination open. With the
-                    // ports retired that surface is the plain one above, still the
-                    // app's own colour rather than the platform's.
-                    withFrameNanos { }
-                    val callback = pendingAuthCallback
-                    pendingAuthCallback = null
-                    if (callback != null) {
-                        completeNativeAuth(callback)
-                        return@LaunchedEffect
-                    }
-                    // The document opens on this frame before the session and the
-                    // config read. Both still run - the shell is the navigation root
-                    // and the update gate reads them - but neither holds the WebView
-                    // back.
-                    handOver()
-                    withContext(Dispatchers.IO) {
-                        NativeAuthProvider.get(this@ShellActivity).restore(caller = "shell-launch")
-                    }
-                    // The launch half of "a queued write survives the process"
-                    // (#650): the queue is on disk, so a process that was killed
-                    // with writes pending drains as soon as the session answers.
-                    graph.drainOutbox()
-                }
+        val callback = pendingAuthCallback
+        if (callback != null) {
+            pendingAuthCallback = null
+            lifecycleScope.launch { completeNativeAuth(callback) }
+        }
 
-                // A screen that reached a `426` publishes the floor here (#503),
-                // and the card is the shell's: this is where the number becomes
-                // one. Reading the channel in the composition is what makes a
-                // floor that arrived while the document was on top recompose.
-                LaunchedEffect(ShellUpdateChannel.floor) {
-                    update.requireUpdate(ShellUpdateChannel.floor)
-                }
-
-                // The account checker asked for the offer (#503). No floor travels
-                // with the request: the shell re-reads its own manifest, so a page
-                // can neither force the update nor name the APK it would install.
-                LaunchedEffect(ShellUpdateChannel.offerRequests) {
-                    if (ShellUpdateChannel.offerRequests > 0L) update.maybeCheck(true)
-                }
-
-                // An update the user has to answer is the one screen the frame still
-                // owns (#872, #652): the document is on top, so the frame is brought
-                // forward to be seen at all, and answering the card hands the
-                // destination back. A card that arrived while the document was open
-                // would otherwise never be seen, and an app that cannot announce an
-                // APK is an app that never updates.
-                //
-                // The destination goes back on `Idle` and nowhere else: an install
-                // with the platform installer is `Installing`, which is answered but
-                // not installed, and opening the document there is what raised the
-                // app over the installer (ADR-0279).
-                LaunchedEffect(update.state) {
-                    when (update.state) {
-                        is ShellUpdateUiState.Asking,
-                        ShellUpdateUiState.BundleReady -> {
-                            cardShown = true
-                            bringFrameForward()
-                        }
-                        is ShellUpdateUiState.Idle ->
-                            if (cardShown) {
-                                cardShown = false
-                                handOver()
-                            }
-                        else -> Unit
-                    }
-                }
-
-                ShellUpdatePrompt(
-                    state = update.state,
-                    onInstall = update::install,
-                    onRetry = update::retry,
-                    onLater = update::decline,
-                    onCancelDownload = update::cancelDownload,
-                    onReopen = update::reopenNow,
-                )
+        // The launch half of "a queued write survives the process" (#650): the
+        // queue is on disk, so a process that was killed with writes pending
+        // drains as soon as the session answers. Both run off the launch thread.
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                NativeAuthProvider.get(this@ShellActivity).restore(caller = "shell-launch")
+                graph.drainOutbox()
             }
         }
 
-        // The launch check (#652): the card is drawn by the frame above, and the
-        // manifest is read off the main thread, so a slow answer never holds the
-        // first frame.
+        // The launch check (#652): the card is drawn by this activity's overlay
+        // and the manifest is read off the main thread, so a slow answer never
+        // holds the document or the first frame.
         update.maybeCheck(true)
-
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    goBack()
-                }
-            },
-        )
+        created = true
     }
 
     /**
-     * The one back the app has: the gesture, and the secondary frame's floating
-     * control (#967), walk the same stack.
+     * Shows the update card while the controller has something to say and takes
+     * its host view away again once the card is answered.
+     *
+     * The document stays underneath: a card is a dialog over the app's one window,
+     * not a second activity that hides and reopens the WebView.
      */
-    private fun goBack() {
-        // A card the frame was brought forward for is a screen of its own (#652):
-        // back is "later" only where the card can be put off. A floor has nothing
-        // to decline and a download has «إلغاء» as its one honest exit, so neither
-        // may be dismissed by a back the dialog itself does not consume.
-        if (update.state.dismissable) {
-            update.decline()
-            return
-        }
-        if (stack.back()) {
-                handOver()
-        } else {
-            // Home is the root (ADR-0082): this is the one back that closes the
-            // app, and no other destination may reach it.
-            finish()
+    private fun observeUpdateUi() {
+        lifecycleScope.launch {
+            snapshotFlow { update.state.drawsCard() }
+                .distinctUntilChanged()
+                .collect { visible ->
+                    if (visible) showUpdateCard() else hideUpdateCard()
+                }
         }
     }
 
+    /** Watches the floor and offer requests a page or an API may publish (#503). */
+    private fun observeUpdateChannels() {
+        lifecycleScope.launch {
+            snapshotFlow { ShellUpdateChannel.floor }
+                .distinctUntilChanged()
+                .collect { floor -> if (floor > 0) update.requireUpdate(floor) }
+        }
+        lifecycleScope.launch {
+            snapshotFlow { ShellUpdateChannel.offerRequests }
+                .distinctUntilChanged()
+                .collect { requests -> if (requests > 0L) update.maybeCheck(true) }
+        }
+    }
+
+    private fun showUpdateCard() {
+        if (updateOverlay != null) return
+        val root = findViewById<ViewGroup>(android.R.id.content) ?: return
+        val host =
+            ComposeView(this).apply {
+                setContent {
+                    RoyaraqamiaTheme {
+                        // The app is RTL before it is anything else (ADR-0089).
+                        CompositionLocalProvider(
+                            LocalLayoutDirection provides LayoutDirection.Rtl,
+                            LocalFontFamilyResolver provides fonts,
+                        ) {
+                            ShellUpdatePrompt(
+                                state = update.state,
+                                onInstall = update::install,
+                                onRetry = update::retry,
+                                onLater = update::decline,
+                                onCancelDownload = update::cancelDownload,
+                                onReopen = update::reopenNow,
+                            )
+                        }
+                    }
+                }
+            }
+        root.addView(host, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        updateOverlay = host
+    }
+
+    private fun hideUpdateCard() {
+        val host = updateOverlay ?: return
+        (host.parent as? ViewGroup)?.removeView(host)
+        host.disposeComposition()
+        updateOverlay = null
+    }
+
+    private fun ShellUpdateUiState.drawsCard(): Boolean =
+        this is ShellUpdateUiState.Asking ||
+            this is ShellUpdateUiState.Downloading ||
+            this is ShellUpdateUiState.Failed ||
+            this is ShellUpdateUiState.BundleReady
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // `setIntent` keeps `getIntent()` in step, the way the WebView shell does:
-        // a configuration change recreates the activity from this intent.
-        setIntent(intent)
-        if (isNativeAuthCallback(intent.data)) {
-            val callback = intent.data?.toString() ?: return
+        if (!created) return
+        val callback =
+            intent.data?.toString()?.takeIf { MainActivity.isNativeAuthCallback(intent.data) }
+        if (callback != null) {
             lifecycleScope.launch { completeNativeAuth(callback) }
             return
         }
-        val target = DeepLink.targetOf(intent.data?.toString()) ?: return
         // A link can arrive while the document is in front; the session it holds
         // is what the route it names needs (#1194).
         lifecycleScope.launch { refreshSession("shell-link") }
-        stack.reset(target)
-        handOver()
     }
 
     /**
@@ -359,18 +279,10 @@ class ShellActivity : ComponentActivity() {
         update.resume()
     }
 
-    /** Whether a URI is the provider flow's `royar://auth/callback` return (#2509). */
-    private fun isNativeAuthCallback(uri: Uri?): Boolean {
-        if (uri == null) return false
-        return uri.scheme.equals("royar", ignoreCase = true) &&
-            uri.host.equals("auth", ignoreCase = true) &&
-            uri.path == "/callback"
-    }
-
     /**
      * Finishes the Custom Tab provider return (#2509): exchanges the code with
-     * the sealed PKCE verifier, then hands the document over at the redirect the
-     * flow recorded. A failed exchange lands on the site's auth-error card.
+     * the sealed PKCE verifier, then opens the redirect the flow recorded. A
+     * failed exchange lands on the site's auth-error card.
      */
     private suspend fun completeNativeAuth(callbackUri: String) {
         val completion =
@@ -387,8 +299,7 @@ class ShellActivity : ComponentActivity() {
                     DeepLink.targetOf(callbackUri) ?: "/auth/error"
                 else -> "/auth/error"
             }
-        stack.reset(target)
-        handOver()
+        openRoute(target)
     }
 
     /** Adopts the document's session (#1194) so the native outbox has an identity. */
@@ -404,16 +315,17 @@ class ShellActivity : ComponentActivity() {
      * database connection, alive.
      */
     override fun onDestroy() {
+        hideUpdateCard()
         networkWatch?.close()
         networkWatch = null
         runCatching { unregisterReceiver(bundleStagedReceiver) }
-        update.shutdown()
+        if (::update.isInitialized) update.shutdown()
         super.onDestroy()
     }
 
     /** Relaunches the task on the staged bundle, returning to the current route. */
     private fun reopenWithPendingBundle() {
-        val target = DeepLink.webUrl(stack.current)
+        val target = DeepLink.webUrl(currentRoute())
         val intent =
             Intent(Intent.ACTION_VIEW, Uri.parse(target), this, ShellActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -421,33 +333,23 @@ class ShellActivity : ComponentActivity() {
         finish()
     }
 
-    /**
-     * Opens the current destination in the document (#647, #872).
-     *
-     * Every route goes there, signed in or not: the site is the app's UI, and it
-     * is also what signs in, so a guest sees the page's own login instead of a
-     * second drawing of it. The shell stays underneath, which is what makes an
-     * update card able to come forward over the document (#652) and back from a web
-     * surface land on the frame rather than closing the app (ADR-0105). A build
-     * below the site's floor never gets there (#652, ADR-0114): every owned route
-     * would answer `426`, so the blocking card is the honest screen rather than a
-     * document that refuses everything it is asked.
-     */
-    private fun handOver() {
-        if (isFinishing || isDestroyed) return
-        if (update.blocksHandover) return
-        document.launch(WebSurface.intentFor(this, stack.current))
-    }
-
-    /**
-     * Brings the frame back to the front, over the document (#872). Used for the
-     * update card and nothing else: a destination is handed *to* the document, and
-     * the only thing the frame has to say about it is that a newer APK exists.
-     */
-    private fun bringFrameForward() {
-        startActivity(
-            Intent(this, ShellActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        )
+    /** The route the WebView is showing, so a bundle reopen lands on the same screen. */
+    private fun currentRoute(): String {
+        val url = bridge?.webView?.url ?: return Routes.HOME
+        val uri = Uri.parse(url)
+        val host = uri.host?.lowercase()
+        if (!"https".equals(uri.scheme, ignoreCase = true)) return Routes.HOME
+        if (host != "localhost" && host != "royaraqamia.com") return Routes.HOME
+        val path = uri.encodedPath.orEmpty()
+        val route =
+            when {
+                path.isEmpty() || path == "/" -> Routes.HOME
+                path == "/index.html" -> uri.getQueryParameter("__route") ?: Routes.HOME
+                else -> path
+            }
+        val query = if (path == "/index.html") null else uri.encodedQuery
+        val search = query?.let { "?$it" }.orEmpty()
+        val hash = uri.encodedFragment?.let { "#$it" }.orEmpty()
+        return route + search + hash
     }
 }

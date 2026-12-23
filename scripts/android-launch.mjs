@@ -10,10 +10,10 @@
  * in a doc.
  *
  * The measurement is `am start -W`: its `TotalTime` is the launch through the
- * activity's first displayed frame, which for this app is the Compose frame
- * ([ShellActivity]) rather than a document. The splash is part of both numbers,
- * which is the point: the splash and that frame are one colour now, so what is
- * timed is the frame a person sees.
+ * activity's first displayed frame. Since the launcher is the document activity
+ * ([ShellActivity]), that frame is the document's first painted frame; the splash
+ * is held on screen until it is ready, so what is timed is the destination a
+ * person sees rather than an empty shell frame.
  *
  * A cold run is `am start -S`, which stops the process as part of the start: a
  * separate `am force-stop` first is not enough on Android 13, where starting the

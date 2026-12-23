@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
  *
  * `perf:paint` drives the web surfaces from Playwright; it cannot reach the
  * WebView the app actually ships, and its CI runner has no device. This runner
- * reads the `RoyLaunch` lines `MainActivity` writes on the reference phone and
+ * reads the `RoyLaunch` lines the document activity writes on the reference phone and
  * reduces them to the same `boot → content` number the field beacon reports.
  * The `shell` row in `perf/paint-budget.json` is its ceiling.
  *
@@ -28,7 +28,7 @@ export const LAUNCH_TAG = 'RoyLaunch';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const PACKAGE_ID = 'com.royaraqamia.app';
-const ACTIVITY = `${PACKAGE_ID}/.MainActivity`;
+const ACTIVITY = `${PACKAGE_ID}/.shell.ShellActivity`;
 const DEFAULT_ROUTE = 'https://royaraqamia.com/?tab=/habitflow';
 const LINE = /^\d\d-\d\d\s+\S+\s+(\d+)\s+\d+\s+D RoyLaunch:\s*(.+?) at (\d+)ms/;
 

@@ -149,7 +149,8 @@ public class ChatRecorderService extends Service {
 
     private Notification build() {
         ChatRecorder.Snapshot state = ChatRecorder.snapshot();
-        Intent open = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = new Intent(this, com.royaraqamia.app.shell.ShellActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent openApp = PendingIntent.getActivity(
             this,
             0,

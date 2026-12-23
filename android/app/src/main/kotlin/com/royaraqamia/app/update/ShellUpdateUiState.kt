@@ -20,8 +20,8 @@ sealed interface ShellUpdateCard {
 
     /**
      * The installed build is below the floor. The site refuses its routes, so the
-     * card cannot be declined and the frame does not hand a destination over
-     * while it stands ([com.royaraqamia.app.shell.ShellActivity.handOver]).
+     * card cannot be declined and the shell overlay blocks the document while it
+     * stands.
      */
     data class Required(override val status: ShellUpdate.Status) : ShellUpdateCard
 
