@@ -383,10 +383,8 @@ the Storage decision below.
 
 **Storage RPO — decision.** Database dumps never contain Storage objects. The
 four buckets `avatars`, `post-images`, `android` and `chat-attachments` are
-outside every backup, paid or free. The derived `chat-attachment-views` page
-pictures are outside the backup too, and losing them costs only a re-render on
-the next view. Their bytes may be lost: the RPO for objects is unbounded, and
-this is accepted at the current scale. Concretely, a
+outside every backup, paid or free. Their bytes may be lost: the RPO for
+objects is unbounded, and this is accepted at the current scale. Concretely, a
 restored `chat_attachments` row whose object is gone shows the message with a
 file that will not open; the nightly sweep does not remove the row because its
 path is still referenced. A periodic copy of those four buckets would be an

@@ -2,16 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database } from '@/backend/models/database.types';
 import { logger } from '@/backend/shared/logger';
-import { CHAT_ATTACHMENT_VIEWS_BUCKET } from '@/shared/contracts/chat-constants';
+import { CHAT_ATTACHMENTS_BUCKET } from '@/shared/contracts/chat-constants';
 
 /**
- * Derived PDF page pictures, cached in their own private bucket.
+ * Derived PDF page pictures, cached beside the original in the private chat
+ * attachment bucket.
  *
  * The path is keyed by the original attachment's storage path so a view is
  * always the derivative of one immutable object and the bucket's select policy
- * reads the same conversation id from the first folder. Only the server
- * writes; a member reads the picture through the preview route, which has
- * already checked membership on their own session.
+ * reads the same conversation id from the first folder. Only the server writes
+ * the derived objects; a member reads a picture through the preview route,
+ * which has already checked membership on their own session. The attachment
+ * sweep treats a view as referenced while its original is referenced and
+ * removes it once the original row is gone.
  */
 export interface ChatPdfViewStorage {
   readPage(storagePath: string, page: number, rotation: number): Promise<Uint8Array | null>;
@@ -45,7 +48,7 @@ function leafOf(path: string): string {
 }
 
 export function createChatPdfViewStorage(supabase: SupabaseClient<Database>): ChatPdfViewStorage {
-  const storage = supabase.storage.from(CHAT_ATTACHMENT_VIEWS_BUCKET);
+  const storage = supabase.storage.from(CHAT_ATTACHMENTS_BUCKET);
 
   return {
     async readPage(storagePath, page, rotation) {
