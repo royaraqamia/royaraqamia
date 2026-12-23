@@ -1,12 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import type { Database } from '@/backend/models/database.types';
+import type { Database, Json } from '@/backend/models/database.types';
 import { repositoryFailure } from '@/backend/shared/repository-error';
 
 type LinkRow = Database['public']['Tables']['telegram_links']['Row'];
 type CodeRow = Database['public']['Tables']['telegram_link_codes']['Row'];
 type UpdateRow = Database['public']['Tables']['telegram_updates']['Row'];
 type OutboxRow = Database['public']['Tables']['telegram_outbox']['Row'];
+type CallbackRow = Database['public']['Tables']['telegram_member_callbacks']['Row'];
+type ActionRow = Database['public']['Tables']['chat_agent_actions']['Row'];
 
 export interface TelegramLinkRecord {
   userId: string;
@@ -32,6 +34,20 @@ export interface TelegramOutboxRecord {
   chatId: number;
   body: string;
   attempts: number;
+  replyMarkup: Record<string, unknown> | null;
+}
+
+export interface TelegramCallbackRecord {
+  callbackId: string;
+  chatId: number;
+  telegramUserId: number;
+  messageId: number | null;
+  data: string;
+}
+
+export interface TelegramProposalRecord {
+  actionId: string;
+  body: string;
 }
 
 export type RedeemResult =
@@ -84,15 +100,30 @@ export interface TelegramRepository {
   claimUpdate(): Promise<TelegramUpdateRecord | null>;
   setUpdateTurn(updateId: number, turnId: string): Promise<void>;
   markUpdateProcessed(updateId: number): Promise<void>;
-  enqueueOutbox(chatId: number, body: string): Promise<void>;
+  enqueueOutbox(
+    chatId: number,
+    body: string,
+    replyMarkup?: Record<string, unknown> | null
+  ): Promise<void>;
   claimOutbox(limit: number): Promise<TelegramOutboxRecord[]>;
-  markOutboxSent(id: number): Promise<void>;
+  markOutboxSent(id: number, telegramMessageId?: number): Promise<void>;
   markOutboxRetry(id: number, attempts: number, nextAttemptAt: string): Promise<void>;
   markOutboxFailed(id: number, attempts: number): Promise<void>;
-  findUpdateByTurnId(
-    turnId: string
-  ): Promise<{ updateId: number; chatId: number; answerSentAt: string | null } | null>;
+  findUpdateByTurnId(turnId: string): Promise<{
+    updateId: number;
+    chatId: number;
+    answerSentAt: string | null;
+    receivedAt: string;
+  } | null>;
   markAnswerSent(updateId: number): Promise<void>;
+  findTurnConversationId(turnId: string): Promise<string | null>;
+  /** Write proposals created in the member's thread since the Telegram turn. */
+  proposedActionsSince(conversationId: string, sinceIso: string): Promise<TelegramProposalRecord[]>;
+  findActionConversation(
+    actionId: string
+  ): Promise<{ conversationId: string; status: string } | null>;
+  claimCallback(): Promise<TelegramCallbackRecord | null>;
+  markCallbackProcessed(callbackId: string): Promise<void>;
   wakeDoor(): Promise<void>;
 }
 
@@ -257,10 +288,11 @@ export function createSupabaseTelegramRepository(
       if (error) throw repositoryFailure('telegram.markUpdateProcessed', error);
     },
 
-    async enqueueOutbox(chatId, body) {
+    async enqueueOutbox(chatId, body, replyMarkup) {
       const { error } = await supabase.from('telegram_outbox').insert({
         chat_id: chatId,
         body,
+        ...(replyMarkup ? { reply_markup: replyMarkup as Json } : {}),
       });
       if (error) throw repositoryFailure('telegram.enqueueOutbox', error);
     },
@@ -274,13 +306,23 @@ export function createSupabaseTelegramRepository(
         chatId: Number(row.chat_id),
         body: row.body,
         attempts: row.attempts,
+        replyMarkup:
+          row.reply_markup &&
+          typeof row.reply_markup === 'object' &&
+          !Array.isArray(row.reply_markup)
+            ? (row.reply_markup as Record<string, unknown>)
+            : null,
       }));
     },
 
-    async markOutboxSent(id) {
+    async markOutboxSent(id, telegramMessageId) {
       const { error } = await supabase
         .from('telegram_outbox')
-        .update({ status: 'sent', sent_at: new Date().toISOString() })
+        .update({
+          status: 'sent',
+          sent_at: new Date().toISOString(),
+          ...(telegramMessageId !== undefined ? { telegram_message_id: telegramMessageId } : {}),
+        })
         .eq('id', id);
       if (error) throw repositoryFailure('telegram.markOutboxSent', error);
     },
@@ -304,7 +346,7 @@ export function createSupabaseTelegramRepository(
     async findUpdateByTurnId(turnId) {
       const { data, error } = await supabase
         .from('telegram_updates')
-        .select('update_id, chat_id, answer_sent_at')
+        .select('update_id, chat_id, answer_sent_at, received_at')
         .eq('turn_id', turnId)
         .maybeSingle();
       if (error) throw repositoryFailure('telegram.findUpdateByTurnId', error);
@@ -313,6 +355,7 @@ export function createSupabaseTelegramRepository(
             updateId: Number(data.update_id),
             chatId: Number(data.chat_id),
             answerSentAt: data.answer_sent_at,
+            receivedAt: data.received_at,
           }
         : null;
     },
@@ -323,6 +366,82 @@ export function createSupabaseTelegramRepository(
         .update({ answer_sent_at: new Date().toISOString() })
         .eq('update_id', updateId);
       if (error) throw repositoryFailure('telegram.markAnswerSent', error);
+    },
+
+    async findTurnConversationId(turnId) {
+      const { data, error } = await supabase
+        .from('agent_turns')
+        .select('conversation_id')
+        .eq('id', turnId)
+        .maybeSingle();
+      if (error) throw repositoryFailure('telegram.findTurnConversationId', error);
+      return data?.conversation_id ?? null;
+    },
+
+    async proposedActionsSince(conversationId, sinceIso) {
+      const { data: actions, error } = await supabase
+        .from('chat_agent_actions')
+        .select('id, message_id')
+        .eq('conversation_id', conversationId)
+        .eq('status', 'proposed')
+        .gte('created_at', sinceIso)
+        .order('created_at', { ascending: true });
+      if (error) throw repositoryFailure('telegram.proposedActionsSince', error);
+      if (!actions || actions.length === 0) return [];
+
+      const ids = actions.map((action: Pick<ActionRow, 'id' | 'message_id'>) => action.message_id);
+      const { data: messages, error: messageError } = await supabase
+        .from('chat_messages')
+        .select('id, body, deleted_at')
+        .in('id', ids);
+      if (messageError)
+        throw repositoryFailure('telegram.proposedActionsSince.messages', messageError);
+
+      const bodyById = new Map(
+        (messages ?? []).map((message) => [
+          message.id,
+          message.deleted_at ? null : (message.body ?? '').trim(),
+        ])
+      );
+      return actions
+        .map((action: Pick<ActionRow, 'id' | 'message_id'>) => ({
+          actionId: action.id,
+          body: bodyById.get(action.message_id) ?? '',
+        }))
+        .filter((proposal: TelegramProposalRecord) => proposal.body.length > 0);
+    },
+
+    async findActionConversation(actionId) {
+      const { data, error } = await supabase
+        .from('chat_agent_actions')
+        .select('conversation_id, status')
+        .eq('id', actionId)
+        .maybeSingle();
+      if (error) throw repositoryFailure('telegram.findActionConversation', error);
+      return data ? { conversationId: data.conversation_id, status: data.status } : null;
+    },
+
+    async claimCallback() {
+      const { data, error } = await supabase.rpc('claim_telegram_member_callback');
+      if (error) throw repositoryFailure('telegram.claimCallback', error);
+      const row = (Array.isArray(data) ? data[0] : null) as CallbackRow | null;
+      return row
+        ? {
+            callbackId: row.callback_id,
+            chatId: Number(row.chat_id),
+            telegramUserId: Number(row.telegram_user_id),
+            messageId: row.message_id === null ? null : Number(row.message_id),
+            data: row.data,
+          }
+        : null;
+    },
+
+    async markCallbackProcessed(callbackId) {
+      const { error } = await supabase
+        .from('telegram_member_callbacks')
+        .update({ processed_at: new Date().toISOString() })
+        .eq('callback_id', callbackId);
+      if (error) throw repositoryFailure('telegram.markCallbackProcessed', error);
     },
 
     async wakeDoor() {

@@ -34,13 +34,13 @@ describe('splitTelegramText', () => {
 describe('createTelegramMemberBotClient', () => {
   it('keeps the outbox row pending when no token is configured', async () => {
     const bot = createTelegramMemberBotClient({ token: undefined });
-    await expect(bot.sendMessage(42, 'hello')).resolves.toBe('retry');
+    await expect(bot.sendMessage(42, 'hello')).resolves.toEqual({ result: 'retry' });
   });
 
   it('sends each piece to the bot endpoint', async () => {
     const doFetch = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(200));
     const bot = createTelegramMemberBotClient({ token: 'tok', fetch: doFetch });
-    await expect(bot.sendMessage(42, 'hello')).resolves.toBe('ok');
+    await expect(bot.sendMessage(42, 'hello')).resolves.toEqual({ result: 'ok' });
     expect(doFetch).toHaveBeenCalledTimes(1);
     expect(String(doFetch.mock.calls[0]?.[0])).toContain('/bottok/sendMessage');
     const body = JSON.parse(String(doFetch.mock.calls[0]?.[1]?.body));
@@ -57,7 +57,7 @@ describe('createTelegramMemberBotClient', () => {
         token: 'tok',
         fetch: vi.fn<typeof fetch>().mockImplementation(failure as typeof fetch),
       });
-      await expect(bot.sendMessage(42, 'hello')).resolves.toBe('retry');
+      await expect(bot.sendMessage(42, 'hello')).resolves.toEqual({ result: 'retry' });
     }
   });
 
@@ -66,7 +66,39 @@ describe('createTelegramMemberBotClient', () => {
       token: 'tok',
       fetch: vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(400)),
     });
-    await expect(bot.sendMessage(42, 'hello')).resolves.toBe('failed');
+    await expect(bot.sendMessage(42, 'hello')).resolves.toEqual({ result: 'failed' });
+  });
+
+  it('parses the message id and attaches reply markup to the last piece', async () => {
+    const doFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, result: { message_id: 55 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    const bot = createTelegramMemberBotClient({ token: 'tok', fetch: doFetch });
+    const markup = { inline_keyboard: [[{ text: 'ok', callback_data: 'a:c:x' }]] };
+    const outcome = await bot.sendMessage(42, 'a'.repeat(9000), { replyMarkup: markup });
+
+    expect(outcome).toEqual({ result: 'ok', messageId: 55 });
+    expect(doFetch).toHaveBeenCalledTimes(3);
+    const first = JSON.parse(String(doFetch.mock.calls[0]?.[1]?.body));
+    const last = JSON.parse(String(doFetch.mock.calls[2]?.[1]?.body));
+    expect(first.reply_markup).toBeUndefined();
+    expect(last.reply_markup).toEqual(markup);
+  });
+
+  it('clears the inline keyboard with editMessageReplyMarkup', async () => {
+    const doFetch = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse(200));
+    const bot = createTelegramMemberBotClient({ token: 'tok', fetch: doFetch });
+    await bot.clearInlineKeyboard(42, 55);
+    expect(String(doFetch.mock.calls[0]?.[0])).toContain('/bottok/editMessageReplyMarkup');
+    const body = JSON.parse(String(doFetch.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({
+      chat_id: 42,
+      message_id: 55,
+      reply_markup: { inline_keyboard: [] },
+    });
   });
 
   it('stops at the first failed piece of a long answer', async () => {
@@ -76,7 +108,7 @@ describe('createTelegramMemberBotClient', () => {
       .mockResolvedValueOnce(jsonResponse(400));
     const bot = createTelegramMemberBotClient({ token: 'tok', fetch: doFetch });
     const long = 'a'.repeat(9000);
-    await expect(bot.sendMessage(42, long)).resolves.toBe('failed');
+    await expect(bot.sendMessage(42, long)).resolves.toEqual({ result: 'failed' });
     expect(doFetch).toHaveBeenCalledTimes(2);
   });
 });

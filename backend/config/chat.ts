@@ -614,13 +614,24 @@ export function createTelegramDoorService(
         await session.release().catch(() => undefined);
       }
     },
+    confirmAction: (supabase, userId, conversationId, actionId) =>
+      createSupabaseChatAgentActionService(supabase).confirm(userId, conversationId, actionId, {
+        supabase,
+        ip: 'telegram',
+      }),
+    rejectAction: (supabase, userId, conversationId, actionId) =>
+      createSupabaseChatAgentActionService(supabase).reject(userId, conversationId, actionId),
     ...deps,
   });
 }
 
-/** One door wake: stored updates first, then the outbox. */
-export async function runTelegramDoorOnce(): Promise<{ processed: number; sent: number }> {
-  if (!env.telegramMemberBotToken) return { processed: 0, sent: 0 };
+/** One door wake: button taps, stored updates, then due outbox rows. */
+export async function runTelegramDoorOnce(): Promise<{
+  processed: number;
+  callbacks: number;
+  sent: number;
+}> {
+  if (!env.telegramMemberBotToken) return { processed: 0, callbacks: 0, sent: 0 };
   return createTelegramDoorService().drain();
 }
 

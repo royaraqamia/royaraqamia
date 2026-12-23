@@ -12,11 +12,13 @@ import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-sessio
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { TELEGRAM_DOOR_COPY } from '@/backend/services/telegram/telegram-door-copy';
 import {
+  parseActionCallback,
   parseTelegramCommand,
   telegramClientId,
   TelegramDoorService,
   type TelegramDoorDeps,
 } from '@/backend/services/telegram/telegram-door-service';
+import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 
 const NOW = new Date('2026-12-23T12:00:00.000Z');
 
@@ -52,6 +54,11 @@ function fakeRepo(overrides: Partial<TelegramRepository> = {}): TelegramReposito
     markOutboxFailed: vi.fn(async () => undefined),
     findUpdateByTurnId: vi.fn(async () => null),
     markAnswerSent: vi.fn(async () => undefined),
+    findTurnConversationId: vi.fn(async () => 'thread-1'),
+    proposedActionsSince: vi.fn(async () => []),
+    findActionConversation: vi.fn(async () => null),
+    claimCallback: vi.fn(async () => null),
+    markCallbackProcessed: vi.fn(async () => undefined),
     wakeDoor: vi.fn(async () => undefined),
     ...overrides,
   } as TelegramRepository;
@@ -64,9 +71,25 @@ function session(): AgentTurnSession {
   };
 }
 
+function action(status: ChatAgentAction['status'] = 'applied'): ChatAgentAction {
+  return {
+    id: 'action-1',
+    conversationId: 'thread-1',
+    messageId: 'message-1',
+    tool: 'create_note',
+    args: {},
+    status,
+    result: null,
+    createdAt: NOW.toISOString(),
+    resolvedAt: NOW.toISOString(),
+    resolvedBy: 'user-1',
+  };
+}
+
 function makeService(overrides: Partial<TelegramDoorDeps> = {}) {
   const bot: TelegramBotClient = {
-    sendMessage: vi.fn(async () => 'ok' as const),
+    sendMessage: vi.fn(async () => ({ result: 'ok' as const })),
+    clearInlineKeyboard: vi.fn(async () => undefined),
   };
   const deps: TelegramDoorDeps = {
     repo: fakeRepo(),
@@ -76,6 +99,8 @@ function makeService(overrides: Partial<TelegramDoorDeps> = {}) {
     ensureAssistantThread: vi.fn(async () => 'thread-1'),
     startTurn: vi.fn(async () => 'turn-1'),
     stopTurn: vi.fn(async () => false),
+    confirmAction: vi.fn(async () => action('applied')),
+    rejectAction: vi.fn(async () => action('rejected')),
     now: () => NOW,
     ...overrides,
   };
@@ -310,6 +335,7 @@ describe('TelegramDoorService replies and delivery', () => {
         updateId: 100,
         chatId: 500,
         answerSentAt: null,
+        receivedAt: NOW.toISOString(),
       })),
     });
     const { service } = makeService({ repo });
@@ -325,6 +351,7 @@ describe('TelegramDoorService replies and delivery', () => {
         updateId: 100,
         chatId: 500,
         answerSentAt: null,
+        receivedAt: NOW.toISOString(),
       })),
     });
     const { service } = makeService({ repo });
@@ -333,7 +360,15 @@ describe('TelegramDoorService replies and delivery', () => {
   });
 
   it('ignores a turn that did not come from Telegram or already got its answer', async () => {
-    for (const row of [null, { updateId: 100, chatId: 500, answerSentAt: NOW.toISOString() }]) {
+    for (const row of [
+      null,
+      {
+        updateId: 100,
+        chatId: 500,
+        answerSentAt: NOW.toISOString(),
+        receivedAt: NOW.toISOString(),
+      },
+    ]) {
       const repo = fakeRepo({ findUpdateByTurnId: vi.fn(async () => row) });
       const { service } = makeService({ repo });
       await service.replyForTurn('turn-9', { ok: true, text: 'answer' });
@@ -382,24 +417,24 @@ describe('TelegramDoorService replies and delivery', () => {
 
   it('drains the outbox: marks sent, retries with backoff, fails permanently', async () => {
     const rows: TelegramOutboxRecord[] = [
-      { id: 1, chatId: 500, body: 'a', attempts: 0 },
-      { id: 2, chatId: 500, body: 'b', attempts: 0 },
-      { id: 3, chatId: 500, body: 'c', attempts: 0 },
+      { id: 1, chatId: 500, body: 'a', attempts: 0, replyMarkup: null },
+      { id: 2, chatId: 500, body: 'b', attempts: 0, replyMarkup: null },
+      { id: 3, chatId: 500, body: 'c', attempts: 0, replyMarkup: null },
     ];
     const repo = fakeRepo({ claimOutbox: vi.fn(async () => rows) });
     const sendMessage = vi
       .fn<TelegramBotClient['sendMessage']>()
-      .mockResolvedValueOnce('ok')
-      .mockResolvedValueOnce('retry')
-      .mockResolvedValueOnce('failed');
+      .mockResolvedValueOnce({ result: 'ok', messageId: 11 })
+      .mockResolvedValueOnce({ result: 'retry' })
+      .mockResolvedValueOnce({ result: 'failed' });
     const { service } = makeService({
       repo,
-      bot: { sendMessage },
+      bot: { sendMessage, clearInlineKeyboard: vi.fn(async () => undefined) },
       now: () => NOW,
     });
 
     await expect(service.deliverOutbox()).resolves.toBe(1);
-    expect(repo.markOutboxSent).toHaveBeenCalledWith(1);
+    expect(repo.markOutboxSent).toHaveBeenCalledWith(1, 11);
     expect(repo.markOutboxRetry).toHaveBeenCalledWith(
       2,
       1,
@@ -410,14 +445,226 @@ describe('TelegramDoorService replies and delivery', () => {
 
   it('fails an outbox row after its fifth retry', async () => {
     const repo = fakeRepo({
-      claimOutbox: vi.fn(async () => [{ id: 4, chatId: 500, body: 'd', attempts: 4 }]),
+      claimOutbox: vi.fn(async () => [
+        { id: 4, chatId: 500, body: 'd', attempts: 4, replyMarkup: null },
+      ]),
     });
     const { service } = makeService({
       repo,
-      bot: { sendMessage: vi.fn(async () => 'retry' as const) },
+      bot: {
+        sendMessage: vi.fn(async () => ({ result: 'retry' as const })),
+        clearInlineKeyboard: vi.fn(async () => undefined),
+      },
     });
     await service.deliverOutbox();
     expect(repo.markOutboxFailed).toHaveBeenCalledWith(4, 5);
     expect(repo.markOutboxRetry).not.toHaveBeenCalled();
+  });
+});
+
+describe('TelegramDoorService confirmations', () => {
+  it('parses only confirm/reject callback data', () => {
+    expect(parseActionCallback('a:c:11111111-2222-3333-4444-555555555555')).toEqual({
+      actionId: '11111111-2222-3333-4444-555555555555',
+      decision: 'confirm',
+    });
+    expect(parseActionCallback('a:r:11111111-2222-3333-4444-555555555555')?.decision).toBe(
+      'reject'
+    );
+    expect(parseActionCallback('merge:1')).toBeNull();
+    expect(parseActionCallback('a:c:not-a-uuid')).toBeNull();
+  });
+
+  it('queues proposals as inline cards before the answer', async () => {
+    const repo = fakeRepo({
+      findUpdateByTurnId: vi.fn(async () => ({
+        updateId: 100,
+        chatId: 500,
+        answerSentAt: null,
+        receivedAt: NOW.toISOString(),
+      })),
+      proposedActionsSince: vi.fn(async () => [
+        { actionId: '11111111-2222-3333-4444-555555555555', body: 'أنشئ ملاحظة' },
+      ]),
+    });
+    const { service } = makeService({ repo });
+    await service.replyForTurn('turn-9', { ok: true, text: 'تم الاقتراح.' });
+
+    expect(repo.proposedActionsSince).toHaveBeenCalledWith('thread-1', NOW.toISOString());
+    const calls = (repo.enqueueOutbox as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls[0]?.[0]).toBe(500);
+    expect(calls[0]?.[1]).toBe('أنشئ ملاحظة');
+    expect(calls[0]?.[2]).toMatchObject({
+      inline_keyboard: [
+        [
+          { callback_data: 'a:c:11111111-2222-3333-4444-555555555555' },
+          { callback_data: 'a:r:11111111-2222-3333-4444-555555555555' },
+        ],
+      ],
+    });
+    expect(calls[1]?.[1]).toBe('تم الاقتراح.');
+  });
+
+  it('confirms a proposal and clears the buttons', async () => {
+    const repo = fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-1',
+        chatId: 500,
+        telegramUserId: 500,
+        messageId: 77,
+        data: 'a:c:11111111-2222-3333-4444-555555555555',
+      })),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+      findActionConversation: vi.fn(async () => ({
+        conversationId: 'thread-1',
+        status: 'proposed',
+      })),
+    });
+    const confirmAction = vi.fn(async () => action('applied'));
+    const { service, deps } = makeService({ repo, confirmAction });
+
+    await expect(service.processNextCallback()).resolves.toBe('done');
+    expect(confirmAction).toHaveBeenCalledWith(
+      expect.anything(),
+      'user-1',
+      'thread-1',
+      '11111111-2222-3333-4444-555555555555'
+    );
+    expect(deps.bot.clearInlineKeyboard).toHaveBeenCalledWith(500, 77);
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, TELEGRAM_DOOR_COPY.actionApplied);
+    expect(repo.markCallbackProcessed).toHaveBeenCalledWith('cb-1');
+  });
+
+  it('rejects a proposal without running it', async () => {
+    const repo = fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-2',
+        chatId: 500,
+        telegramUserId: 500,
+        messageId: null,
+        data: 'a:r:11111111-2222-3333-4444-555555555555',
+      })),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+      findActionConversation: vi.fn(async () => ({
+        conversationId: 'thread-1',
+        status: 'proposed',
+      })),
+    });
+    const confirmAction = vi.fn();
+    const { service, deps } = makeService({ repo, confirmAction });
+
+    await expect(service.processNextCallback()).resolves.toBe('done');
+    expect(confirmAction).not.toHaveBeenCalled();
+    expect(deps.confirmAction).not.toHaveBeenCalled();
+    expect(deps.rejectAction).toHaveBeenCalled();
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, TELEGRAM_DOOR_COPY.actionRejected);
+  });
+
+  it('refuses a callback from an unlinked or mismatched chat', async () => {
+    const repo = fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-3',
+        chatId: 500,
+        telegramUserId: 999,
+        messageId: 77,
+        data: 'a:c:11111111-2222-3333-4444-555555555555',
+      })),
+    });
+    const { service } = makeService({ repo });
+    await expect(service.processNextCallback()).resolves.toBe('done');
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, TELEGRAM_DOOR_COPY.notLinked);
+    expect(repo.findActionConversation).not.toHaveBeenCalled();
+  });
+
+  it('says an already resolved action was handled, and clears the buttons', async () => {
+    const repo = fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-4',
+        chatId: 500,
+        telegramUserId: 500,
+        messageId: 77,
+        data: 'a:c:11111111-2222-3333-4444-555555555555',
+      })),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+      findActionConversation: vi.fn(async () => ({
+        conversationId: 'thread-1',
+        status: 'applied',
+      })),
+    });
+    const { service, deps } = makeService({ repo });
+    await expect(service.processNextCallback()).resolves.toBe('done');
+    expect(deps.confirmAction).not.toHaveBeenCalled();
+    expect(deps.bot.clearInlineKeyboard).toHaveBeenCalledWith(500, 77);
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, TELEGRAM_DOOR_COPY.actionAlreadyResolved);
+  });
+
+  it('sends a failed action its own reason sentence', async () => {
+    const repo = fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-5',
+        chatId: 500,
+        telegramUserId: 500,
+        messageId: 77,
+        data: 'a:c:11111111-2222-3333-4444-555555555555',
+      })),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+      findActionConversation: vi.fn(async () => ({
+        conversationId: 'thread-1',
+        status: 'proposed',
+      })),
+    });
+    const { service } = makeService({
+      repo,
+      confirmAction: vi.fn(async () => ({
+        ...action('failed'),
+        result: { error: 'بلغت الحد الأقصى' },
+      })),
+    });
+    await service.processNextCallback();
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, 'بلغت الحد الأقصى');
+  });
+
+  it('passes the outbox reply markup to the bot', async () => {
+    const markup = { inline_keyboard: [[{ text: 'ok', callback_data: 'a:c:x' }]] };
+    const repo = fakeRepo({
+      claimOutbox: vi.fn(async () => [
+        { id: 9, chatId: 500, body: 'card', attempts: 0, replyMarkup: markup },
+      ]),
+    });
+    const sendMessage = vi.fn(async () => ({ result: 'ok' as const }));
+    const { service } = makeService({
+      repo,
+      bot: { sendMessage, clearInlineKeyboard: vi.fn(async () => undefined) },
+    });
+    await service.deliverOutbox();
+    expect(sendMessage).toHaveBeenCalledWith(500, 'card', { replyMarkup: markup });
   });
 });

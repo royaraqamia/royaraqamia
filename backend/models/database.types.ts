@@ -4831,6 +4831,39 @@ export type Database = {
         };
         Relationships: [];
       };
+      telegram_member_callbacks: {
+        Row: {
+          callback_id: string;
+          chat_id: number;
+          claimed_at: string | null;
+          data: string;
+          message_id: number | null;
+          processed_at: string | null;
+          received_at: string;
+          telegram_user_id: number;
+        };
+        Insert: {
+          callback_id: string;
+          chat_id: number;
+          claimed_at?: string | null;
+          data: string;
+          message_id?: number | null;
+          processed_at?: string | null;
+          received_at?: string;
+          telegram_user_id: number;
+        };
+        Update: {
+          callback_id?: string;
+          chat_id?: number;
+          claimed_at?: string | null;
+          data?: string;
+          message_id?: number | null;
+          processed_at?: string | null;
+          received_at?: string;
+          telegram_user_id?: number;
+        };
+        Relationships: [];
+      };
       telegram_outbox: {
         Row: {
           attempts: number;
@@ -4839,8 +4872,10 @@ export type Database = {
           created_at: string;
           id: number;
           next_attempt_at: string;
+          reply_markup: Json | null;
           sent_at: string | null;
           status: string;
+          telegram_message_id: number | null;
         };
         Insert: {
           attempts?: number;
@@ -4849,8 +4884,10 @@ export type Database = {
           created_at?: string;
           id?: number;
           next_attempt_at?: string;
+          reply_markup?: Json | null;
           sent_at?: string | null;
           status?: string;
+          telegram_message_id?: number | null;
         };
         Update: {
           attempts?: number;
@@ -4859,8 +4896,10 @@ export type Database = {
           created_at?: string;
           id?: number;
           next_attempt_at?: string;
+          reply_markup?: Json | null;
           sent_at?: string | null;
           status?: string;
+          telegram_message_id?: number | null;
         };
         Relationships: [];
       };
@@ -4980,6 +5019,19 @@ export type Database = {
       };
     };
     Functions: {
+      claim_telegram_member_callback: {
+        Args: Record<string, never>;
+        Returns: {
+          callback_id: string;
+          chat_id: number;
+          claimed_at: string | null;
+          data: string;
+          message_id: number | null;
+          processed_at: string | null;
+          received_at: string;
+          telegram_user_id: number;
+        }[];
+      };
       claim_telegram_outbox: {
         Args: { p_limit?: number };
         Returns: {
@@ -4989,8 +5041,10 @@ export type Database = {
           created_at: string;
           id: number;
           next_attempt_at: string;
+          reply_markup: Json | null;
           sent_at: string | null;
           status: string;
+          telegram_message_id: number | null;
         }[];
       };
       claim_telegram_update: {

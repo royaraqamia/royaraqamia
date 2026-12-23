@@ -11,6 +11,8 @@
  *   supabase functions deploy telegram-member --no-verify-jwt
  * Secrets (Dashboard > Edge Functions > Secrets, or `supabase secrets set`):
  *   TELEGRAM_MEMBER_WEBHOOK_SECRET  the value passed to setWebhook's secret_token
+ *   TELEGRAM_MEMBER_BOT_TOKEN       the same bot token the app uses, only to
+ *                                   dismiss the button spinner (answerCallbackQuery)
  *   SUPABASE_SECRET_KEYS            the platform's JSON object with a
  *                                   `telegram_member` secret key carrying
  *                                   service_role rights on the telegram tables
@@ -36,6 +38,15 @@ interface TelegramMemberUpdate {
     chat?: { id?: number; type?: string };
     from?: { id?: number; username?: string; is_bot?: boolean };
   };
+  callback_query?: {
+    id?: string;
+    data?: string;
+    from?: { id?: number };
+    message?: {
+      message_id?: number;
+      chat?: { id?: number; type?: string };
+    };
+  };
 }
 
 Deno.serve(async (request: Request) => {
@@ -59,6 +70,61 @@ Deno.serve(async (request: Request) => {
   try {
     update = await request.json();
   } catch {
+    return reply('ok');
+  }
+
+  const wake = async () => {
+    await fetch(`${supabaseUrl}/rest/v1/rpc/wake_telegram_door`, {
+      method: 'POST',
+      headers,
+      body: '{}',
+    }).catch(() => undefined);
+  };
+
+  // A confirm/reject button tap: store by callback id (a redelivered tap is a
+  // no-op), dismiss the spinner immediately, and wake the worker to resolve it.
+  const callback = update.callback_query;
+  if (callback) {
+    const callbackId = typeof callback.id === 'string' ? callback.id : '';
+    const chatId = callback.message?.chat?.id;
+    const fromId = callback.from?.id;
+    const data = (callback.data ?? '').trim();
+    if (
+      !callbackId ||
+      typeof chatId !== 'number' ||
+      typeof fromId !== 'number' ||
+      !/^a:[cr]:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data)
+    ) {
+      return reply('ok');
+    }
+
+    const stored = await fetch(
+      `${supabaseUrl}/rest/v1/telegram_member_callbacks?on_conflict=callback_id`,
+      {
+        method: 'POST',
+        headers: { ...headers, prefer: 'resolution=ignore-duplicates,return=representation' },
+        body: JSON.stringify({
+          callback_id: callbackId,
+          chat_id: chatId,
+          telegram_user_id: fromId,
+          message_id: callback.message?.message_id ?? null,
+          data,
+        }),
+      }
+    );
+    if (!stored.ok) return reply(await stored.text(), 500);
+
+    const botToken = Deno.env.get('TELEGRAM_MEMBER_BOT_TOKEN') ?? '';
+    if (botToken) {
+      await fetch(`https://api.telegram.org/bot${botToken}/answerCallbackQuery`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ callback_query_id: callbackId }),
+      }).catch(() => undefined);
+    }
+
+    const rows = await stored.json().catch(() => []);
+    if (Array.isArray(rows) && rows.length > 0) await wake();
     return reply('ok');
   }
 
@@ -103,11 +169,7 @@ Deno.serve(async (request: Request) => {
 
   // Stored, so a failed doorbell is only a latency problem; the one-minute
   // pg_cron backstop wakes the same route.
-  await fetch(`${supabaseUrl}/rest/v1/rpc/wake_telegram_door`, {
-    method: 'POST',
-    headers,
-    body: '{}',
-  }).catch(() => undefined);
+  await wake();
 
   return reply('ok');
 });

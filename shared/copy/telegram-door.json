@@ -19,6 +19,13 @@
     "unlinkGuidance": "لقطع الربط افتح صفحة الحساب في الموقع واضغط على قطع الربط.",
     "stopNone": "لا يوجد رد قيد التشغيل الآن.",
     "stopStopped": "أوقفت الرد الحالي.",
-    "turnFailed": "تعذّر إكمال الرد. حاول مرة أخرى."
+    "turnFailed": "تعذّر إكمال الرد. حاول مرة أخرى.",
+    "confirmButton": "تأكيد",
+    "rejectButton": "رفض",
+    "actionApplied": "تم تنفيذ الإجراء.",
+    "actionFailed": "تعذّر إتمام الإجراء.",
+    "actionRejected": "تم رفض الإجراء.",
+    "actionUnavailable": "هذا الإجراء غير متاح.",
+    "actionAlreadyResolved": "سبقت معالجة هذا الإجراء."
   }
 }
