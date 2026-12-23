@@ -4,8 +4,12 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 
 const api = vi.hoisted(() => ({ getChatAttachmentUrl: vi.fn() }));
+const media = vi.hoisted(() => ({ cached: null as string | null }));
 
 vi.mock('@/frontend/api/chats', () => ({ getChatAttachmentUrl: api.getChatAttachmentUrl }));
+vi.mock('@/frontend/state/chats/use-attachment-media-url', () => ({
+  useCachedAttachmentUrl: () => media.cached,
+}));
 
 import { ChatImage } from '@/frontend/ui/chats/chat-image';
 
@@ -60,6 +64,7 @@ describe('ChatImage', () => {
   }
 
   beforeEach(() => {
+    media.cached = null;
     // The picture is laid out where a scrolled-to row would be, so the gate can
     // actually judge it; jsdom lays nothing out and reports a 0x0 box.
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
@@ -80,6 +85,17 @@ describe('ChatImage', () => {
     vi.restoreAllMocks();
     intersect = null;
     observed = 0;
+  });
+
+  it('draws a cached device copy on the first render without reading', () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    media.cached = 'blob:cached';
+    const resolveUrl = draw();
+
+    const image = screen.getByRole('img', { name: 'photo.png' });
+    expect(image).toHaveAttribute('src', 'blob:cached');
+    expect(image.className).toContain('opacity-100');
+    expect(resolveUrl).not.toHaveBeenCalled();
   });
 
   it('reads nothing until the picture is nearly on screen', async () => {

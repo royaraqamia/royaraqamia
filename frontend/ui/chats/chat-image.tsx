@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import { attachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
-import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { useCachedAttachmentUrl } from '@/frontend/state/chats/use-attachment-media-url';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
@@ -12,7 +11,6 @@ import {
   MediaTransferOverlay,
   type InlineTransferState,
 } from './chat-inline-actions';
-import { revokePreviewUrl } from './video-first-frame';
 
 /**
  * A picture, drawn where it sits (ADR-0139).
@@ -69,14 +67,12 @@ export function ChatImage({
   /** A square collage tile instead of the natural-ratio bubble image. */
   compact?: boolean;
 }) {
-  const { identity } = useLocalIdentity();
-  const cachedUrl = attachmentMediaSession(identity).peekCached(attachment.id);
+  const cachedUrl = useCachedAttachmentUrl(attachment.id);
   /** `null` while unresolved, `''` when the lookup found no source. */
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const resolved = useRef<string | null>(null);
   /** The element the thread watches to decide whether this picture is worth reading. */
   const anchor = useRef<HTMLSpanElement | null>(null);
   const [near, setNear] = useState(false);
@@ -121,7 +117,6 @@ export function ChatImage({
           : ((await getChatAttachmentUrl(conversationId, attachment.id))?.url ?? null);
         if (!live) return;
         if (source) {
-          resolved.current = source;
           setUrl(source);
           setFailed(false);
           setLoaded(false);
@@ -137,8 +132,6 @@ export function ChatImage({
 
     return () => {
       live = false;
-      revokePreviewUrl(resolved.current);
-      resolved.current = null;
     };
   }, [attachment, conversationId, resolveUrl, cachedUrl, near, reloadKey]);
 
@@ -146,8 +139,6 @@ export function ChatImage({
   const unavailable = url === '';
 
   function retryImage() {
-    revokePreviewUrl(resolved.current);
-    resolved.current = null;
     setFailed(false);
     setLoaded(false);
     setUrl(null);

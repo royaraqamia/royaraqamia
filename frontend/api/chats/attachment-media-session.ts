@@ -15,31 +15,16 @@ import { attachmentMediaKey, cacheChatAttachment } from '@/frontend/api/chats/me
 interface Entry {
   s?: [string, number];
   b?: string;
-}
-
-/** Blob URLs this session owns, so a row's unmount cleanup never revokes them. */
-const owned = new Set<string>();
-
-function own(blob: Blob): string {
-  const url = URL.createObjectURL(blob);
-  owned.add(url);
-  return url;
+  p?: Promise<string | null>;
 }
 
 function revoke(url: string | undefined): void {
-  if (!url) return;
-  owned.delete(url);
-  if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
+  if (url && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
 }
 
 function fresh(entry: Entry | undefined): string | null {
   const signed = entry?.s;
   return signed && Date.now() - signed[1] < 40_000 ? signed[0] : null;
-}
-
-/** Whether a `blob:` URL belongs to the media session and outlives the row. */
-export function isSessionOwnedMediaUrl(url: string | null | undefined): boolean {
-  return Boolean(url) && owned.has(url as string);
 }
 
 class AttachmentMediaSession {
@@ -80,9 +65,23 @@ class AttachmentMediaSession {
     conversationId: string,
     attachment: ChatAttachment
   ): Promise<string | null> {
-    const cached = this.peekCached(attachment.id);
-    if (cached) return Promise.resolve(cached);
-    return this.load(store, conversationId, attachment);
+    const entry = this.entry(attachment.id);
+    if (entry.b) return Promise.resolve(entry.b);
+    if (entry.p) return entry.p;
+    const task = this.load(store, conversationId, attachment).finally(() => {
+      if (entry.p === task) delete entry.p;
+    });
+    entry.p = task;
+    return task;
+  }
+
+  /** Keeps bytes the device already holds and returns their session-owned blob URL. */
+  rememberBlob(id: string, blob: Blob): string {
+    const entry = this.entry(id);
+    revoke(entry.b);
+    const url = URL.createObjectURL(blob);
+    entry.b = url;
+    return url;
   }
 
   /** Revokes every object URL and forgets every resolved entry. */
@@ -99,7 +98,7 @@ class AttachmentMediaSession {
     if (store) {
       const key = localAttachmentMediaKey(attachment.id) ?? attachmentMediaKey(attachment.id);
       const blob = await store.getMedia(key).catch(() => null);
-      if (blob) return this.rememberBlob(attachment, blob);
+      if (blob) return this.rememberBlob(attachment.id, blob);
     }
 
     // Another mount may have answered while the store read.
@@ -115,15 +114,7 @@ class AttachmentMediaSession {
     }
     if (!store) return signed;
     const blob = await cacheChatAttachment(store, conversationId, attachment, signed);
-    return blob ? this.rememberBlob(attachment, blob) : signed;
-  }
-
-  private rememberBlob(attachment: ChatAttachment, blob: Blob): string {
-    const entry = this.entry(attachment.id);
-    revoke(entry.b);
-    const url = own(blob);
-    entry.b = url;
-    return url;
+    return blob ? this.rememberBlob(attachment.id, blob) : signed;
   }
 
   private entry(id: string): Entry {
@@ -138,17 +129,13 @@ class AttachmentMediaSession {
 
 const sessions = new Map<LocalIdentity, AttachmentMediaSession>();
 
-/** The one media session an identity's chat surfaces share for the document. */
+/** The one media session an identity's chat surfaces share for the document; a new identity drops the old one's URLs. */
 export function attachmentMediaSession(identity: LocalIdentity): AttachmentMediaSession {
   let session = sessions.get(identity);
-  if (!session) sessions.set(identity, (session = new AttachmentMediaSession()));
+  if (!session) {
+    sessions.forEach((other) => other.clear());
+    sessions.clear();
+    sessions.set(identity, (session = new AttachmentMediaSession()));
+  }
   return session;
-}
-
-/** Revokes one identity's object URLs, e.g. when an identity swap lands. */
-export function clearAttachmentMediaSession(identity: LocalIdentity): void {
-  const session = sessions.get(identity);
-  if (!session) return;
-  session.clear();
-  sessions.delete(identity);
 }

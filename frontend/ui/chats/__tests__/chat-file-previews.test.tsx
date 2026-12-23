@@ -6,6 +6,11 @@ const frames = vi.hoisted(() => ({
   cached: vi.fn(() => null),
   decode: vi.fn(),
 }));
+const media = vi.hoisted(() => ({ cached: null as string | null }));
+
+vi.mock('@/frontend/state/chats/use-attachment-media-url', () => ({
+  useCachedAttachmentUrl: () => media.cached,
+}));
 
 vi.mock('@/frontend/ui/chats/video-first-frame', () => ({
   cachedVideoPreview: frames.cached,
@@ -58,6 +63,7 @@ function preview(
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 beforeEach(() => {
+  media.cached = null;
   frames.cached.mockReturnValue(null);
   frames.decode.mockReset();
   frames.decode.mockResolvedValue({ frame: null, durationMs: 0 });
@@ -145,6 +151,23 @@ describe('chat bubble file previews', () => {
     fireEvent.click(frame);
 
     expect(onOpen).toHaveBeenCalledWith(file);
+  });
+
+  it('decodes a cached video copy without resolving its URL again', async () => {
+    media.cached = 'blob:cached-clip';
+    frames.decode.mockResolvedValue({ frame: 'data:image/jpeg;base64,AAAA', durationMs: 1_000 });
+    const resolveUrl = vi.fn(async () => 'blob:clip');
+    const file = attachment('v-cached', 'clip.mp4', 'video/mp4', 900_000);
+    preview(file, { resolveUrl });
+
+    const frame = await screen.findByRole('img', { name: 'clip.mp4' });
+    expect(frame).toHaveAttribute('src', 'data:image/jpeg;base64,AAAA');
+    expect(frames.decode).toHaveBeenCalledWith(
+      'v-cached',
+      'blob:cached-clip',
+      expect.objectContaining({ timeoutMs: 4_000 })
+    );
+    expect(resolveUrl).not.toHaveBeenCalled();
   });
 
   it('keeps a play badge when the first frame cannot be decoded', async () => {

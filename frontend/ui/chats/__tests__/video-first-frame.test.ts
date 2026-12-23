@@ -3,7 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cachedVideoPreview,
   decodeVideoFirstFrame,
-  revokePreviewUrl,
   VIDEO_FRAME_TIMEOUT_MS,
 } from '@/frontend/ui/chats/video-first-frame';
 
@@ -107,18 +106,5 @@ describe('video first frames', () => {
     await expect(decoding).resolves.toEqual({ frame: null, durationMs: 0 });
     expect(cachedVideoPreview('frame-3')).toBeNull();
     expect(video.pause).toHaveBeenCalled();
-  });
-
-  it('revokes only the blob URLs this row owns', () => {
-    const revoke = vi.fn();
-    vi.stubGlobal('URL', { revokeObjectURL: revoke });
-
-    revokePreviewUrl('blob:owned');
-    revokePreviewUrl('https://example.test/signed');
-    revokePreviewUrl(null);
-
-    expect(revoke).toHaveBeenCalledTimes(1);
-    expect(revoke).toHaveBeenCalledWith('blob:owned');
-    vi.unstubAllGlobals();
   });
 });

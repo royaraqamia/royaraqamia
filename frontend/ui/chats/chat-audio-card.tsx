@@ -11,6 +11,7 @@ import {
   rememberPeaks,
 } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
+import { useCachedAttachmentUrl } from '@/frontend/state/chats/use-attachment-media-url';
 import {
   CHAT_AUDIO_SPEEDS,
   useChatAudio,
@@ -21,14 +22,12 @@ import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
 import {
   ChatInlineMenu,
-  MediaLoadingPill,
   MediaTransferOverlay,
   type ChatMenuAction,
   type InlineTransferState,
 } from './chat-inline-actions';
 import { CHAT_FILE_PREVIEWS_COPY } from './chat-file-previews-copy';
 import { VOICE_COPY } from './voice-copy';
-import { revokePreviewUrl } from './video-first-frame';
 
 const NO_PEAKS: readonly number[] = [];
 const CHAT_AUDIO_ROOT_MARGIN = '200px 0px';
@@ -68,17 +67,16 @@ export function ChatAudioCard({
 }) {
   const { track, status, positionMs, durationMs, speed, peaks, play, toggle, seek, setSpeed } =
     useChatAudio();
+  const cachedUrl = useCachedAttachmentUrl(attachment.id);
   const [url, setUrl] = useState<string | null>(null);
+  const shownUrl = cachedUrl ?? url;
   const [metaDurationMs, setMetaDurationMs] = useState(0);
   const [failed, setFailed] = useState(false);
   const [decodedPeaks, setDecodedPeaks] = useState<number[]>([]);
   const [near, setNear] = useState(false);
   const anchorRef = useRef<HTMLDivElement | null>(null);
-  const resolved = useRef<string | null>(null);
-  const activeRef = useRef(false);
 
   const active = track?.attachment.id === attachment.id;
-  activeRef.current = active;
   const playing = active && status === 'playing';
   const shownDuration = active && durationMs > 0 ? durationMs : metaDurationMs;
   const storedPeaks = fromWirePeaks(attachment.peaks);
@@ -114,7 +112,7 @@ export function ChatAudioCard({
   }, [near]);
 
   useEffect(() => {
-    if (!near) return;
+    if (!near || cachedUrl) return;
     let live = true;
     const kickoff = window.setTimeout(() => {
       void (async () => {
@@ -126,7 +124,6 @@ export function ChatAudioCard({
             if (live) setFailed(true);
             return;
           }
-          resolved.current = source;
           if (live) setUrl(source);
         } catch {
           if (live) setFailed(true);
@@ -137,19 +134,15 @@ export function ChatAudioCard({
     return () => {
       live = false;
       window.clearTimeout(kickoff);
-      // The page-level player may be reading this same blob after the row goes
-      // away; revoking it would cut the sound off mid-clip.
-      if (!activeRef.current) revokePreviewUrl(resolved.current);
-      resolved.current = null;
     };
-  }, [attachment, conversationId, resolveUrl, near]);
+  }, [attachment, conversationId, resolveUrl, cachedUrl, near]);
 
   // Decode the waveform once the clip's URL exists, so a generated or older
   // audio card without stored peaks still shows its shape instead of flat bars.
   useEffect(() => {
-    if (!near || !url || knownPeaks.length > 0) return;
+    if (!near || !shownUrl || knownPeaks.length > 0) return;
     let live = true;
-    void decodeChatAudio(url).then((decoded) => {
+    void decodeChatAudio(shownUrl).then((decoded) => {
       if (!live || !decoded) return;
       rememberPeaks(attachment.id, decoded.peaks);
       setDecodedPeaks(decoded.peaks);
@@ -158,7 +151,7 @@ export function ChatAudioCard({
     return () => {
       live = false;
     };
-  }, [near, url, attachment.id, knownPeaks.length]);
+  }, [near, shownUrl, attachment.id, knownPeaks.length]);
 
   function press(): void {
     setNear(true);
@@ -245,7 +238,6 @@ export function ChatAudioCard({
         <span className="min-w-0 flex-1 truncate text-[11px] leading-4" dir="auto">
           {attachment.fileName}
         </span>
-        {near && !url ? <MediaLoadingPill /> : null}
         <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
       </span>
 
@@ -285,7 +277,7 @@ export function ChatAudioCard({
       </div>
 
       <audio
-        src={near ? (url ?? undefined) : undefined}
+        src={near ? (shownUrl ?? undefined) : undefined}
         preload={near ? 'metadata' : 'none'}
         className="hidden"
         aria-hidden
