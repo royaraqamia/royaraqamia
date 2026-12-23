@@ -1,11 +1,11 @@
 {
-  "versionCode": 22004,
-  "versionName": "1.20.4",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.4.apk",
-  "sha256": "2b41ed9add9e6845c140996c6c33af284f68ed9d99993d1c64d5df3868a9a8ed",
+  "versionCode": 22005,
+  "versionName": "1.20.5",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.5.apk",
+  "sha256": "5727a08ae68471307607920d41a18a3e0bee18193bf6e6ba70d8f69697e31728",
   "sizeBytes": 34709957,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: فتح روابط www.royaraqamia.com داخل التطبيق مباشرة",
+  "notes": "إصلاح: عاد تحديث المنتجات والبيانات المحفوظة للعمل في التطبيق.",
   "releasedAt": "2026-12-23"
 }
