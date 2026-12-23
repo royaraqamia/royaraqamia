@@ -465,6 +465,7 @@ export function FileViewer({
             key={item.id}
             url={url!}
             name={item.fileName}
+            resolvePreviewUrl={item.resolvePreviewUrl}
             onError={() => setFailed(true)}
             onCancel={() => onOpenChange(false)}
           />

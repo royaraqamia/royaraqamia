@@ -28,6 +28,7 @@ import type { VisualSpec } from '@/shared/contracts/visual';
 import {
   chatAttachmentIsDocument,
   chatAttachmentIsInlineImage,
+  chatAttachmentIsPdf,
   CHAT_MESSAGE_PAGE_SIZE,
   chatTitle,
   normalizeChatBody,
@@ -66,6 +67,11 @@ import {
   readDocumentText,
   withDocumentSlot,
 } from '@/backend/services/chat/document-text';
+import {
+  PdfPreviewError,
+  renderPdfPagePreview,
+  type PdfPagePreview,
+} from '@/backend/services/chat/pdf-preview';
 import {
   normalizeChatLocation,
   type ChatLocationMap,
@@ -1377,6 +1383,79 @@ export class ChatService {
       }
       if (error instanceof DocumentReadError) {
         throw new ChatError(422, 'تعذّر قراءة هذا المستند');
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * One PDF page as a server-rendered picture, for the viewer's raster fallback.
+   * Same membership check and shared document slot as the text read; only
+   * `application/pdf` passes, so a mislabelled image never reaches PDF.js.
+   */
+  async attachmentPreview(
+    userId: string,
+    conversationId: string,
+    attachmentId: string,
+    pageNumber: number
+  ): Promise<PdfPagePreview> {
+    await this.assertMember(userId, conversationId);
+
+    const attachment = await this.repo.findAttachmentInConversation(conversationId, attachmentId);
+    if (!attachment) throw new ChatError(404, 'المرفق غير موجود');
+    if (!chatAttachmentIsPdf(attachment.mimeType)) {
+      throw new ChatError(415, 'هذا الملف ليس مستنداً');
+    }
+
+    return this.pdfPagePreview(
+      () => this.deps.attachments.download(attachment.storagePath),
+      pageNumber
+    );
+  }
+
+  /**
+   * The same page picture for generated media: membership plus the stored path
+   * pinned to its owning conversation, exactly like `mediaText`.
+   */
+  async mediaPreview(
+    userId: string,
+    conversationId: string,
+    storagePath: string,
+    mimeType: string,
+    pageNumber: number
+  ): Promise<PdfPagePreview> {
+    await this.assertMember(userId, conversationId);
+    if (!storagePath.startsWith(`${conversationId}/`)) {
+      throw new ChatError(404, 'الملف غير موجود');
+    }
+    if (!chatAttachmentIsPdf(mimeType)) {
+      throw new ChatError(415, 'هذا الملف ليس مستنداً');
+    }
+
+    return this.pdfPagePreview(() => this.deps.attachments.download(storagePath), pageNumber);
+  }
+
+  private async pdfPagePreview(
+    download: () => Promise<Uint8Array | null>,
+    pageNumber: number
+  ): Promise<PdfPagePreview> {
+    const deadline = Date.now() + 10_000;
+    try {
+      return await withDocumentSlot(async () => {
+        const bytes = await download();
+        if (!bytes) throw new ChatError(404, 'المرفق غير موجود');
+        return renderPdfPagePreview(bytes, pageNumber);
+      }, deadline);
+    } catch (error) {
+      if (error instanceof DocumentReadBusyError) {
+        throw new ChatError(503, 'القارئ مشغول، حاول مرة أخرى');
+      }
+      if (error instanceof PdfPreviewError) {
+        if (error.reason === 'page') throw new ChatError(400, 'رقم الصفحة غير صالح');
+        if (error.reason === 'too-large') {
+          throw new ChatError(413, 'الملف كبير جداً للمعاينة، نزّله لفتحه');
+        }
+        throw new ChatError(422, 'تعذّر عرض هذا المستند');
       }
       throw error;
     }

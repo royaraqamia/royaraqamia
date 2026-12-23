@@ -66,6 +66,8 @@ export const FILE_VIEWER_COPY = {
   retryPage: 'إعادة عرض الصفحة',
   renderingPage: 'جاري عرض الصفحة',
   documentTools: 'أدوات المستند',
+  pagesAsImages: 'عرض الصفحات كصور',
+  documentView: 'عرض المستند',
   // Video viewer
   videoTimeline: 'شريط تقدّم الفيديو',
   captions: 'الترجمة',

@@ -15,6 +15,9 @@ export const CHAT_MEDIA_ROUTE = '/api/chats/media';
 /** Words extracted from a generated document, for the same viewer. */
 export const CHAT_MEDIA_TEXT_ROUTE = '/api/chats/media/text';
 
+/** One page of a generated PDF as a server-rendered picture. */
+export const CHAT_MEDIA_PREVIEW_ROUTE = '/api/chats/media/preview';
+
 /**
  * The curated catalogue row that can produce billable media (ADR-0216). It is
  * kept for the catalogue mirror and the media-app refusal sentence; any

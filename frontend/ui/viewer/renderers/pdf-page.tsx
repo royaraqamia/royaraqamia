@@ -87,6 +87,10 @@ export interface ViewerPdfPageProps {
   scrollRoot: RefObject<HTMLDivElement | null>;
   matches: readonly PdfPageMatch[];
   activeMatchId: number | null;
+  /** The member asked for server-rendered page pictures instead of PDF.js canvas. */
+  imageMode?: boolean;
+  /** The server-rendered PNG for this page, when the surface offers one. */
+  previewSrc?: string | null;
 }
 
 /**
@@ -106,6 +110,8 @@ export function ViewerPdfPage({
   scrollRoot,
   matches = EMPTY_MATCHES,
   activeMatchId,
+  imageMode = false,
+  previewSrc = null,
 }: ViewerPdfPageProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -119,6 +125,7 @@ export function ViewerPdfPage({
   const [status, setStatus] = useState<'idle' | 'rendering' | 'ready' | 'failed'>('idle');
   const [layout, setLayout] = useState<PdfPageBox | null>(null);
   const [retryKey, setRetryKey] = useState(0);
+  const [autoImage, setAutoImage] = useState(false);
 
   matchesRef.current = matches;
   activeMatchRef.current = activeMatchId;
@@ -178,6 +185,15 @@ export function ViewerPdfPage({
 
         setLayout({ width: viewport.width, height: viewport.height });
 
+        if (imageMode) {
+          if (!previewSrc) {
+            setStatus('failed');
+            return;
+          }
+          setStatus('ready');
+          return;
+        }
+
         const canvas = canvasRef.current;
         const textLayerElement = textLayerRef.current;
         if (!canvas || !textLayerElement) return;
@@ -222,7 +238,12 @@ export function ViewerPdfPage({
         revealActiveMatch();
       } catch (error) {
         if (cancelled || isCancelledRender(error)) return;
-        setStatus('failed');
+        if (previewSrc) {
+          if (!imageMode) setAutoImage(true);
+          setStatus('ready');
+        } else {
+          setStatus('failed');
+        }
       }
     })();
 
@@ -258,7 +279,18 @@ export function ViewerPdfPage({
     };
     // `zoom` is compared by the values above; keeping the object out of the
     // deps would hide a changed percentage from exhaustive-deps.
-  }, [doc, pageNumber, getPage, userRotation, zoom, hostSize, near, retryKey]);
+  }, [
+    doc,
+    pageNumber,
+    getPage,
+    userRotation,
+    zoom,
+    hostSize,
+    near,
+    retryKey,
+    imageMode,
+    previewSrc,
+  ]);
 
   useEffect(() => {
     const data = layerRef.current;
@@ -281,6 +313,8 @@ export function ViewerPdfPage({
     });
   }, [matches, activeMatchId]);
 
+  const showingImage = Boolean(previewSrc) && (imageMode || autoImage) && status === 'ready';
+
   return (
     <div
       ref={wrapperRef}
@@ -291,11 +325,23 @@ export function ViewerPdfPage({
     >
       <canvas
         ref={canvasRef}
-        role="img"
-        aria-label={`${FILE_VIEWER_COPY.page} ${pageNumber}`}
-        className="block h-full w-full rounded-md bg-white shadow-lg"
+        role={showingImage ? 'presentation' : 'img'}
+        aria-label={showingImage ? undefined : `${FILE_VIEWER_COPY.page} ${pageNumber}`}
+        aria-hidden={showingImage || undefined}
+        className={`block h-full w-full rounded-md bg-white shadow-lg ${
+          showingImage ? 'invisible' : ''
+        }`}
       />
       <div ref={textLayerRef} className="viewer-text-layer" />
+      {showingImage ? (
+        <img
+          src={previewSrc!}
+          alt={`${FILE_VIEWER_COPY.page} ${pageNumber}`}
+          draggable={false}
+          className="absolute inset-0 h-full w-full rounded-md bg-white object-fill shadow-lg select-none"
+          onError={() => setStatus('failed')}
+        />
+      ) : null}
 
       {status === 'rendering' ? (
         <div
@@ -316,6 +362,7 @@ export function ViewerPdfPage({
           <button
             type="button"
             onClick={() => {
+              setAutoImage(false);
               setStatus('rendering');
               setRetryKey((value) => value + 1);
             }}

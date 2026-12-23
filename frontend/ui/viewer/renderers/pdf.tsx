@@ -12,6 +12,7 @@ import {
 import {
   ChevronDown,
   ChevronUp,
+  Image as ImageIcon,
   Loader2,
   PanelLeft,
   RotateCcw,
@@ -102,11 +103,13 @@ function ToolbarButton({ label, pressed, disabled, onClick, children }: ToolbarB
 export function ViewerPdf({
   url,
   name,
+  resolvePreviewUrl,
   onError,
   onCancel,
 }: {
   url: string;
   name: string;
+  resolvePreviewUrl?: (page: number) => string | null;
   onError?: () => void;
   onCancel?: () => void;
 }) {
@@ -133,6 +136,7 @@ export function ViewerPdf({
   const [zoom, setZoom] = useState<PdfZoom>({ mode: 'fit-width' });
   const [rotation, setRotation] = useState(0);
   const [thumbsOpen, setThumbsOpen] = useState(false);
+  const [imageMode, setImageMode] = useState(false);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -155,6 +159,7 @@ export function ViewerPdf({
     setDoc(null);
     setPageCount(0);
     setLoadProgress(null);
+    setImageMode(false);
 
     void (async () => {
       try {
@@ -525,6 +530,7 @@ export function ViewerPdf({
                 ref={searchToggleRef}
                 type="button"
                 onClick={() => setSearchOpen((current) => !current)}
+                disabled={imageMode}
                 aria-label={FILE_VIEWER_COPY.searchDocument}
                 aria-pressed={searchOpen}
                 title={FILE_VIEWER_COPY.searchDocument}
@@ -532,6 +538,24 @@ export function ViewerPdf({
               >
                 <Search size={16} aria-hidden="true" />
               </button>
+              {resolvePreviewUrl ? (
+                <ToolbarButton
+                  label={imageMode ? FILE_VIEWER_COPY.documentView : FILE_VIEWER_COPY.pagesAsImages}
+                  pressed={imageMode}
+                  onClick={() => {
+                    setImageMode((current) => {
+                      const next = !current;
+                      if (next) {
+                        setRotation(0);
+                        setSearchOpen(false);
+                      }
+                      return next;
+                    });
+                  }}
+                >
+                  <ImageIcon size={16} aria-hidden="true" />
+                </ToolbarButton>
+              ) : null}
             </div>
 
             <div className="flex items-center gap-1">
@@ -696,6 +720,8 @@ export function ViewerPdf({
                       scrollRoot={hostRef}
                       matches={matchesByPage.get(pageNumber) ?? EMPTY_PAGE_MATCHES}
                       activeMatchId={activeMatchId}
+                      imageMode={imageMode}
+                      previewSrc={resolvePreviewUrl?.(pageNumber) ?? null}
                     />
                   );
                 })}

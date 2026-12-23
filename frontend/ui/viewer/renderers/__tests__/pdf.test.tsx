@@ -415,4 +415,42 @@ describe('ViewerPdf', () => {
     );
     expect(screen.getByRole('img', { name: 'صفحة 2' })).toBeInTheDocument();
   });
+
+  it('switches every page to server-rendered pictures when the surface offers them', async () => {
+    const pages = [makePage({ items: ['One'] }), makePage({ items: ['Two'] })];
+    pdf.getDocument.mockReturnValue(makeTask(pages));
+    renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
+    const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
+
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'صفحة 1' })).toHaveAttribute(
+        'src',
+        '/api/preview?page=1'
+      );
+      expect(screen.getByRole('img', { name: 'صفحة 2' })).toHaveAttribute(
+        'src',
+        '/api/preview?page=2'
+      );
+    });
+    expect(within(toolbar).getByRole('button', { name: 'ابحث في المستند' })).toBeDisabled();
+  });
+
+  it('falls back to a page picture when PDF.js fails to render that page', async () => {
+    const pages = [
+      makePage({ items: ['One'] }),
+      makePage({ render: () => Promise.reject(new Error('decode failed')) }),
+    ];
+    pdf.getDocument.mockReturnValue(makeTask(pages));
+    renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
+
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'صفحة 2' })).toHaveAttribute(
+        'src',
+        '/api/preview?page=2'
+      )
+    );
+    expect(screen.queryByText('تعذّر عرض هذه الصفحة')).toBeNull();
+  });
 });
