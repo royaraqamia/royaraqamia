@@ -23,6 +23,7 @@ import { PushNotificationToggle } from '@/frontend/ui/shared/push-notification-t
 import { SignInPromptDialog } from '@/frontend/ui/shared/sign-in-prompt-dialog';
 import { AccountRow } from './account-row';
 import { AppearanceToggle } from './appearance-toggle';
+import { TelegramLinkRow } from './telegram-link-row';
 import { rowClasses } from './row-classes';
 import { ACCOUNT_ROWS_COPY } from './account-rows-copy';
 
@@ -134,6 +135,7 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
 
         <AppearanceToggle />
         <DateCalendarToggle signedIn={gate === 'member'} />
+        <TelegramLinkRow signedIn={gate === 'member'} />
 
         <AccountRow
           href="/account/blocked"

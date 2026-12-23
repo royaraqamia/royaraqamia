@@ -27,6 +27,20 @@ export const ACCOUNT_ROWS_SERVER_COPY = {
   signOut: 'تسجيل الخروج',
   signOutMessage: 'هل أنت متأكِّد أنَّك تريد تسجيل الخروج؟',
   cancel: 'إلغاء',
+  telegramTitle: 'ربط تيليجرام',
+  telegramOff: 'غير مرتبط',
+  telegramPending: 'بانتظار التأكيد في تيليجرام — ينتهي الرابط بعد {minutes} دقيقة',
+  telegramPendingExpired: 'انتهت صلاحية الرابط. أعد المحاولة.',
+  telegramOpen: 'افتح تيليجرام',
+  telegramRegenerate: 'تجديد الرابط',
+  telegramLinked: 'مرتبط بـ {handle}',
+  telegramLinkedNoHandle: 'مرتبط بحساب تيليجرام',
+  telegramDisconnect: 'قطع الربط',
+  telegramDisconnectTitle: 'قطع ربط تيليجرام',
+  telegramDisconnectMessage: 'لن تصلك رسائل تيليجرام بعد الآن. هل تريد قطع الربط؟',
+  telegramError: 'تعذّر حفظ حالة الربط. حاول مرة أخرى.',
+  telegramLoadError: 'تعذّر تحميل حالة الربط.',
+  telegramNotConfigured: 'ربط تيليجرام غير متاح حالياً.',
 } as const;
 
 export type AccountRowsServerCopyStrings = typeof ACCOUNT_ROWS_SERVER_COPY;

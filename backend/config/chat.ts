@@ -40,6 +40,7 @@ import {
 import {
   ChatTurnRunnerService,
   type ChatTurnRunnerDeps,
+  type TurnSettlement,
 } from '@/backend/services/chat/chat-turn-runner-service';
 import {
   VisualRenderService,
@@ -132,6 +133,13 @@ import { resolveOrigin } from '@/backend/config/origin';
 import { createCodingServiceForUser } from '@/backend/config/coding';
 import { createCodingAdminRepository } from '@/backend/repositories/coding';
 import { TEAM_GITHUB_APP_NAME, teamRequiresAppSentence } from '@/shared/contracts/team';
+import { createTelegramMemberBotClient } from '@/backend/clients/telegram/telegram-bot-client';
+import { createSupabaseTelegramRepository } from '@/backend/repositories/telegram/telegram-repository';
+import { createTelegramLinkService } from '@/backend/config/telegram';
+import {
+  TelegramDoorService,
+  type TelegramDoorDeps,
+} from '@/backend/services/telegram/telegram-door-service';
 
 /**
  * Chat's wiring. The service runs on the caller's own client, so every read and
@@ -554,14 +562,66 @@ export function createChatTurnRunnerService(
   deps: Partial<ChatTurnRunnerDeps> = {}
 ): ChatTurnRunnerService {
   const admin = getAdminSupabase();
+  const telegram = env.telegramMemberBotToken ? createTelegramDoorService() : null;
   return new ChatTurnRunnerService({
     turns: createSupabaseChatAgentRepository(admin),
     events: createSupabaseAgentTurnEventsRepository(admin),
     openSession: (userId) => openAgentTurnSession(userId),
     service: (supabase) => createSupabaseChatAgentService(supabase),
     queue: turnQueueConfig(),
+    ...(telegram
+      ? { onSettled: (turn, result: TurnSettlement) => telegram.replyForTurn(turn.id, result) }
+      : {}),
     ...deps,
   });
+}
+
+/**
+ * The member Telegram door's wiring (ADR 0301): the stored inbox, the link
+ * service, the Bot API client, and the member's own minted session for each
+ * update. Every dependency can be replaced by a test.
+ */
+export function createTelegramDoorService(
+  deps: Partial<TelegramDoorDeps> = {}
+): TelegramDoorService {
+  const admin = getAdminSupabase();
+  return new TelegramDoorService({
+    repo: createSupabaseTelegramRepository(admin),
+    link: createTelegramLinkService(),
+    bot: createTelegramMemberBotClient({ token: env.telegramMemberBotToken }),
+    openSession: (userId) => openAgentTurnSession(userId),
+    ensureAssistantThread: async (supabase, userId) =>
+      (await createSupabaseChatService(supabase).startAssistantThread(userId, null)).conversationId,
+    startTurn: async (supabase, userId, conversationId, body, clientId) =>
+      (
+        await createChatTurnStartService(supabase).start(userId, conversationId, {
+          body,
+          clientId,
+        })
+      ).turnId,
+    stopTurn: async (userId) => {
+      const session = await openAgentTurnSession(userId);
+      if (!session) return false;
+      try {
+        const { conversationId } = await createSupabaseChatService(
+          session.supabase
+        ).startAssistantThread(userId, null);
+        const turns = createSupabaseChatAgentRepository(admin);
+        const open = await turns.openTurnForThread(conversationId);
+        if (!open) return false;
+        return await turns.cancelTurn(open.id, userId);
+      } finally {
+        await session.release().catch(() => undefined);
+      }
+    },
+    ...deps,
+  });
+}
+
+/** One door wake: stored updates first, then the outbox. */
+export async function runTelegramDoorOnce(): Promise<{ processed: number; sent: number }> {
+  if (!env.telegramMemberBotToken) return { processed: 0, sent: 0 };
+  return createTelegramDoorService().drain();
 }
 
 /** The long-lived worker's Realtime wake; the cron path never builds one. */

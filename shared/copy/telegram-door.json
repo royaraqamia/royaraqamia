@@ -1,0 +1,24 @@
+{
+  "surface": "telegram-door",
+  "component": "telegram-door",
+  "server": {
+    "file": "backend/services/telegram/telegram-door-copy.ts",
+    "export": "TELEGRAM_DOOR_COPY"
+  },
+  "notes": {
+    "source": "Words the member Telegram bot sends in phase 1 (ADR 0301). Server-only: the bot delivers them over Telegram, the site never draws them.",
+    "placeholders": "No key carries a placeholder.",
+    "gate": "`npm run check:copy` fails a stale generated output; `npm run check:copy-literals` refuses a backend literal restating one of these sentences."
+  },
+  "strings": {
+    "startGuidance": "لربط حسابك افتح صفحة الحساب في الموقع واضغط على زر ربط تيليجرام، ثم افتح الرابط الذي يظهر لك.",
+    "linkSuccess": "تم ربط حسابك بنجاح. اكتب رسالتك وسأجيبك هنا.",
+    "linkInvalid": "رابط الربط غير صالح أو انتهت صلاحيته. أنشئ رابطاً جديداً من صفحة الحساب.",
+    "linkConflict": "حساب تيليجرام هذا مرتبط بحساب آخر. اقطع الربط من صفحة الحساب الأخرى أولاً.",
+    "notLinked": "هذه المحادثة غير مرتبطة بحساب. اربطها من صفحة الحساب في الموقع.",
+    "unlinkGuidance": "لقطع الربط افتح صفحة الحساب في الموقع واضغط على قطع الربط.",
+    "stopNone": "لا يوجد رد قيد التشغيل الآن.",
+    "stopStopped": "أوقفت الرد الحالي.",
+    "turnFailed": "تعذّر إكمال الرد. حاول مرة أخرى."
+  }
+}

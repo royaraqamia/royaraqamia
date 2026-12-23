@@ -47,6 +47,11 @@ export const TURN_POLL_MAX_MS = 15_000;
  */
 export const TURN_WAKE_FALLBACK_MS = 5 * 60_000;
 
+export interface TurnSettlement {
+  ok: boolean;
+  text: string;
+}
+
 export interface ChatTurnRunnerDeps {
   turns: Pick<ChatAgentRepository, 'claimQueuedTurn' | 'failTurn' | 'settleTurn' | 'queueStats'>;
   events: AgentTurnEventsRepository;
@@ -57,6 +62,12 @@ export interface ChatTurnRunnerDeps {
   queue: TurnQueueConfig;
   /** Realtime wake source for the long-lived worker; absent for the cron path. */
   wake?: TurnWake;
+  /**
+   * Another door's delivery after a turn ends (ADR 0301): a Telegram turn
+   * needs its answer sent back to the chat. Optional so the web path and the
+   * existing tests need no delivery, and a failure here never fails the turn.
+   */
+  onSettled?(turn: AgentTurnRow, result: TurnSettlement): Promise<void>;
   sleep?(ms: number): Promise<void>;
 }
 
@@ -182,6 +193,8 @@ export class ChatTurnRunnerService {
     let pending = '';
     let lastFlush = Date.now();
     let terminal = false;
+    let answer = '';
+    let settled = false;
 
     const flush = async (): Promise<void> => {
       if (!pending) return;
@@ -202,7 +215,11 @@ export class ChatTurnRunnerService {
           if (Date.now() - lastFlush >= TURN_EVENT_FLUSH_MS) await flush();
           continue;
         }
-        if (event.type === 'done' || event.type === 'error') terminal = true;
+        if (event.type === 'done') {
+          terminal = true;
+          answer = event.message.body ?? '';
+        }
+        if (event.type === 'error') terminal = true;
         await flush();
         await this.deps.events.append(turn.id, event);
       }
@@ -218,16 +235,30 @@ export class ChatTurnRunnerService {
           error: FAILURE_SENTENCES.provider,
           partialText: '',
         });
+        await this.notifySettled(turn, { ok: false, text: '' });
+        settled = true;
         return 'failed';
       }
 
+      await this.notifySettled(turn, { ok: true, text: answer });
+      settled = true;
       return 'ran';
     } catch (error) {
       this.providerFailures += 1;
       pending = '';
       await this.endFailed(turn, error instanceof Error ? error.message : String(error));
+      if (!settled) await this.notifySettled(turn, { ok: false, text: '' });
       logger.warn('Assistant turn runner failed', { turn: turn.id, error: String(error) });
       return 'failed';
+    }
+  }
+
+  private async notifySettled(turn: AgentTurnRow, result: TurnSettlement): Promise<void> {
+    if (!this.deps.onSettled) return;
+    try {
+      await this.deps.onSettled(turn, result);
+    } catch (error) {
+      logger.warn('Assistant turn delivery failed', { turn: turn.id, error: String(error) });
     }
   }
 
