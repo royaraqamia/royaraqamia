@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
+import { isSessionOwnedMediaUrl } from '@/frontend/api/chats/attachment-media-session';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
@@ -121,7 +122,10 @@ export function ChatImage({
         if (!live) return;
         if (source) {
           resolved.current = source;
-          setUrl(source);
+          // A session-owned blob URL reaches the row through its subscription;
+          // keeping it in local state would outlive an eviction and point at a
+          // revoked URL.
+          setUrl(isSessionOwnedMediaUrl(source) ? null : source);
           setFailed(false);
           setLoaded(false);
         } else {

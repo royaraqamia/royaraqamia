@@ -106,6 +106,8 @@ export class AttachmentMediaSession {
   private listeners = new Set<() => void>();
   /** Bumped by {@link clear} so an answer landing after the purge is dropped. */
   private generation = 0;
+  /** Attachments currently mounted by a row; the memory budget never evicts them. */
+  private retained = new Map<string, number>();
 
   /** The ready device copy, synchronously, for a first paint from cache. */
   peekCached(attachmentId: string): string | null {
@@ -136,6 +138,17 @@ export class AttachmentMediaSession {
     return () => {
       this.listeners.delete(listener);
     };
+  }
+
+  /** Keeps a mounted row's blob alive until it unmounts. */
+  retain(attachmentId: string): void {
+    this.retained.set(attachmentId, (this.retained.get(attachmentId) ?? 0) + 1);
+  }
+
+  release(attachmentId: string): void {
+    const count = (this.retained.get(attachmentId) ?? 0) - 1;
+    if (count > 0) this.retained.set(attachmentId, count);
+    else this.retained.delete(attachmentId);
   }
 
   /** Records a batch's signed URLs without disturbing a blob already owned. */
@@ -296,7 +309,9 @@ export class AttachmentMediaSession {
     if (usage <= CHAT_ATTACHMENT_SESSION_BYTES) return;
 
     const candidates = [...this.entries.entries()]
-      .filter(([id, entry]) => id !== protectedId && entry.blobUrl)
+      .filter(
+        ([id, entry]) => id !== protectedId && entry.blobUrl && (this.retained.get(id) ?? 0) === 0
+      )
       .sort(
         ([aId, a], [bId, b]) => (a.blobUsedAt ?? 0) - (b.blobUsedAt ?? 0) || aId.localeCompare(bId)
       );
