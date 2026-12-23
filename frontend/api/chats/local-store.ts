@@ -36,6 +36,8 @@ const MESSAGES_STORE = 'messages';
 /** Attachment bytes: what a queued line will upload, and what a read keeps. */
 const MEDIA_STORE = 'media';
 const META_STORE = 'meta';
+/** Small media metadata lives in `meta` so a budget sweep never reads blobs. */
+const MEDIA_META_PREFIX = 'media:';
 
 /** The list's window: the twenty conversations a member last touched (#1033). */
 export const CHAT_THREAD_WINDOW = 20;
@@ -170,6 +172,18 @@ export interface StoredMedia {
   storagePath?: string;
   storedAt: number;
   lastUsedAt: number;
+}
+
+/** What a media row costs and when it was used, without carrying its bytes. */
+type StoredMediaMeta = Omit<StoredMedia, 'blob'> & { mediaKey: string };
+
+function mediaMetaKey(key: string): string {
+  return `${MEDIA_META_PREFIX}${key}`;
+}
+
+function mediaMetaRow(media: StoredMedia): StoredMediaMeta {
+  const { blob: _blob, ...meta } = media;
+  return { ...meta, key: mediaMetaKey(media.key), mediaKey: media.key };
 }
 
 /** What a message's row is doing, as the Outbox knows it. */
@@ -491,7 +505,10 @@ export class ChatsLocalStore {
     await this.commitWithIntent(
       [
         [MESSAGES_STORE, message],
-        ...media.map(({ row }) => [MEDIA_STORE, row] as [string, unknown]),
+        ...media.flatMap(({ row }) => [
+          [MEDIA_STORE, row] as [string, unknown],
+          [META_STORE, mediaMetaRow(row)] as [string, unknown],
+        ]),
       ],
       {
         entity: 'chat_message',
@@ -513,10 +530,11 @@ export class ChatsLocalStore {
     if (!row) return null;
 
     // A quiet write: reading a file must not wake the queue's subscribers or
-    // make a flush look like the member wrote something. A failed timestamp is
-    // not a failed read — the bytes are what was asked for.
+    // make a flush look like the member wrote something. Only the small
+    // metadata row is rewritten; the blob is never encrypted again for a read.
+    // A failed timestamp is not a failed read — the bytes are what was asked for.
     try {
-      await this.adapter.commitChanges([{ store: MEDIA_STORE, put: { ...row, lastUsedAt: now } }]);
+      await this.commit([[META_STORE, mediaMetaRow({ ...row, lastUsedAt: now })]]);
     } catch {
       // Eviction falls back to the timestamp it already had.
     }
@@ -525,13 +543,16 @@ export class ChatsLocalStore {
 
   /** Records a copy of attachment bytes, then keeps the account inside its budget. */
   async saveMedia(media: StoredMedia, options: { budget?: number } = {}): Promise<void> {
-    await this.commit([[MEDIA_STORE, media]]);
+    await this.commit([
+      [MEDIA_STORE, media],
+      [META_STORE, mediaMetaRow(media)],
+    ]);
     await this.enforceMediaBudget(new Set([media.key]), options.budget);
   }
 
   /** What every attachment on this device costs together. */
   async mediaUsageBytes(): Promise<number> {
-    const rows = await this.readAllMedia();
+    const rows = await this.readAllMediaMeta();
     return rows.reduce((sum, row) => sum + row.bytes, 0);
   }
 
@@ -554,17 +575,23 @@ export class ChatsLocalStore {
     );
     await this.patchOutbox(seq, { payload: { ...payload, attachments } });
 
-    const row = await this.readMedia(key);
-    if (row) await this.commit([[MEDIA_STORE, { ...row, storagePath: uploaded.storagePath }]]);
+    const meta = (await this.readAllMediaMeta()).find((row) => row.mediaKey === key);
+    if (meta) {
+      try {
+        await this.commit([[META_STORE, { ...meta, storagePath: uploaded.storagePath }]]);
+      } catch {
+        // The bytes stay readable even if the extra metadata write failed.
+      }
+    }
   }
 
   /** Drops the bytes of a line the server has now taken. */
   private async dropMediaForClient(clientId: string): Promise<void> {
-    const rows = await this.readAllMedia();
+    const rows = await this.readAllMediaMeta();
     const owned = rows
       .filter((row) => row.clientId === clientId && row.kind === 'outbox')
-      .map((row) => row.key);
-    await this.records.delete(MEDIA_STORE, owned);
+      .map((row) => row.mediaKey);
+    await this.deleteMedia(owned);
   }
 
   /**
@@ -575,22 +602,22 @@ export class ChatsLocalStore {
     keep: ReadonlySet<string> = new Set(),
     budget: number = CHAT_MEDIA_BUDGET_BYTES
   ): Promise<number> {
-    const rows = await this.readAllMedia();
+    const rows = await this.readAllMediaMeta();
     let usage = rows.reduce((sum, row) => sum + row.bytes, 0);
     if (usage <= budget) return 0;
 
     const protectedKeys = new Set([...keep, ...(await this.pendingMediaKeys())]);
     const candidates = rows
-      .filter((row) => !protectedKeys.has(row.key))
-      .sort((a, b) => a.lastUsedAt - b.lastUsedAt || a.key.localeCompare(b.key));
+      .filter((row) => !protectedKeys.has(row.mediaKey))
+      .sort((a, b) => a.lastUsedAt - b.lastUsedAt || a.mediaKey.localeCompare(b.mediaKey));
 
     const dropped: string[] = [];
     for (const candidate of candidates) {
       if (usage <= budget) break;
-      dropped.push(candidate.key);
+      dropped.push(candidate.mediaKey);
       usage -= candidate.bytes;
     }
-    if (dropped.length > 0) await this.records.delete(MEDIA_STORE, dropped);
+    await this.deleteMedia(dropped);
     return dropped.length;
   }
 
@@ -611,8 +638,18 @@ export class ChatsLocalStore {
     return (await this.adapter.getOne<StoredMedia>(MEDIA_STORE, key)) ?? undefined;
   }
 
-  private readAllMedia(): Promise<StoredMedia[]> {
-    return this.adapter.readAll<StoredMedia>(MEDIA_STORE);
+  private async readAllMediaMeta(): Promise<StoredMediaMeta[]> {
+    const rows = await this.records.readAll<StoredMediaMeta>(META_STORE);
+    return rows.filter((row) => typeof row.mediaKey === 'string');
+  }
+
+  private async deleteMedia(keys: readonly string[]): Promise<void> {
+    if (keys.length === 0) return;
+    await this.records.delete(MEDIA_STORE, keys);
+    await this.records.delete(
+      META_STORE,
+      keys.map((key) => mediaMetaKey(key))
+    );
   }
 
   /**
@@ -779,11 +816,11 @@ export class ChatsLocalStore {
     // not uploaded: a file that waited longer than the cache window is still the
     // member's write, not an expired copy.
     const pending = await this.pendingMediaKeys();
-    const media = await this.readAllMedia();
+    const media = await this.readAllMediaMeta();
     const staleMedia = media
-      .filter((row) => row.storedAt < now - CHAT_RETENTION_MS && !pending.has(row.key))
-      .map((row) => row.key);
-    if (staleMedia.length > 0) await this.records.delete(MEDIA_STORE, staleMedia);
+      .filter((row) => row.storedAt < now - CHAT_RETENTION_MS && !pending.has(row.mediaKey))
+      .map((row) => row.mediaKey);
+    await this.deleteMedia(staleMedia);
     await this.enforceMediaBudget();
 
     if (expired.length > 0) this.records.notifyWrites();

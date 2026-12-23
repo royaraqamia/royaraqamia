@@ -1242,6 +1242,7 @@ describe('the bundled shell native Local Store bridge', () => {
     await store.patchMessage('m-1', { body: 'معدلة' });
     expect((await store.getMessages('c-1'))[0]?.body).toBe('معدلة');
 
+    const beforeMediaOps = bridge.calls.length;
     await store.saveMedia({
       key: 'k2',
       clientId: null,
@@ -1259,7 +1260,22 @@ describe('the bundled shell native Local Store bridge', () => {
     expect(await readBlobText(added!)).toBe('abc');
 
     await store.getMedia('k1', 999);
-    expect(await native.getOne('media', 'k1')).toMatchObject({ lastUsedAt: 999 });
+    const metaRows = (await native.readAll('meta')) as Array<{
+      key: string;
+      mediaKey?: string;
+      bytes?: number;
+      lastUsedAt?: number;
+      blob?: unknown;
+    }>;
+    expect(metaRows.find((row) => row.mediaKey === 'k1')).toMatchObject({ lastUsedAt: 999 });
+    const addedMeta = metaRows.find((row) => row.mediaKey === 'k2');
+    expect(addedMeta).toMatchObject({ bytes: 3 });
+    expect(addedMeta).not.toHaveProperty('blob');
+    expect(
+      bridge.calls
+        .slice(beforeMediaOps)
+        .some((call) => call.method === 'readAll' && call.payload.store === 'media')
+    ).toBe(false);
 
     store.close();
     await closeAllLocalStores(factory);
