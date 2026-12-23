@@ -3,6 +3,17 @@ export const TELEGRAM_MESSAGE_LIMIT = 4000;
 
 export type TelegramSendResult = 'ok' | 'retry' | 'failed';
 
+export interface TelegramSendOutcome {
+  result: TelegramSendResult;
+  /** The message id Telegram assigned, when the send succeeded. */
+  messageId?: number;
+}
+
+export interface TelegramSendOptions {
+  /** Inline keyboard or other Bot API reply_markup, attached to the last piece. */
+  replyMarkup?: unknown;
+}
+
 /** Splits a long answer into Telegram-sized pieces without cutting a word. */
 export function splitTelegramText(text: string, limit = TELEGRAM_MESSAGE_LIMIT): string[] {
   const trimmed = text.trim();
@@ -24,7 +35,13 @@ export function splitTelegramText(text: string, limit = TELEGRAM_MESSAGE_LIMIT):
 
 export interface TelegramBotClient {
   /** Sends one or more pieces; stops at the first refusal and reports it. */
-  sendMessage(chatId: number, text: string): Promise<TelegramSendResult>;
+  sendMessage(
+    chatId: number,
+    text: string,
+    options?: TelegramSendOptions
+  ): Promise<TelegramSendOutcome>;
+  /** Removes the inline keyboard from a message after its action resolves. */
+  clearInlineKeyboard(chatId: number, messageId: number): Promise<void>;
 }
 
 export interface TelegramBotClientDeps {
@@ -43,32 +60,56 @@ export function createTelegramMemberBotClient(deps: TelegramBotClientDeps = {}):
   const base = (deps.apiBase ?? 'https://api.telegram.org').replace(/\/+$/, '');
   const doFetch = deps.fetch ?? fetch;
 
-  return {
-    async sendMessage(chatId, text) {
-      if (!token) return 'retry';
-      const parts = splitTelegramText(text);
-      if (parts.length === 0) return 'ok';
+  const call = async (method: string, payload: Record<string, unknown>) => {
+    const response = await doFetch(`${base}/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return response;
+  };
 
-      for (const part of parts) {
+  return {
+    async sendMessage(chatId, text, options) {
+      if (!token) return { result: 'retry' };
+      const parts = splitTelegramText(text);
+      if (parts.length === 0) return { result: 'ok' };
+
+      let messageId: number | undefined;
+      for (const [index, part] of parts.entries()) {
         let response: Response;
         try {
-          response = await doFetch(`${base}/bot${token}/sendMessage`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({
-              chat_id: chatId,
-              text: part,
-              link_preview_options: { is_disabled: true },
-            }),
+          response = await call('sendMessage', {
+            chat_id: chatId,
+            text: part,
+            link_preview_options: { is_disabled: true },
+            ...(options?.replyMarkup && index === parts.length - 1
+              ? { reply_markup: options.replyMarkup }
+              : {}),
           });
         } catch {
-          return 'retry';
+          return { result: 'retry' };
         }
-        if (response.ok) continue;
-        if (response.status === 429 || response.status >= 500) return 'retry';
-        return 'failed';
+        if (!response.ok) {
+          if (response.status === 429 || response.status >= 500) return { result: 'retry' };
+          return { result: 'failed' };
+        }
+        const body = (await response.json().catch(() => null)) as {
+          result?: { message_id?: number };
+        } | null;
+        const id = body?.result?.message_id;
+        if (typeof id === 'number') messageId = id;
       }
-      return 'ok';
+      return { result: 'ok', ...(messageId !== undefined ? { messageId } : {}) };
+    },
+
+    async clearInlineKeyboard(chatId, messageId) {
+      if (!token) return;
+      await call('editMessageReplyMarkup', {
+        chat_id: chatId,
+        message_id: messageId,
+        reply_markup: { inline_keyboard: [] },
+      }).catch(() => undefined);
     },
   };
 }

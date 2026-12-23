@@ -20,6 +20,13 @@ export const TELEGRAM_DOOR_COPY = {
   stopNone: 'لا يوجد رد قيد التشغيل الآن.',
   stopStopped: 'أوقفت الرد الحالي.',
   turnFailed: 'تعذّر إكمال الرد. حاول مرة أخرى.',
+  confirmButton: 'تأكيد',
+  rejectButton: 'رفض',
+  actionApplied: 'تم تنفيذ الإجراء.',
+  actionFailed: 'تعذّر إتمام الإجراء.',
+  actionRejected: 'تم رفض الإجراء.',
+  actionUnavailable: 'هذا الإجراء غير متاح.',
+  actionAlreadyResolved: 'سبقت معالجة هذا الإجراء.',
 } as const;
 
 export type TelegramDoorCopyStrings = typeof TELEGRAM_DOOR_COPY;

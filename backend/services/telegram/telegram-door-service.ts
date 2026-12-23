@@ -12,6 +12,7 @@ import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-sessio
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import type { TelegramLinkService } from '@/backend/services/telegram/telegram-link-service';
 import { TELEGRAM_DOOR_COPY } from '@/backend/services/telegram/telegram-door-copy';
+import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { logger } from '@/backend/shared/logger';
 
 export interface TelegramDoorDeps {
@@ -32,11 +33,26 @@ export interface TelegramDoorDeps {
   ): Promise<string>;
   /** Stops the open turn in the general thread, if there is one. */
   stopTurn(userId: string): Promise<boolean>;
+  /** The member's own confirmation of a proposal, under their minted session. */
+  confirmAction(
+    supabase: SupabaseClient<Database>,
+    userId: string,
+    conversationId: string,
+    actionId: string
+  ): Promise<ChatAgentAction>;
+  /** Declining a proposal: the row becomes rejected and nothing runs. */
+  rejectAction(
+    supabase: SupabaseClient<Database>,
+    userId: string,
+    conversationId: string,
+    actionId: string
+  ): Promise<ChatAgentAction>;
   now?(): Date;
 }
 
 export interface TelegramDoorDrainResult {
   processed: number;
+  callbacks: number;
   sent: number;
 }
 
@@ -66,6 +82,21 @@ interface ParsedCommand {
 }
 
 /** `/start <code>` and `/stop@bot` are commands; everything else is text. */
+export interface ParsedActionCallback {
+  actionId: string;
+  decision: 'confirm' | 'reject';
+}
+
+/** `a:c:<uuid>` is confirm and `a:r:<uuid>` is reject; anything else is ignored. */
+export function parseActionCallback(data: string): ParsedActionCallback | null {
+  const match = /^a:([cr]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(
+    data.trim()
+  );
+  if (!match) return null;
+  const decision = match[1]?.toLowerCase() === 'c' ? 'confirm' : 'reject';
+  return { actionId: match[2] ?? '', decision };
+}
+
 export function parseTelegramCommand(body: string): ParsedCommand | null {
   const trimmed = body.trim();
   if (!trimmed.startsWith('/')) return null;
@@ -87,8 +118,15 @@ export class TelegramDoorService {
     return this.deps.now?.() ?? new Date();
   }
 
-  /** One wake: answer stored updates, then send due outbox rows. */
+  /** One wake: answer buttons, then stored updates, then due outbox rows. */
   async drain(updateLimit = 10, outboxLimit = 20): Promise<TelegramDoorDrainResult> {
+    let callbacks = 0;
+    for (let index = 0; index < updateLimit; index += 1) {
+      const outcome = await this.processNextCallback();
+      if (outcome === 'idle') break;
+      if (outcome === 'done') callbacks += 1;
+    }
+
     let processed = 0;
     for (let index = 0; index < updateLimit; index += 1) {
       const outcome = await this.processNextUpdate();
@@ -96,7 +134,100 @@ export class TelegramDoorService {
       if (outcome === 'done') processed += 1;
     }
     const sent = await this.deliverOutbox(outboxLimit);
-    return { processed, sent };
+    return { processed, callbacks, sent };
+  }
+
+  /** One button tap: resolve the proposal as the linked member, then report. */
+  async processNextCallback(): Promise<'done' | 'retrying' | 'idle'> {
+    const callback = await this.deps.repo.claimCallback();
+    if (!callback) return 'idle';
+
+    const parsed = parseActionCallback(callback.data);
+    if (!parsed) {
+      await this.deps.repo.markCallbackProcessed(callback.callbackId);
+      return 'done';
+    }
+
+    const link = await this.deps.repo.findLinkByChat(callback.chatId);
+    if (!link || link.telegramUserId !== callback.telegramUserId) {
+      await this.reply(callback.chatId, TELEGRAM_DOOR_COPY.notLinked);
+      await this.deps.repo.markCallbackProcessed(callback.callbackId);
+      return 'done';
+    }
+
+    const target = await this.deps.repo.findActionConversation(parsed.actionId);
+    if (!target) {
+      await this.finishCallback(callback, TELEGRAM_DOOR_COPY.actionUnavailable);
+      return 'done';
+    }
+    if (target.status !== 'proposed') {
+      await this.finishCallback(callback, TELEGRAM_DOOR_COPY.actionAlreadyResolved);
+      return 'done';
+    }
+
+    const session = await this.deps.openSession(link.userId);
+    if (!session) return 'retrying';
+
+    let notice: string;
+    try {
+      const generalThread = await this.deps.ensureAssistantThread(session.supabase, link.userId);
+      if (generalThread !== target.conversationId) {
+        notice = TELEGRAM_DOOR_COPY.actionUnavailable;
+      } else if (parsed.decision === 'reject') {
+        await this.deps.rejectAction(
+          session.supabase,
+          link.userId,
+          target.conversationId,
+          parsed.actionId
+        );
+        notice = TELEGRAM_DOOR_COPY.actionRejected;
+      } else {
+        const action = await this.deps.confirmAction(
+          session.supabase,
+          link.userId,
+          target.conversationId,
+          parsed.actionId
+        );
+        if (action.status === 'applied') {
+          notice = TELEGRAM_DOOR_COPY.actionApplied;
+        } else {
+          const reason = action.result?.error;
+          notice =
+            typeof reason === 'string' && reason.trim()
+              ? reason.trim()
+              : TELEGRAM_DOOR_COPY.actionFailed;
+        }
+      }
+    } catch (error) {
+      if (error instanceof ChatAgentError) {
+        notice = error.message;
+      } else {
+        logger.warn('Telegram callback could not be resolved', {
+          callback: callback.callbackId,
+          error: String(error),
+        });
+        return 'retrying';
+      }
+    } finally {
+      await session.release().catch(() => undefined);
+    }
+
+    await this.finishCallback(callback, notice);
+    return 'done';
+  }
+
+  /** Removes the buttons from the card and sends the one-line outcome. */
+  private async finishCallback(
+    callback: { callbackId: string; chatId: number; messageId: number | null },
+    notice: string
+  ): Promise<void> {
+    if (callback.messageId !== null) {
+      await this.deps.bot
+        .clearInlineKeyboard(callback.chatId, callback.messageId)
+        .catch(() => undefined);
+    }
+    await this.reply(callback.chatId, notice);
+    await this.deps.repo.markCallbackProcessed(callback.callbackId);
   }
 
   async processNextUpdate(): Promise<'done' | 'retrying' | 'idle'> {
@@ -228,6 +359,37 @@ export class TelegramDoorService {
     const update = await this.deps.repo.findUpdateByTurnId(turnId);
     if (!update || update.answerSentAt) return;
 
+    // A write proposal from this turn becomes an inline card before the answer:
+    // the same confirmation row the site draws, with its own confirm/reject tap.
+    const conversationId = await this.deps.repo.findTurnConversationId(turnId).catch(() => null);
+    if (conversationId) {
+      const proposals = await this.deps.repo
+        .proposedActionsSince(conversationId, update.receivedAt)
+        .catch((error: unknown) => {
+          logger.warn('Telegram proposals could not be read', {
+            turn: turnId,
+            error: String(error),
+          });
+          return [];
+        });
+      for (const proposal of proposals) {
+        await this.deps.repo.enqueueOutbox(update.chatId, proposal.body, {
+          inline_keyboard: [
+            [
+              {
+                text: TELEGRAM_DOOR_COPY.confirmButton,
+                callback_data: `a:c:${proposal.actionId}`,
+              },
+              {
+                text: TELEGRAM_DOOR_COPY.rejectButton,
+                callback_data: `a:r:${proposal.actionId}`,
+              },
+            ],
+          ],
+        });
+      }
+    }
+
     const body = result.ok ? result.text.trim() : TELEGRAM_DOOR_COPY.turnFailed;
     if (body) {
       await this.deps.repo.enqueueOutbox(update.chatId, body);
@@ -258,15 +420,23 @@ export class TelegramDoorService {
 
     let sent = 0;
     for (const row of claimed) {
-      const outcome = await this.deps.bot.sendMessage(row.chatId, row.body);
+      const outcome = await this.deps.bot.sendMessage(
+        row.chatId,
+        row.body,
+        row.replyMarkup ? { replyMarkup: row.replyMarkup } : undefined
+      );
       const attempts = row.attempts + 1;
       try {
-        if (outcome === 'ok') {
-          await this.deps.repo.markOutboxSent(row.id);
+        if (outcome.result === 'ok') {
+          await this.deps.repo.markOutboxSent(row.id, outcome.messageId);
           sent += 1;
-        } else if (outcome === 'failed' || attempts >= MAX_OUTBOX_ATTEMPTS) {
+        } else if (outcome.result === 'failed' || attempts >= MAX_OUTBOX_ATTEMPTS) {
           await this.deps.repo.markOutboxFailed(row.id, attempts);
-          logger.warn('Telegram outbox row failed', { id: row.id, outcome, attempts });
+          logger.warn('Telegram outbox row failed', {
+            id: row.id,
+            outcome: outcome.result,
+            attempts,
+          });
         } else {
           const delay = Math.min(OUTBOX_RETRY_BASE_MS * 2 ** (attempts - 1), 15 * 60_000);
           await this.deps.repo.markOutboxRetry(
