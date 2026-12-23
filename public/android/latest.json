@@ -1,11 +1,11 @@
 {
-  "versionCode": 22005,
-  "versionName": "1.20.5",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.5.apk",
-  "sha256": "5727a08ae68471307607920d41a18a3e0bee18193bf6e6ba70d8f69697e31728",
+  "versionCode": 22006,
+  "versionName": "1.20.6",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.6.apk",
+  "sha256": "ff4883999f11134720fee5734715d290a07c202502674a4ec1a2f966b08e66f0",
   "sizeBytes": 34709957,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: عاد تحديث المنتجات والبيانات المحفوظة للعمل في التطبيق.",
+  "notes": "إصلاح: عادت رسالة تحديث التطبيق تظهر عند فتح البرنامج وعند الضغط على زر التحديث.",
   "releasedAt": "2026-12-23"
 }
