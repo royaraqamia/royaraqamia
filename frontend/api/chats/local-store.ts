@@ -177,9 +177,7 @@ export interface StoredMedia {
 /** What a media row costs and when it was used, without carrying its bytes. */
 type StoredMediaMeta = Omit<StoredMedia, 'blob'> & { mediaKey: string };
 
-function mediaMetaKey(key: string): string {
-  return `${MEDIA_META_PREFIX}${key}`;
-}
+const mediaMetaKey = (key: string): string => `${MEDIA_META_PREFIX}${key}`;
 
 function mediaMetaRow(media: StoredMedia): StoredMediaMeta {
   const { blob: _blob, ...meta } = media;
@@ -574,15 +572,6 @@ export class ChatsLocalStore {
       attachment.key === key ? { ...attachment, uploaded } : attachment
     );
     await this.patchOutbox(seq, { payload: { ...payload, attachments } });
-
-    const meta = (await this.readAllMediaMeta()).find((row) => row.mediaKey === key);
-    if (meta) {
-      try {
-        await this.commit([[META_STORE, { ...meta, storagePath: uploaded.storagePath }]]);
-      } catch {
-        // The bytes stay readable even if the extra metadata write failed.
-      }
-    }
   }
 
   /** Drops the bytes of a line the server has now taken. */
@@ -646,10 +635,7 @@ export class ChatsLocalStore {
   private async deleteMedia(keys: readonly string[]): Promise<void> {
     if (keys.length === 0) return;
     await this.records.delete(MEDIA_STORE, keys);
-    await this.records.delete(
-      META_STORE,
-      keys.map((key) => mediaMetaKey(key))
-    );
+    await this.records.delete(META_STORE, keys.map(mediaMetaKey));
   }
 
   /**
