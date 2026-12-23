@@ -1,11 +1,11 @@
 {
-  "versionCode": 22003,
-  "versionName": "1.20.3",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.3.apk",
-  "sha256": "8bc327ac12b2f20639ab8900227d4edfb754b1a1d0f9f6b416452b4b8fa8b4fd",
-  "sizeBytes": 34703876,
+  "versionCode": 22004,
+  "versionName": "1.20.4",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.4.apk",
+  "sha256": "2b41ed9add9e6845c140996c6c33af284f68ed9d99993d1c64d5df3868a9a8ed",
+  "sizeBytes": 34709957,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: أصلحنا تشغيل الإيقاف المؤقت للملاحظات الصوتية وتلاوة القرآن، وأبقينا الصوت يعمل مع الإشعارات بعد إغلاق التطبيق.",
-  "releasedAt": "2026-12-22"
+  "notes": "إصلاح: فتح روابط www.royaraqamia.com داخل التطبيق مباشرة",
+  "releasedAt": "2026-12-23"
 }
