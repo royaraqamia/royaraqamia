@@ -14,10 +14,8 @@ vi.mock('@/frontend/api/chats', () => ({
 }));
 
 import {
-  CHAT_ATTACHMENT_URL_FRESH_MS,
   attachmentMediaSession,
   clearAttachmentMediaSession,
-  clearAttachmentMediaSessions,
   isSessionOwnedMediaUrl,
 } from '@/frontend/api/chats/attachment-media-session';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
@@ -85,7 +83,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  clearAttachmentMediaSessions();
+  for (const identity of ['user:test', 'user:u-1', 'guest'] as const)
+    clearAttachmentMediaSession(identity);
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -140,27 +139,15 @@ describe('AttachmentMediaSession', () => {
     await expect(session.resolve(store, 'c-1', attachment('a-1'))).resolves.toBe(
       'https://signed/one'
     );
-    expect(session.peek('a-1')).toBe('https://signed/one');
-    expect(await session.resolve(store, 'c-1', attachment('a-1'))).toBe('https://signed/one');
+    await expect(session.resolve(null, 'c-1', attachment('a-1'))).resolves.toBe(
+      'https://signed/one'
+    );
     expect(api.getChatAttachmentUrl).toHaveBeenCalledTimes(1);
   });
 
-  it('signs a page once and makes a row wait for the batch instead of asking alone', async () => {
+  it('signs a page once and rows draw from that answer', async () => {
     const store = await openStore();
-    let release!: (files: unknown[]) => void;
-    api.getChatAttachmentUrls.mockReturnValue(
-      new Promise((resolve) => {
-        release = resolve;
-      })
-    );
-    const session = attachmentMediaSession('user:test');
-
-    const warming = session.warm('c-1', [attachment('a-1'), attachment('a-2')]);
-    const resolving = session.resolve(store, 'c-1', attachment('a-1'));
-    await Promise.resolve();
-    expect(api.getChatAttachmentUrl).not.toHaveBeenCalled();
-
-    release([
+    api.getChatAttachmentUrls.mockResolvedValue([
       {
         id: 'a-1',
         url: 'https://signed/one',
@@ -176,8 +163,13 @@ describe('AttachmentMediaSession', () => {
         inline: true,
       },
     ]);
-    await warming;
-    await expect(resolving).resolves.toBe('https://signed/one');
+    const session = attachmentMediaSession('user:test');
+
+    await session.warm('c-1', [attachment('a-1'), attachment('a-2')]);
+
+    await expect(session.resolve(store, 'c-1', attachment('a-1'))).resolves.toBe(
+      'https://signed/one'
+    );
     expect(api.getChatAttachmentUrls).toHaveBeenCalledTimes(1);
     expect(api.getChatAttachmentUrls).toHaveBeenCalledWith('c-1', ['a-1', 'a-2']);
     expect(api.getChatAttachmentUrl).not.toHaveBeenCalled();
@@ -197,9 +189,11 @@ describe('AttachmentMediaSession', () => {
     const session = attachmentMediaSession('user:test');
     await session.warm('c-1', [attachment('a-1')]);
 
-    expect(session.peek('a-1')).toBe('https://signed/one');
-    now.mockReturnValue(1_000 + CHAT_ATTACHMENT_URL_FRESH_MS);
-    expect(session.peek('a-1')).toBeNull();
+    await expect(session.resolve(null, 'c-1', attachment('a-1'))).resolves.toBe(
+      'https://signed/one'
+    );
+    now.mockReturnValue(1_000 + 40_000);
+    expect(await session.resolve(null, 'c-1', attachment('a-1'))).toBeNull();
   });
 
   it('revokes its blob URLs on clear and keeps sessions apart by identity', async () => {

@@ -80,7 +80,7 @@ import {
   type ChatThreadState,
 } from '@/frontend/state/chats/use-chat-thread';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
-import { clearAttachmentMediaSessions } from '@/frontend/api/chats/attachment-media-session';
+import { clearAttachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
 import { writeSnapshot } from '@/frontend/shared/local-store/snapshot';
 import { ApiError } from '@/frontend/transport/http';
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
@@ -88,7 +88,7 @@ import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
 // A fresh factory per test: the store registry is keyed by it, so one test's
 // cached thread cannot paint in the next (#1033).
 beforeEach(() => {
-  clearAttachmentMediaSessions();
+  clearAttachmentMediaSession('user:u-1');
   Object.defineProperty(globalThis, 'indexedDB', {
     value: new IDBFactory(),
     configurable: true,

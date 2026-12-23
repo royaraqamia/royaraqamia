@@ -1,30 +1,20 @@
 import { CHAT_ATTACHMENT_BATCH_LIMIT } from '@/shared/contracts/chat-constants';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import type { LocalIdentity } from '@/frontend/shared/local-store/identity';
-import {
-  getChatAttachmentUrl,
-  getChatAttachmentUrls,
-  type ChatAttachmentFile,
-} from '@/frontend/api/chats';
+import { getChatAttachmentUrl, getChatAttachmentUrls } from '@/frontend/api/chats';
 import { ChatsLocalStore, localAttachmentMediaKey } from '@/frontend/api/chats/local-store';
 import { attachmentMediaKey, cacheChatAttachment } from '@/frontend/api/chats/media-cache';
 
 /**
  * The thread's attachment media, owned outside any one screen mount (#2302,
- * #2326): one identity-scoped session holds fresh page-signed URLs, blob URLs
- * for bytes already in the Local Store, and the page batch in flight. Signed
- * URLs stay ephemeral; only the Local Store's media cache persists bytes
- * (ADR-0139, ADR-0247).
+ * #2326): one identity-scoped session holds fresh page-signed URLs and blob
+ * URLs for bytes already in the Local Store. Signed URLs stay ephemeral; only
+ * the Local Store's media cache persists bytes (ADR-0139, ADR-0247).
  */
 
-/** How long a page-batch signed URL is trusted: the server's minute minus fetch slack. */
-export const CHAT_ATTACHMENT_URL_FRESH_MS = 40_000;
-
-/** One attachment: signed URL/timestamp, device blob URL, and its pending batch. */
 interface Entry {
   s?: [string, number];
   b?: string;
-  w?: Promise<void>;
 }
 
 /** Blob URLs this session owns, so a row's unmount cleanup never revokes them. */
@@ -42,6 +32,11 @@ function revoke(url: string | undefined): void {
   if (typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(url);
 }
 
+function fresh(entry: Entry | undefined): string | null {
+  const signed = entry?.s;
+  return signed && Date.now() - signed[1] < 40_000 ? signed[0] : null;
+}
+
 /** Whether a `blob:` URL belongs to the media session and outlives the row. */
 export function isSessionOwnedMediaUrl(url: string | null | undefined): boolean {
   return Boolean(url) && owned.has(url as string);
@@ -55,39 +50,25 @@ class AttachmentMediaSession {
     return this.entries.get(id)?.b ?? null;
   }
 
-  /** A ready device or fresh signed URL, or null. */
-  peek(id: string): string | null {
-    const entry = this.entries.get(id);
-    if (entry?.b) return entry.b;
-    const signed = entry?.s;
-    return signed && Date.now() - signed[1] < CHAT_ATTACHMENT_URL_FRESH_MS ? signed[0] : null;
-  }
-
   /**
    * Signs every attachment of a row set the page holds in one request (#2302).
-   * Files already ready are left alone; a row waiting on this batch joins it
-   * instead of asking the single route.
+   * Files already ready are left alone.
    */
   async warm(conversationId: string, attachments: readonly ChatAttachment[]): Promise<void> {
     const ids = [...new Set(attachments.map((attachment) => attachment.id))]
-      .filter((id) => !this.peek(id) && !this.entries.get(id)?.w)
+      .filter((id) => !this.peekCached(id) && !fresh(this.entries.get(id)))
       .slice(0, CHAT_ATTACHMENT_BATCH_LIMIT);
     if (ids.length === 0) return;
 
     const at = Date.now();
     const request = getChatAttachmentUrls(conversationId, ids)
-      .then((files: readonly ChatAttachmentFile[]) => {
+      .then((files) => {
         for (const file of files) {
           if (file.id && file.url) this.entry(file.id).s = [file.url, at];
         }
       })
       .catch(() => undefined);
-    for (const id of ids) (this.entries.get(id) ?? this.entry(id)).w = request;
     await request;
-    for (const id of ids) {
-      const entry = this.entries.get(id);
-      if (entry?.w === request) delete entry.w;
-    }
   }
 
   /**
@@ -124,10 +105,8 @@ class AttachmentMediaSession {
     // Another mount may have answered while the store read.
     const cached = this.peekCached(attachment.id);
     if (cached) return cached;
-    const batch = this.entries.get(attachment.id)?.w;
-    if (batch) await batch;
 
-    let signed = this.peek(attachment.id);
+    let signed = fresh(this.entries.get(attachment.id));
     if (!signed) {
       const file = await getChatAttachmentUrl(conversationId, attachment.id);
       if (!file?.url) return null;
@@ -172,10 +151,4 @@ export function clearAttachmentMediaSession(identity: LocalIdentity): void {
   if (!session) return;
   session.clear();
   sessions.delete(identity);
-}
-
-/** Revokes every identity's object URLs. */
-export function clearAttachmentMediaSessions(): void {
-  sessions.forEach((session) => session.clear());
-  sessions.clear();
 }

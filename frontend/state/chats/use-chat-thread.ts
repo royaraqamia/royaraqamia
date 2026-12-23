@@ -56,10 +56,7 @@ import {
   generatedMediaKey,
   prefetchChatAttachments,
 } from '@/frontend/api/chats/media-cache';
-import {
-  attachmentMediaSession,
-  clearAttachmentMediaSession,
-} from '@/frontend/api/chats/attachment-media-session';
+import { attachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
 import { ChatsSyncEngine } from '@/frontend/api/chats/sync-engine';
 import { flushOutbox } from '@/frontend/shared/local-store/background-sync';
 import { identityUserId } from '@/frontend/shared/local-store/identity';
@@ -281,28 +278,8 @@ export function useChatThread(
   const engineRef = useRef<SyncEngine | null>(null);
   /** One media session per identity, shared with the rows through their provider. */
   const mediaSession = useMemo(() => attachmentMediaSession(identity), [identity]);
-  /**
-   * A store open is a gate the rows wait on before asking for a URL: a row
-   * painted from the snapshot mounts while the Local Store is still opening,
-   * and resolving it early would miss the device's cached bytes and mint a
-   * request instead.
-   */
-  const storeGateRef = useRef<{
-    key: string;
-    promise: Promise<ChatsLocalStore | null>;
-    settle: (store: ChatsLocalStore | null) => void;
-  } | null>(null);
-  const storeGateFor = useCallback((key: string) => {
-    if (storeGateRef.current?.key === key) return storeGateRef.current;
-    let settle!: (store: ChatsLocalStore | null) => void;
-    const promise = new Promise<ChatsLocalStore | null>((resolve) => {
-      settle = resolve;
-    });
-    const gate = { key, promise, settle };
-    storeGateRef.current = gate;
-    return gate;
-  }, []);
-  const storeGateKey = `${identity}\u0000${conversationId}`;
+  /** The store open a row awaits before asking for a URL, so a cached blob is read first. */
+  const storeOpenRef = useRef<Promise<ChatsLocalStore | null> | null>(null);
   const [pending, setPending] = useState<Record<string, ChatMessageState>>({});
   /**
    * The composer's meters, read on demand (#2325). The header no longer carries
@@ -332,18 +309,6 @@ export function useChatThread(
     new Map<string, { message: ChatMessage; location: ChatLocationInput }>()
   );
   const locationInFlightRef = useRef(new Set<string>());
-
-  /**
-   * A different identity gets a different media session: the previous account's
-   * object URLs are revoked as soon as the local identity moves.
-   */
-  const previousIdentityRef = useRef(identity);
-  useEffect(() => {
-    const previous = previousIdentityRef.current;
-    if (previous === identity) return;
-    previousIdentityRef.current = identity;
-    clearAttachmentMediaSession(previous);
-  }, [identity]);
 
   /**
    * A different conversation is a different set of meters, so the previous
@@ -443,14 +408,8 @@ export function useChatThread(
         // Unasked traffic waits for idle: the files the reader is looking at
         // (the batch above) go first, and a prefetch never races them (#2302).
         scheduleIdle(() => {
-          void prefetchChatAttachments(
-            store,
-            conversationId,
-            page.messages,
-            async (attachmentId) =>
-              mediaSession.peek(attachmentId) ??
-              (await getChatAttachmentUrl(conversationId, attachmentId))?.url ??
-              null
+          void prefetchChatAttachments(store, conversationId, page.messages, (attachmentId) =>
+            mediaSession.resolve(null, conversationId, { id: attachmentId } as ChatAttachment)
           ).catch(() => undefined);
         });
       }
@@ -635,14 +594,17 @@ export function useChatThread(
 
     let cancelled = false;
     let opened: ChatsLocalStore | null = null;
+    let settleOpen!: (store: ChatsLocalStore | null) => void;
+    storeOpenRef.current = new Promise<ChatsLocalStore | null>((resolve) => {
+      settleOpen = resolve;
+    });
     prefetchedRef.current = false;
-    const gate = storeGateFor(storeGateKey);
 
     ChatsLocalStore.open(identity)
       .then(async (store) => {
         opened = store;
         if (cancelled) {
-          gate.settle(null);
+          settleOpen(null);
           return store.close();
         }
 
@@ -655,7 +617,7 @@ export function useChatThread(
           store.getMessages(conversationId),
         ]);
         if (cancelled) {
-          gate.settle(null);
+          settleOpen(null);
           return store.close();
         }
 
@@ -677,7 +639,7 @@ export function useChatThread(
             cursor: null,
           });
         }
-        gate.settle(store);
+        settleOpen(store);
 
         /**
          * The queue's view of this thread: the store's newest window (a landed
@@ -727,7 +689,7 @@ export function useChatThread(
         await refresh();
       })
       .catch((cause) => {
-        gate.settle(null);
+        settleOpen(null);
         logger.error('Failed to open the Chats Local Store for a thread', {
           error: String(cause),
         });
@@ -736,23 +698,14 @@ export function useChatThread(
 
     return () => {
       cancelled = true;
-      gate.settle(null);
-      if (storeGateRef.current === gate) storeGateRef.current = null;
+      settleOpen(null);
       engineRef.current?.dispose();
       engineRef.current = null;
       opened?.close();
       storeRef.current = null;
+      storeOpenRef.current = null;
     };
-  }, [
-    conversationId,
-    identity,
-    storeGateFor,
-    storeGateKey,
-    loadQuota,
-    refresh,
-    active,
-    warmAttachmentUrls,
-  ]);
+  }, [conversationId, identity, loadQuota, refresh, active, warmAttachmentUrls]);
 
   /**
    * Coming back to the tab is what stamps what arrived while it was in the
@@ -1143,7 +1096,7 @@ export function useChatThread(
       attachment: ChatAttachment,
       options: { download?: boolean } = {}
     ): Promise<string | null> => {
-      const store = await storeGateFor(storeGateKey).promise;
+      const store = await (storeOpenRef.current ?? null);
       if (options.download) {
         if (store) {
           const localKey = localAttachmentMediaKey(attachment.id);
@@ -1157,7 +1110,7 @@ export function useChatThread(
       }
       return mediaSession.resolve(store, conversationId, attachment);
     },
-    [conversationId, mediaSession, storeGateFor, storeGateKey]
+    [conversationId, mediaSession]
   );
 
   /**
