@@ -71,8 +71,9 @@ behaviour, codec/OEM quirks, the system chooser/installer/print spooler and
 TalkBack ergonomics. Those stay on the owner's short release checklist; routine
 viewer and bridge regressions are caught on every native pull request before
 the phone is needed. The owner approved enabling `nativeDoors` on 2026-12-22;
-door-by-door verification on the signed build remains. The RMX3195 1.20.3 pass is
-recorded in [file-viewer-phase-6.md](file-viewer-phase-6.md), including the
-audio, remote `.env` and native-door results. The queue reorder/
+door-by-door verification on the signed build is recorded across the RMX3195
+1.20.3 and 1.20.4 passes in
+[file-viewer-phase-6.md](file-viewer-phase-6.md), including the audio, remote
+`.env`, chat send, large-video and native-door results. The queue reorder/
 subtitle delay, direct remote streaming and Play variant decisions remain
 owner decisions recorded in `docs/mobile/file-viewer.md`.
