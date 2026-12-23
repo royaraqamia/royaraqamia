@@ -88,7 +88,10 @@ describe('ChatImage', () => {
 
     expect(observed).toBe(1);
     expect(resolveUrl).not.toHaveBeenCalled();
-    expect(screen.getByText('photo.png')).toBeInTheDocument();
+    // The reserved box is a neutral placeholder, not a download chip that
+    // would make an unread picture look like an undownloaded file.
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.queryByText('photo.png')).toBeNull();
 
     await act(async () => {
       intersect?.();
@@ -173,6 +176,29 @@ describe('ChatImage', () => {
         attachment={{ ...ATTACHMENT, width: 480, height: 1400 }}
         label="تنزيل photo.png"
         onDownload={() => {}}
+        resolveUrl={vi.fn(() => new Promise<string | null>(() => {}))}
+      />
+    );
+
+    await act(async () => {
+      intersect?.();
+    });
+
+    // The box is reserved from the recorded size, with a neutral placeholder
+    // rather than the download chip while the lookup is unresolved.
+    const reserved = document.querySelector('img[width="480"]');
+    expect(reserved).toHaveAttribute('height', '1400');
+    expect(screen.queryByText('photo.png')).toBeNull();
+  });
+
+  it('shows the file chip once a picture resolves to no readable source', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    render(
+      <ChatImage
+        conversationId="c-1"
+        attachment={{ ...ATTACHMENT, width: 480, height: 1400 }}
+        label="تنزيل photo.png"
+        onDownload={() => {}}
         resolveUrl={vi.fn(async () => null)}
       />
     );
@@ -181,23 +207,34 @@ describe('ChatImage', () => {
       intersect?.();
     });
 
-    // The chip still names the file, and the box it sits in is the picture's.
-    expect(screen.getByText('photo.png')).toBeInTheDocument();
     const reserved = document.querySelector('img[width="480"]');
     expect(reserved).toHaveAttribute('height', '1400');
+    expect(screen.getByText('photo.png')).toBeInTheDocument();
   });
 
-  it('shows a loading state until the decoded image arrives', async () => {
+  it('fades a signed image in once it has decoded, without a loading pill', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeObserver);
+    draw(vi.fn(async () => 'https://signed/photo'));
+    await act(async () => {
+      intersect?.();
+    });
+    const image = await screen.findByRole('img', { name: 'photo.png' });
+    expect(image.className).toContain('opacity-0');
+    fireEvent.load(image);
+    expect(image.className).toContain('opacity-100');
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('draws a device copy at once without a loading pill', async () => {
     vi.stubGlobal('IntersectionObserver', FakeObserver);
     draw();
     await act(async () => {
       intersect?.();
     });
+
     const image = await screen.findByRole('img', { name: 'photo.png' });
-    expect(screen.getByRole('status')).toHaveTextContent('جاري التحميل');
-    fireEvent.load(image);
-    expect(screen.queryByRole('status')).toBeNull();
     expect(image.className).toContain('opacity-100');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('falls back with a retry when the image cannot load', async () => {

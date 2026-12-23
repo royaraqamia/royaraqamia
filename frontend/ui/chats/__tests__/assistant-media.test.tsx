@@ -11,11 +11,11 @@ const media = (kind: ChatMedia['kind'], mimeType: string): ChatMedia => ({
 });
 
 describe('AssistantMedia', () => {
-  it("is a door into the surface's viewer for a generated picture", () => {
+  it("is a door into the surface's viewer for a generated picture", async () => {
     const onOpen = vi.fn();
     render(<AssistantMedia media={media('image', 'image/png')} onOpen={onOpen} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'فتح صورة منشأة.png' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'فتح صورة منشأة.png' }));
 
     expect(onOpen).toHaveBeenCalledOnce();
   });
@@ -66,7 +66,7 @@ describe('AssistantMedia', () => {
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ kind: 'file' }));
   });
 
-  it('keeps an album of up to four generated pictures as separate doors', () => {
+  it('keeps an album of up to four generated pictures as separate doors', async () => {
     const onOpen = vi.fn();
     const items = ['one.png', 'two.png', 'three.png'].map((name) => ({
       kind: 'image' as const,
@@ -76,7 +76,8 @@ describe('AssistantMedia', () => {
     }));
     render(<AssistantMedia media={items} onOpen={onOpen} />);
 
-    expect(screen.getAllByRole('button', { name: /^فتح / })).toHaveLength(3);
+    const doors = await screen.findAllByRole('button', { name: /^فتح / });
+    expect(doors).toHaveLength(3);
     fireEvent.click(screen.getByRole('button', { name: 'فتح two.png' }));
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ fileName: 'two.png' }));
   });

@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
+import { attachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
 import {
   MediaImageFallback,
-  MediaLoadingPill,
   MediaTransferOverlay,
   type InlineTransferState,
 } from './chat-inline-actions';
@@ -18,9 +19,12 @@ import { revokePreviewUrl } from './video-first-frame';
  *
  * The bytes are asked for when the picture is nearly on screen, through the
  * same reader a chip downloads with (#1033: the device's copy when it has one,
- * the server's otherwise). While they resolve the chip stands in; while the
- * decoded image is arriving a loading pill is visible, and a picture that
- * cannot load gets the shared failed-image fallback with its own retry.
+ * the server's otherwise). The media session above the thread can hand back a
+ * blob URL synchronously on re-entry; until any URL is known the reserved box
+ * shows a neutral placeholder, never the download chip — a chip is a file that
+ * could not be drawn, not a picture that is still being read. A device copy
+ * paints once its bytes are in hand without a fade or loading pill; a signed
+ * copy arriving over the network keeps the quiet arrival transition.
  */
 const CHAT_IMAGE_ROOT_MARGIN = '200px 0px';
 
@@ -65,6 +69,9 @@ export function ChatImage({
   /** A square collage tile instead of the natural-ratio bubble image. */
   compact?: boolean;
 }) {
+  const { identity } = useLocalIdentity();
+  const cachedUrl = attachmentMediaSession(identity).peekCached(attachment.id);
+  /** `null` while unresolved, `''` when the lookup found no source. */
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -103,23 +110,28 @@ export function ChatImage({
   }, [near]);
 
   useEffect(() => {
-    if (!near) return;
+    if (!near || cachedUrl) return;
     let live = true;
 
+    setUrl(null);
     void (async () => {
       try {
         const source = resolveUrl
           ? await resolveUrl(attachment)
           : ((await getChatAttachmentUrl(conversationId, attachment.id))?.url ?? null);
-        if (live && source) {
+        if (!live) return;
+        if (source) {
           resolved.current = source;
           setUrl(source);
           setFailed(false);
           setLoaded(false);
+        } else {
+          setUrl('');
         }
       } catch {
         // The chip below is the answer: a picture that will not load is still
         // a file, and the download path already exists.
+        if (live) setUrl('');
       }
     })();
 
@@ -128,7 +140,10 @@ export function ChatImage({
       revokePreviewUrl(resolved.current);
       resolved.current = null;
     };
-  }, [attachment, conversationId, resolveUrl, near, reloadKey]);
+  }, [attachment, conversationId, resolveUrl, cachedUrl, near, reloadKey]);
+
+  const shownUrl = (cachedUrl ?? url) || null;
+  const unavailable = url === '';
 
   function retryImage() {
     revokePreviewUrl(resolved.current);
@@ -159,19 +174,34 @@ export function ChatImage({
     );
   }
 
-  if (!url) {
-    if (attachment.width && attachment.height) {
-      return (
-        <span
-          ref={anchor}
-          className={`relative block overflow-hidden rounded-lg bg-background/20 ${
-            compact ? 'h-full w-full' : ''
-          }`}
-        >
+  if (!shownUrl) {
+    const width = attachment.width ?? 0;
+    const height = attachment.height ?? 0;
+    const sized = width > 0 && height > 0;
+    const chip = (
+      <AttachmentChip
+        attachment={attachment}
+        label={label}
+        onDownload={onDownload}
+        onOpen={onOpen}
+      />
+    );
+    return (
+      <span
+        ref={anchor}
+        className={`relative block ${
+          sized
+            ? `overflow-hidden rounded-lg bg-background/20 ${compact ? 'h-full w-full' : ''}`
+            : compact
+              ? 'h-full w-full'
+              : ''
+        }`}
+      >
+        {sized ? (
           <img
-            src={reservedBox(attachment.width, attachment.height)}
-            width={attachment.width}
-            height={attachment.height}
+            src={reservedBox(width, height)}
+            width={width}
+            height={height}
             alt=""
             aria-hidden="true"
             data-chat-image={attachment.id}
@@ -181,30 +211,26 @@ export function ChatImage({
                 : 'max-h-64 h-auto w-auto max-w-full object-contain'
             }
           />
-          <span className="absolute inset-0 flex items-center justify-center p-1">
-            <AttachmentChip
-              attachment={attachment}
-              label={label}
-              onDownload={onDownload}
-              onOpen={onOpen}
-            />
-          </span>
-          {overlays}
-        </span>
-      );
-    }
-    return (
-      <span ref={anchor} className={`relative block ${compact ? 'h-full w-full' : ''}`}>
-        <AttachmentChip
-          attachment={attachment}
-          label={label}
-          onDownload={onDownload}
-          onOpen={onOpen}
-        />
+        ) : (
+          <span
+            className={`block rounded-lg bg-background/20 ${
+              compact ? 'h-full w-full' : 'h-24 w-40 max-w-full'
+            }`}
+          />
+        )}
+        {unavailable ? (
+          sized ? (
+            <span className="absolute inset-0 flex items-center justify-center p-1">{chip}</span>
+          ) : (
+            chip
+          )
+        ) : null}
         {overlays}
       </span>
     );
   }
+
+  const visible = loaded || shownUrl.startsWith('blob:');
 
   return (
     <span className={`relative block ${compact ? 'h-full w-full' : 'max-w-full'}`}>
@@ -220,7 +246,7 @@ export function ChatImage({
             device already holds, so there is nothing for an optimiser to fetch
             ahead of time and a second copy would mean a second expiry. */}
         <img
-          src={url}
+          src={shownUrl}
           alt={attachment.fileName}
           width={attachment.width ?? undefined}
           height={attachment.height ?? undefined}
@@ -231,18 +257,13 @@ export function ChatImage({
           onError={() => setFailed(true)}
           className={`transition-opacity duration-200 motion-reduce:transition-none ${
             compact
-              ? `h-full w-full object-cover ${loaded ? 'opacity-100' : 'opacity-0'}`
+              ? `h-full w-full object-cover ${visible ? 'opacity-100' : 'opacity-0'}`
               : `max-h-64 h-auto w-auto max-w-full object-contain ${
-                  loaded ? 'opacity-100' : 'opacity-0'
+                  visible ? 'opacity-100' : 'opacity-0'
                 }`
           }`}
         />
       </button>
-      {!loaded ? (
-        <span className="pointer-events-none absolute inset-0 grid place-items-center">
-          <MediaLoadingPill />
-        </span>
-      ) : null}
       {overlays}
     </span>
   );

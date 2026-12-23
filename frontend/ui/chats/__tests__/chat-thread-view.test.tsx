@@ -705,7 +705,7 @@ describe('ChatThreadView pictures', () => {
 
     render(<ChatThreadView conversationId="c-1" />);
 
-    expect(screen.getByRole('button', { name: 'فتح shot.webp' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'فتح shot.webp' })).toBeInTheDocument();
   });
 
   it('opens a file in the in-app viewer instead of handing it to another app', async () => {
@@ -750,7 +750,7 @@ describe('ChatThreadView pictures', () => {
     ];
 
     render(<ChatThreadView conversationId="c-1" />);
-    fireEvent.click(screen.getByRole('button', { name: 'فتح صورة منشأة.webp' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'فتح صورة منشأة.webp' }));
 
     const viewer = await screen.findByRole('dialog', { name: 'صورة منشأة.webp' });
     const menu = await openViewerActions(viewer);

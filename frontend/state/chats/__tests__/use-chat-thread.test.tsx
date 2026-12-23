@@ -80,6 +80,7 @@ import {
   type ChatThreadState,
 } from '@/frontend/state/chats/use-chat-thread';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
+import { clearAttachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
 import { writeSnapshot } from '@/frontend/shared/local-store/snapshot';
 import { ApiError } from '@/frontend/transport/http';
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
@@ -87,6 +88,7 @@ import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
 // A fresh factory per test: the store registry is keyed by it, so one test's
 // cached thread cannot paint in the next (#1033).
 beforeEach(() => {
+  clearAttachmentMediaSession('user:u-1');
   Object.defineProperty(globalThis, 'indexedDB', {
     value: new IDBFactory(),
     configurable: true,
@@ -1191,6 +1193,37 @@ describe('useChatThread attachments', () => {
     });
 
     expect(api.getChatAttachmentUrl).toHaveBeenCalledWith('c-1', 'a-late');
+  });
+
+  it('signs cached rows together before the network answers', async () => {
+    const store = await ChatsLocalStore.open('user:u-1', globalThis.indexedDB);
+    await store.saveMessages('c-1', [line]);
+    store.close();
+    // The network never answers: only the device's rows can have asked.
+    api.getChatMessages.mockReturnValue(new Promise(() => {}));
+    api.getChatAttachmentUrls.mockReset().mockResolvedValue([
+      {
+        id: 'a-1',
+        url: 'https://signed/one',
+        fileName: 'one.png',
+        mimeType: 'image/png',
+        inline: true,
+      },
+      {
+        id: 'a-2',
+        url: 'https://signed/two',
+        fileName: 'two.jpg',
+        mimeType: 'image/jpeg',
+        inline: true,
+      },
+    ]);
+
+    await renderThread();
+
+    await waitFor(() =>
+      expect(api.getChatAttachmentUrls).toHaveBeenCalledWith('c-1', ['a-1', 'a-2'])
+    );
+    expect(api.getChatAttachmentUrl).not.toHaveBeenCalled();
   });
 });
 
