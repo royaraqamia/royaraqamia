@@ -1127,6 +1127,80 @@ describe('ChatThreadView assistant', () => {
     expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a single tile while the draft save is still in flight', async () => {
+    const uploaded = {
+      storagePath: 'c-1/uuid/note.txt',
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 3,
+    };
+    transport.uploadChatAttachment.mockResolvedValue(uploaded);
+    let finishSave: (value: {
+      body: string;
+      attachments: (typeof uploaded)[];
+      updatedAt: string;
+      conversationId: null;
+    }) => void = () => undefined;
+    drafts.save.mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      })
+    );
+
+    render(<ChatThreadView conversationId="c-1" />);
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() =>
+      expect(drafts.save).toHaveBeenCalledWith('chat:c-1', undefined, [uploaded])
+    );
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1)
+    );
+
+    finishSave({
+      body: '',
+      attachments: [uploaded],
+      updatedAt: '2026-12-12T10:00:00.000Z',
+      conversationId: null,
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1)
+    );
+  });
+
+  it('keeps one tile and rolls back the optimistic draft when saving the draft fails', async () => {
+    const uploaded = {
+      storagePath: 'c-1/uuid/note.txt',
+      fileName: 'note.txt',
+      mimeType: 'text/plain',
+      byteSize: 3,
+    };
+    transport.uploadChatAttachment.mockResolvedValue(uploaded);
+    drafts.save.mockRejectedValue(new Error('حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.'));
+
+    render(<ChatThreadView conversationId="c-1" />);
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['abc'], 'note.txt', { type: 'text/plain' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'حدث خطأ غير متوقع. الرجاء المحاولة مرة أخرى.'
+      )
+    );
+    expect(transport.removeChatAttachmentObjects).toHaveBeenCalledWith([uploaded.storagePath]);
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1)
+    );
+    expect(await screen.findByRole('button', { name: 'فتح note.txt' })).toBeInTheDocument();
+  });
+
   it('gives a Free member a limited allowance instead of a wall', async () => {
     api.getChatAssistant.mockResolvedValue({
       available: true,

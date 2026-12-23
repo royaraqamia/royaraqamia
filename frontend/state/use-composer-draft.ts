@@ -219,6 +219,8 @@ export function useComposerDraft<A = never>(
     async (next: A, key?: string, threadId?: string): Promise<void> => {
       const scopeKey = key ?? keyRef.current;
       const current = scopeKey === keyRef.current;
+      const previous = attachmentsRef.current;
+      const previousTouched = attachmentsTouchedRef.current;
       if (current) {
         attachmentsRef.current = next;
         attachmentsTouchedRef.current = true;
@@ -235,12 +237,24 @@ export function useComposerDraft<A = never>(
       // untouched field may still be waiting on the server's copy, and sending
       // its empty string would clear the sentence the other device left.
       const body = current && touchedRef.current ? pendingRef.current.value : undefined;
-      const saved = threadId
-        ? await remote.save(scopeKey, body, next, threadId)
-        : await remote.save(scopeKey, body, next);
-      if (saved?.conversationId && current && !conversationIdRef.current) {
-        conversationIdRef.current = saved.conversationId;
-        setConversationIdState(saved.conversationId);
+      try {
+        const saved = threadId
+          ? await remote.save(scopeKey, body, next, threadId)
+          : await remote.save(scopeKey, body, next);
+        if (saved?.conversationId && current && !conversationIdRef.current) {
+          conversationIdRef.current = saved.conversationId;
+          setConversationIdState(saved.conversationId);
+        }
+      } catch (error) {
+        // The optimistic row must not survive a refused save: the caller
+        // removes the uploaded objects and keeps the local tiles staged, so a
+        // lingering row here drew both copies side by side.
+        if (current && attachmentsRef.current === next) {
+          attachmentsRef.current = previous;
+          attachmentsTouchedRef.current = previousTouched;
+          setAttachmentsState(previous);
+        }
+        throw error;
       }
     },
     []

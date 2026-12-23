@@ -254,21 +254,31 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
       return;
     }
 
+    // Map the local files before the optimistic draft row renders, so the
+    // uploaded chips never draw beside their own local tiles while the save is
+    // in flight. The tile keeps its local preview until the send; the map is
+    // what tells the send those bytes are already in the bucket.
+    saved.forEach((attachment, index) => {
+      const file = savedFiles[index];
+      if (file) localUploadsRef.current.set(file, attachment);
+    });
+    setUploadTick((tick) => tick + 1);
     try {
       // Read the list after the uploads, not before: a second pick that landed
       // meanwhile must not be dropped by this save.
       const base = uploadedRef.current;
       await composerDraft.setAttachments([...base, ...saved], undefined, conversationId);
-      // The tile keeps its local preview until the send; the map is what tells
-      // the send those bytes are already in the bucket.
+    } catch (error) {
+      // The draft refused the files (the member's storage is full): forget
+      // the objects and local map, and keep the bytes staged so a send can
+      // still try.
       saved.forEach((attachment, index) => {
         const file = savedFiles[index];
-        if (file) localUploadsRef.current.set(file, attachment);
+        if (file && localUploadsRef.current.get(file) === attachment) {
+          localUploadsRef.current.delete(file);
+        }
       });
       setUploadTick((tick) => tick + 1);
-    } catch (error) {
-      // The draft refused the files (the member's storage is full): forget the
-      // objects, and keep the bytes staged so a send can still try.
       await removeChatAttachmentObjects(saved.map((attachment) => attachment.storagePath));
       failure = error instanceof Error ? error.message : ATTACHMENT_REFUSALS.total;
     }
