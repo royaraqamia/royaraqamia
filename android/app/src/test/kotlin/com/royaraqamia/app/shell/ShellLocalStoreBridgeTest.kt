@@ -200,6 +200,9 @@ class ShellLocalStoreBridgeTest {
             assertEquals("invalid", refused.getString("reason"))
         }
         assertEquals("invalid", result(bridge.handle("getOne", """{"name":"notes__guest","store":"notes"}""")).getString("reason"))
+        val missing = result(bridge.handle("getOne", """{"name":"notes__guest","store":"notes","key":"n1"}"""))
+        assertTrue(missing.getBoolean("ok"))
+        assertTrue(missing.isNull("row"))
         assertEquals("invalid", result(bridge.handle("commitChanges", """{"name":"notes__guest"}""")).getString("reason"))
         assertEquals("invalid", result(bridge.handle("readAll", "{not json")).getString("reason"))
         assertEquals("unknown_method", result(bridge.handle("inspect", "{}")).getString("reason"))

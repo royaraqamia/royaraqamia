@@ -3,7 +3,9 @@ package com.royaraqamia.app.store.local
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteDoneException
 import android.database.sqlite.SQLiteOpenHelper
+import android.database.sqlite.SQLiteStatement
 
 /**
  * The app-private SQLite file behind [EncryptedLocalStore] (#2620, Phase 1).
@@ -96,7 +98,7 @@ class SqliteLocalStorePersistence(
                 value.bindString(1, partition)
                 value.bindString(2, store)
                 value.bindString(3, key)
-                val sealed = value.simpleQueryForString() ?: return@mapNotNull null
+                val sealed = sealedValueOrNull(value) ?: return@mapNotNull null
                 SealedLocalRecord(key, sealed)
             }
         } finally {
@@ -115,11 +117,23 @@ class SqliteLocalStorePersistence(
             value.bindString(1, partition)
             value.bindString(2, store)
             value.bindString(3, key)
-            value.simpleQueryForString()?.let { SealedLocalRecord(key, it) }
+            sealedValueOrNull(value)?.let { SealedLocalRecord(key, it) }
         } finally {
             value.close()
         }
     }
+
+    /**
+     * `simpleQueryForString` throws [SQLiteDoneException] when the key has no
+     * row, which is a normal miss (a missing sync cursor or migration marker),
+     * never a failed store read.
+     */
+    private fun sealedValueOrNull(statement: SQLiteStatement): String? =
+        try {
+            statement.simpleQueryForString()
+        } catch (_: SQLiteDoneException) {
+            null
+        }
 
     override fun putRecord(partition: String, store: String, key: String, sealedValue: String) {
         val values =
