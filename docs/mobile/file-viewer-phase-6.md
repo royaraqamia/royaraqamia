@@ -133,16 +133,27 @@ Reference device: Realme C25 (**RMX3195**, Android 13), release **1.20.3**
 - **Open visual item:** the PDF full-screen app bars hide, but the Realme 3-button navigation bar still stays visible after both the compat controller and legacy immersive flags. This looks like a ColorOS navigation-bar policy (the system "hide navigation bar / auto-hide buttons" setting is unavailable because AppBlock blocks Settings); it remains a visual open item, not an audio blocker.
 - **Deferred physical gates unchanged:** physical 16 KB hardware, TalkBack/200% (Settings blocked), and formal RMX3195 timing/jank measurements.
 
+### Owner device pass — 1.20.4
+
+Reference device: Realme C25 (**RMX3195**, Android 13), release **1.20.4**
+(versionCode **22004**), APK SHA-256
+`2b41ed9add9e6845c140996c6c33af284f68ed9d99993d1c64d5df3868a9a8ed`.
+
+- **Chat send:** a PDF plus a screenshot staged as exactly one tile each, sent once with no duplicate chips or error toast. The earlier failure was production `save_chat_draft` returning `42702: column reference "body" is ambiguous`; migration `20270341000000` fixed it, and failed draft saves now roll back the optimistic attachment row.
+- **Video send and viewer:** the 0:31 video left «جاري الإرسال»، arrived once in the thread and Chats list, and played in the native video viewer with controls; Back returned to the chat with the message intact. The large row that previously failed with `native local store readAll refused` now saves and loads through the direct large-value SQLite read; Chat media metadata is split from blobs so budget sweeps never read video rows.
+- **Voice-note saves:** three notes saved with dated `voice-note-…wav` names, a «تم حفظ الملف في التنزيلات» toast, and orange audio icons in **التنزيلات** instead of the earlier malformed duplicate names.
+- **Remaining viewer doors:** remote Office `sample1.docx` opened in the isolated native preview, and remote `manifest.json` opened in the native text/code viewer; Back returned to the chat from both. Together with the 1.20.3 pass, every supported native door class — images, audio, video, PDF, Office preview, code/`.env`, JSON/text, remote HTML and Markdown — has been checked on the reference device.
+- **Open visual item and deferred gates:** the ColorOS full-screen navigation-bar item and the physical 16 KB, TalkBack/200% and formal timing/jank gates remain as recorded above.
+
 ## Open gates
 
-- **Door parity verification remains the device gate.** `nativeDoors` is
+- **Door parity device verification is complete for the supported classes.** `nativeDoors` stays
   enabled in `shared/fixtures/file-viewer/capabilities.json` by owner decision
-  (2026-12-22) so the signed device build exercises the native doors. The
-  owner still needs to compare each supported door class (images, audio, video,
-  PDF, Office document preview, code/`.env`) between the React and native
-  viewers on the reference device and report any regression; if one appears,
-  restore `nativeDoors: false` for that release while keeping the React fallback
-  path intact. No browser behavior changes. CI covers API 26/28/35/36 and 16 KB
+  (2026-12-22), and the owner exercised images, audio, video, PDF, Office preview,
+  code/`.env`, JSON/text and remote HTML/Markdown on the reference RMX3195 through
+  1.20.4, with Back returning from each. A future regression still restores
+  `nativeDoors: false` for that release while keeping the React fallback path
+  intact. No browser behavior changes. CI covers API 26/28/35/36 and 16 KB
   emulator checks through [device-tests.md](device-tests.md), including a
   debug-only bridge harness.
 - **Physical shell bridge pass still open.** CI's debug-only
