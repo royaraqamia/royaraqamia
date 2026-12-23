@@ -138,6 +138,10 @@ class RoutesTest {
             "/quran/2#ayah-255",
             DeepLink.targetOf("https://royaraqamia.com/quran/2#ayah-255"),
         )
+        assertEquals(
+            "/community?tab=latest",
+            DeepLink.targetOf("https://www.royaraqamia.com/community?tab=latest"),
+        )
     }
 
     @Test

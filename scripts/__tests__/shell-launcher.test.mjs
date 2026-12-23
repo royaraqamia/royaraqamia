@@ -39,6 +39,7 @@ describe('the launcher', () => {
     const filters = manifest.slice(manifest.indexOf(launcher));
     expect(filters).toContain('android.intent.category.LAUNCHER');
     expect(filters).toContain('android:scheme="https" android:host="royaraqamia.com"');
+    expect(filters).toContain('android:scheme="https" android:host="www.royaraqamia.com"');
     expect(filters).toContain('android:scheme="royar" android:host="auth"');
   });
 
@@ -100,5 +101,15 @@ describe('the launcher', () => {
     const deepLink = readFileSync(join(SHELL, 'DeepLink.kt'), 'utf8');
     expect(deepLink).toContain('const val SCHEME = "royar"');
     expect(deepLink).toContain('const val HOST = "royaraqamia.com"');
+    expect(deepLink).toContain('const val WWW_HOST = "www.$HOST"');
+  });
+
+  it('keeps off-site links in a Custom Tab and canonicalises the www alias', () => {
+    const externalLinks = readFileSync(join(SHELL, 'ExternalLinks.kt'), 'utf8');
+    expect(externalLinks).toContain('fun opensInCustomTab');
+    expect(main).toContain('ExternalLinks.opensInCustomTab');
+    expect(main).toContain('CustomTab.INSTANCE.open(MainActivity.this, target.toString())');
+    expect(main).toContain('canonicalWwwUrl');
+    expect(main).toContain('WWW_WEB_HOST.equalsIgnoreCase(uri.getHost())');
   });
 });

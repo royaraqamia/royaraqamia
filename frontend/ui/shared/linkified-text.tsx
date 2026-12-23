@@ -11,6 +11,19 @@ import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navig
 const ANCHOR =
   'font-medium underline underline-offset-2 decoration-1 break-words [overflow-wrap:anywhere]';
 const EXTERNAL_REL = 'noopener noreferrer nofollow ugc';
+const OWN_SITE_HOST = 'royaraqamia.com';
+
+/** Our own site stays in the app even while the bundled document sits on localhost. */
+function isOwnSiteHref(href: string): boolean {
+  try {
+    const url = new URL(href, window.location.origin);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return false;
+    const host = url.hostname.toLowerCase();
+    return host === OWN_SITE_HOST || host.endsWith(`.${OWN_SITE_HOST}`);
+  } catch {
+    return false;
+  }
+}
 
 interface BrowserBridge {
   isNativePlatform?: () => boolean;
@@ -34,8 +47,17 @@ export function externalLinkProps(href: string): {
   rel?: string;
   external?: boolean;
 } | null {
-  const kind =
+  let kind =
     typeof window === 'undefined' ? 'external' : classifyLink(href, window.location.origin);
+  const capacitor = (globalThis as { Capacitor?: BrowserBridge }).Capacitor;
+  if (
+    kind === 'external' &&
+    typeof window !== 'undefined' &&
+    capacitor?.isNativePlatform?.() === true &&
+    isOwnSiteHref(href)
+  ) {
+    kind = 'internal';
+  }
   if (kind === 'deep' && !isSupportedDeepLink(href)) return null;
   return kind === 'external' ? { target: '_blank', rel: EXTERNAL_REL, external: true } : {};
 }

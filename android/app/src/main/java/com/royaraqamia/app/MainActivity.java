@@ -33,6 +33,7 @@ import com.royaraqamia.app.shell.BundledRoutes;
 import com.royaraqamia.app.shell.CustomTab;
 import com.royaraqamia.app.shell.DeviceMigration;
 import com.royaraqamia.app.shell.DocumentExit;
+import com.royaraqamia.app.shell.ExternalLinks;
 import com.royaraqamia.app.shell.NavigationLog;
 import com.royaraqamia.app.shell.RemoteFallback;
 import com.royaraqamia.app.shell.ShellFileBridge;
@@ -68,6 +69,7 @@ import java.util.Map;
 public class MainActivity extends BridgeActivity {
 
     private static final String WEB_HOST = "royaraqamia.com";
+    private static final String WWW_WEB_HOST = "www." + WEB_HOST;
     private static final String WEB_ORIGIN = "https://" + WEB_HOST;
     private static final String BUNDLED_ORIGIN = "https://localhost";
     private static final String REDIRECT_SCHEME = "royar";
@@ -491,6 +493,14 @@ public class MainActivity extends BridgeActivity {
                 @Override
                 public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                     Uri target = request.getUrl();
+                    // The www alias resolves to the same pages, but our cookies,
+                    // session and bridges belong to the apex origin. Rewrite it
+                    // before it can become a second-origin document.
+                    String canonical = canonicalWwwUrl(target);
+                    if (canonical != null) {
+                        view.loadUrl(canonical);
+                        return true;
+                    }
                     if (isBundledOrigin(target)) {
                         String mapped = mappedBundledNavigation(target);
                         if (mapped != null) {
@@ -513,10 +523,33 @@ public class MainActivity extends BridgeActivity {
                             }
                         }
                     }
+                    // Off-site links leave the WebView for a Custom Tab over the
+                    // app: same system browser logins, never our cookie jar or
+                    // bridges, and Back returns to the page the member was on.
+                    if (ExternalLinks.opensInCustomTab(target != null ? target.toString() : null)) {
+                        CustomTab.INSTANCE.open(MainActivity.this, target.toString());
+                        return true;
+                    }
                     return super.shouldOverrideUrlLoading(view, request);
                 }
             }
         );
+    }
+
+    /** The apex URL for an https `www` link, or null when the link is not one. */
+    @Nullable
+    private static String canonicalWwwUrl(@Nullable Uri uri) {
+        if (uri == null) return null;
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return null;
+        if (!WWW_WEB_HOST.equalsIgnoreCase(uri.getHost())) return null;
+        String path = uri.getEncodedPath();
+        if (path == null || path.isEmpty()) path = "/";
+        StringBuilder url = new StringBuilder(WEB_ORIGIN).append(path);
+        String query = uri.getEncodedQuery();
+        if (query != null && !query.isEmpty()) url.append('?').append(query);
+        String fragment = uri.getEncodedFragment();
+        if (fragment != null && !fragment.isEmpty()) url.append('#').append(fragment);
+        return url.toString();
     }
 
     /** The mapped asset URL for a main-frame reload/Back to a clean local route. */
@@ -1444,20 +1477,22 @@ public class MainActivity extends BridgeActivity {
             return rewritten.build().toString();
         }
 
-        if ("https".equals(scheme) && WEB_HOST.equalsIgnoreCase(uri.getHost())) {
+        String host = uri.getHost();
+        boolean ownHost = WEB_HOST.equalsIgnoreCase(host) || WWW_WEB_HOST.equalsIgnoreCase(host);
+        if ("https".equals(scheme) && ownHost) {
             // The deep-link split (#2508): an owned route opens its bundled
             // document on the local origin; a remote route — or one whose
-            // document this APK does not carry — stays on the live site.
+            // document this APK does not carry — stays on the live site, on the
+            // canonical apex origin even when the link arrived on `www`.
             String path = uri.getEncodedPath();
             if (path == null || path.isEmpty()) path = "/";
             String query = uri.getEncodedQuery();
             String search = query == null || query.isEmpty() ? "" : "?" + query;
+            String fragment = uri.getEncodedFragment();
+            String hash = fragment == null || fragment.isEmpty() ? "" : "#" + fragment;
             String bundled = bundledRoutes().bundleUrlFor(path, search, BUNDLED_ORIGIN);
-            if (bundled != null) {
-                String fragment = uri.getEncodedFragment();
-                return fragment == null || fragment.isEmpty() ? bundled : bundled + "#" + fragment;
-            }
-            return uri.toString();
+            if (bundled != null) return bundled + hash;
+            return WEB_ORIGIN + path + search + hash;
         }
 
         return null;

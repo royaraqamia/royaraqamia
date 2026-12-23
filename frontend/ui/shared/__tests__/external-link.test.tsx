@@ -88,4 +88,11 @@ describe('external links', () => {
     expect(externalLinkProps('javascript:alert(1)')).toBeNull();
     expect(externalLinkProps('data:text/html,<script>alert(1)</script>')).toBeNull();
   });
+
+  it('keeps our own site in the app WebView when the bundled document runs on localhost', () => {
+    nativeBridge();
+    expect(externalLinkProps('https://royaraqamia.com/community')).toEqual({});
+    expect(externalLinkProps('https://www.royaraqamia.com/community')).toEqual({});
+    expect(externalLinkProps('https://example.com/community')).toMatchObject({ external: true });
+  });
 });
