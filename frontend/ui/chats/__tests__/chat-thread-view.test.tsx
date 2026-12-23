@@ -108,6 +108,12 @@ const api = vi.hoisted(() => ({
 
 vi.mock('@/frontend/api/chats', () => api);
 
+const downloadSeam = vi.hoisted(() => ({
+  saveDownload: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/frontend/shared/download', () => downloadSeam);
+
 /** A video's first frame is browser media work; this file tests the viewer door. */
 vi.mock('@/frontend/ui/chats/video-first-frame', () => ({
   cachedVideoPreview: () => null,
@@ -170,7 +176,16 @@ const hook = vi.hoisted(() => ({
   remove: vi.fn(),
   invite: vi.fn(),
   resolveAction: vi.fn(),
+  attachmentUrl: vi.fn(),
 }));
+
+beforeEach(() => {
+  hook.attachmentUrl.mockReset();
+  hook.attachmentUrl.mockImplementation(async (attachment: ChatAttachment) => {
+    const signed = await api.getChatAttachmentUrl('c-1', attachment.id);
+    return signed?.url ?? null;
+  });
+});
 
 vi.mock('@/frontend/state/chats/use-chat-thread', () => ({
   useChatThread: () => ({
@@ -192,6 +207,7 @@ vi.mock('@/frontend/state/chats/use-chat-thread', () => ({
     unblock: vi.fn(),
     invoke: hook.invite,
     resolveAction: hook.resolveAction,
+    attachmentUrl: hook.attachmentUrl,
     grantableTools: new Set<string>(),
     grantedTools: new Set<string>(),
     grantTool: vi.fn(),
@@ -582,6 +598,43 @@ describe('ChatThreadView voice notes', () => {
 
     expect(screen.getByRole('button', { name: 'تشغيل الرسالة الصوتية' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'فتح تقرير.pdf' })).toBeInTheDocument();
+  });
+
+  it('saves a legacy placeholder voice note under a dated WAV name and confirms it', async () => {
+    hook.messages.current = [
+      {
+        ...mineMessage(),
+        body: null,
+        attachments: [
+          {
+            id: 'a-1',
+            fileName: 'voice-note.wav',
+            mimeType: 'audio/wav',
+            byteSize: 48_000,
+          },
+        ],
+      },
+    ];
+    hook.attachmentUrl.mockResolvedValueOnce('blob:voice');
+    downloadSeam.saveDownload.mockClear();
+    toastSpies.success.mockClear();
+
+    render(<ChatThreadView conversationId="c-1" />);
+    const trigger = screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتيَّة' });
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    const menu = await screen.findByRole('menu', { name: 'إجراءات الملف رسالة صوتيَّة' });
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'حفظ' }));
+
+    await waitFor(() =>
+      expect(downloadSeam.saveDownload).toHaveBeenCalledWith({
+        url: 'blob:voice',
+        fileName: expect.stringMatching(/^voice-note-\d{4}-\d{2}-\d{2}-\d{6}\.wav$/),
+        mimeType: 'audio/wav',
+      })
+    );
+    expect(toastSpies.success).toHaveBeenCalledWith('تمَّ حفظ الملف في التَّنزيلات', {
+      id: 'chat-download',
+    });
   });
 });
 

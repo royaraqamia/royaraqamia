@@ -5,8 +5,10 @@ import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, EllipsisVertical, Send } from 'lucide-react';
+import { toast } from 'sonner';
 
 import { saveDownload } from '@/frontend/shared/download';
+import { voiceNoteSaveFileName } from '@/frontend/shared/chat-audio/voice-file-name';
 
 import { useChatThread } from '@/frontend/state/chats/use-chat-thread';
 import { focusChatMessage } from '@/frontend/state/chats/chat-audio-focus';
@@ -757,39 +759,37 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
    * line is still owed (#1033), otherwise the server's minute-long one.
    */
   async function handleDownload(attachment: ChatAttachment) {
-    const url = await attachmentUrl(attachment, { download: true });
-    if (!url) {
-      setNotice(CHAT_THREAD_COPY.downloadFailed);
-      throw new Error('download unavailable');
-    }
     try {
+      const url = await attachmentUrl(attachment, { download: true });
+      if (!url) throw new Error('download unavailable');
       await saveDownload({
         url,
-        fileName: attachment.fileName,
+        fileName: voiceNoteSaveFileName(attachment.fileName),
         mimeType: attachment.mimeType,
       });
       setNotice(null);
+      toast.success(CHAT_THREAD_COPY.downloadSaved, { id: 'chat-download' });
     } catch (error) {
       setNotice(CHAT_THREAD_COPY.downloadFailed);
+      toast.error(CHAT_THREAD_COPY.downloadFailed, { id: 'chat-download' });
       throw error;
     }
   }
 
   async function handleDownloadMedia(media: ChatMedia) {
-    const url = await mediaDownloadUrl(media);
-    if (!url) {
-      setNotice(CHAT_THREAD_COPY.downloadFailed);
-      throw new Error('download unavailable');
-    }
     try {
+      const url = await mediaDownloadUrl(media);
+      if (!url) throw new Error('download unavailable');
       await saveDownload({
         url,
         fileName: chatMediaFileName(media),
         mimeType: media.mimeType,
       });
       setNotice(null);
+      toast.success(CHAT_THREAD_COPY.downloadSaved, { id: 'chat-download' });
     } catch (error) {
       setNotice(CHAT_THREAD_COPY.downloadFailed);
+      toast.error(CHAT_THREAD_COPY.downloadFailed, { id: 'chat-download' });
       throw error;
     }
   }

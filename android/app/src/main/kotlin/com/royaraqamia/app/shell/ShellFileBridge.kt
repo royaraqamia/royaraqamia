@@ -160,27 +160,59 @@ class ShellFileBridge @JvmOverloads constructor(
 
     private fun publishToMediaStore(temp: File, fileName: String, mimeType: String): String {
         val resolver = appContext.contentResolver
-        val values =
-            ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
-                put(MediaStore.Downloads.MIME_TYPE, mimeType)
-                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-                put(MediaStore.Downloads.IS_PENDING, 1)
-            }
         val collection = MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
-        val uri = resolver.insert(collection, values) ?: throw IOException("insert failed")
-        try {
-            resolver.openOutputStream(uri)?.use { output ->
-                temp.inputStream().use { input -> input.copyTo(output, BUFFER_BYTES) }
-            } ?: throw IOException("open failed")
-            values.clear()
-            values.put(MediaStore.Downloads.IS_PENDING, 0)
-            resolver.update(uri, values, null, null)
-            return fileName
-        } catch (error: Exception) {
-            runCatching { resolver.delete(uri, null, null) }
-            throw error
+        var attempt = 0
+        while (attempt < MAX_COLLISION_ATTEMPTS) {
+            val requested = numberedFileName(fileName, attempt)
+            val values =
+                ContentValues().apply {
+                    put(MediaStore.Downloads.DISPLAY_NAME, requested)
+                    put(MediaStore.Downloads.MIME_TYPE, mimeType)
+                    put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.Downloads.IS_PENDING, 1)
+                }
+            val uri = resolver.insert(collection, values) ?: throw IOException("insert failed")
+            val stored =
+                try {
+                    displayNameOf(uri)
+                } catch (error: Exception) {
+                    runCatching { resolver.delete(uri, null, null) }
+                    throw error
+                }
+            if (stored != null && stored != requested) {
+                // Some providers, ColorOS among them, deduplicate by appending
+                // " (1)" after the extension. Delete the pending row and ask
+                // again with the suffix before the extension instead.
+                runCatching { resolver.delete(uri, null, null) }
+                attempt += 1
+                continue
+            }
+            try {
+                resolver.openOutputStream(uri)?.use { output ->
+                    temp.inputStream().use { input -> input.copyTo(output, BUFFER_BYTES) }
+                } ?: throw IOException("open failed")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                return stored ?: requested
+            } catch (error: Exception) {
+                runCatching { resolver.delete(uri, null, null) }
+                throw error
+            }
         }
+        throw IOException("name unavailable")
+    }
+
+    private fun displayNameOf(uri: Uri): String? {
+        appContext.contentResolver
+            .query(uri, arrayOf(MediaStore.Downloads.DISPLAY_NAME), null, null, null)
+            ?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val column = cursor.getColumnIndex(MediaStore.Downloads.DISPLAY_NAME)
+                    if (column >= 0) return cursor.getString(column)
+                }
+            }
+        return null
     }
 
     private fun publishToAppDownloads(temp: File, fileName: String): String {
@@ -197,14 +229,12 @@ class ShellFileBridge @JvmOverloads constructor(
     private fun uniqueFile(dir: File, fileName: String): File {
         var candidate = File(dir, fileName)
         if (!candidate.exists()) return candidate
-        val dot = fileName.lastIndexOf('.')
-        val stem = if (dot > 0) fileName.substring(0, dot) else fileName
-        val extension = if (dot > 0) fileName.substring(dot) else ""
         var index = 1
-        while (candidate.exists() && index < 10_000) {
-            candidate = File(dir, "$stem ($index)$extension")
+        while (candidate.exists() && index < MAX_COLLISION_ATTEMPTS) {
+            candidate = File(dir, numberedFileName(fileName, index))
             index += 1
         }
+        if (candidate.exists()) throw IOException("name unavailable")
         return candidate
     }
 
@@ -224,6 +254,16 @@ class ShellFileBridge @JvmOverloads constructor(
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 60_000
         private const val BUFFER_BYTES = 64 * 1024
+
+        const val MAX_COLLISION_ATTEMPTS = 1_000
+
+        internal fun numberedFileName(fileName: String, attempt: Int): String {
+            if (attempt <= 0) return fileName
+            val dot = fileName.lastIndexOf('.')
+            val stem = if (dot > 0) fileName.substring(0, dot) else fileName
+            val extension = if (dot > 0) fileName.substring(dot) else ""
+            return "$stem ($attempt)$extension"
+        }
 
         internal fun isAllowedUrl(raw: String): Boolean {
             if (raw.isEmpty() || raw.length > 8_192) return false

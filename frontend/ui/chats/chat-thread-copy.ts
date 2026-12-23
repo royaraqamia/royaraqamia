@@ -53,6 +53,7 @@ export const CHAT_THREAD_COPY = {
   requestFailed: 'تعذّر تنفيذ الطلب',
   blockFailed: 'تعذّر الحظر',
   downloadFailed: 'تعذّر تجهيز الملف',
+  downloadSaved: 'تمَّ حفظ الملف في التَّنزيلات',
   readReceipt: 'قُرئت',
   typingNow: 'يكتب الآن...',
   recordingNow: 'يُسجِّل رسالة صوتيَّة...',
