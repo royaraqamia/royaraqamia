@@ -51,3 +51,13 @@ layer already existed for sealed sensitive reads.
   Phase 2.
 - Cold-start/storage/battery measurements on a device remain part of the
   owner's phone pass before a wider product rollout.
+
+## Amendment — 2026-12-23: large sealed records
+
+A chat video can be up to 25 MB, and its sealed `media` row exceeds Android's
+2 MB `CursorWindow` limit. `SqliteLocalStorePersistence.getRecord` and
+`listRecords` now read sealed values with `SQLiteStatement.simpleQueryForString`
+(the cursor reads only the small key list), and Chats mirrors each media row's
+small metadata under `meta` (`media:<key>`) so the quota, retention and cleanup
+sweeps never load attachment blobs. Blob rows are fetched only by `getMedia` for
+the one attachment being shown or uploaded.

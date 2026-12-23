@@ -75,36 +75,51 @@ class SqliteLocalStorePersistence(
     }
 
     override fun listRecords(partition: String, store: String): List<SealedLocalRecord> {
-        val rows = mutableListOf<SealedLocalRecord>()
+        val keys = mutableListOf<String>()
         readableDatabase
             .rawQuery(
-                "SELECT record_key, sealed_value FROM records WHERE partition = ? AND store = ? ORDER BY record_key ASC",
+                "SELECT record_key FROM records WHERE partition = ? AND store = ? ORDER BY record_key ASC",
                 arrayOf(partition, store),
             )
             .use { cursor ->
-                while (cursor.moveToNext()) {
-                    rows.add(SealedLocalRecord(cursor.getString(0), cursor.getString(1)))
-                }
+                while (cursor.moveToNext()) keys.add(cursor.getString(0))
             }
-        return rows
+        if (keys.isEmpty()) return emptyList()
+
+        val value =
+            readableDatabase.compileStatement(
+                "SELECT sealed_value FROM records WHERE partition = ? AND store = ? AND record_key = ? LIMIT 1"
+            )
+        try {
+            return keys.mapNotNull { key ->
+                value.clearBindings()
+                value.bindString(1, partition)
+                value.bindString(2, store)
+                value.bindString(3, key)
+                val sealed = value.simpleQueryForString() ?: return@mapNotNull null
+                SealedLocalRecord(key, sealed)
+            }
+        } finally {
+            value.close()
+        }
     }
 
-    override fun getRecord(partition: String, store: String, key: String): SealedLocalRecord? =
-        readableDatabase
-            .query(
-                "records",
-                arrayOf("record_key", "sealed_value"),
-                "partition = ? AND store = ? AND record_key = ?",
-                arrayOf(partition, store, key),
-                null,
-                null,
-                null,
-                "1",
+    override fun getRecord(partition: String, store: String, key: String): SealedLocalRecord? {
+        // sealed_value can hold a queued attachment or video and exceed the
+        // 2 MB CursorWindow limit; simpleQueryForString reads it directly.
+        val value =
+            readableDatabase.compileStatement(
+                "SELECT sealed_value FROM records WHERE partition = ? AND store = ? AND record_key = ? LIMIT 1"
             )
-            .use { cursor ->
-                if (!cursor.moveToFirst()) return null
-                SealedLocalRecord(cursor.getString(0), cursor.getString(1))
-            }
+        return try {
+            value.bindString(1, partition)
+            value.bindString(2, store)
+            value.bindString(3, key)
+            value.simpleQueryForString()?.let { SealedLocalRecord(key, it) }
+        } finally {
+            value.close()
+        }
+    }
 
     override fun putRecord(partition: String, store: String, key: String, sealedValue: String) {
         val values =
