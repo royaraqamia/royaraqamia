@@ -342,7 +342,10 @@
       "readPolicy": {
         "tier": "device",
         "cache": "snapshot",
-        "reads": ["frontend/shared/session-profile-local.ts", "frontend/state/plans/use-my-plan.ts"],
+        "reads": [
+          "frontend/shared/session-profile-local.ts",
+          "frontend/state/plans/use-my-plan.ts"
+        ],
         "liveReads": {
           "reason": "The Telegram link row is the server's link state, a permission that must show what the server holds now; a cached copy could show connected after an unlink or a revoke elsewhere.",
           "modules": ["frontend/ui/account/telegram-link-row.tsx"]
