@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,5 +46,26 @@ class SqliteLocalStorePersistenceTest {
         assertEquals(1, all.size)
         assertEquals("s:out:1:0", all[0].key)
         assertEquals(sealedValue, all[0].sealedValue)
+    }
+
+    @Test
+    fun `a missing record reads as null rather than SQLiteDoneException`() {
+        val partition = "habitflow__user:u1"
+
+        assertNull(persistence.getRecord(partition, "meta", "s:syncCursor"))
+        assertEquals(emptyList<SealedLocalRecord>(), persistence.listRecords(partition, "meta"))
+    }
+
+    @Test
+    fun `reads multiple keys and returns null for a missing one`() {
+        val partition = "linksnap__user:u1"
+        persistence.putRecord(partition, "meta", "s:a", "sealed:v1:first")
+        persistence.putRecord(partition, "meta", "s:c", "sealed:v1:third")
+
+        val rows = persistence.listRecords(partition, "meta")
+
+        assertEquals(listOf("s:a", "s:c"), rows.map { it.key })
+        assertEquals(listOf("sealed:v1:first", "sealed:v1:third"), rows.map { it.sealedValue })
+        assertNull(persistence.getRecord(partition, "meta", "s:b"))
     }
 }
