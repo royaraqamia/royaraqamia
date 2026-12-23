@@ -8,7 +8,6 @@ import android.net.Uri
 import android.os.Bundle
 import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -33,7 +32,6 @@ import com.royaraqamia.app.update.ShellUpdateChannel
 import com.royaraqamia.app.update.ShellUpdateController
 import com.royaraqamia.app.update.ShellUpdateUiState
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -75,6 +73,31 @@ class ShellActivity : MainActivity() {
 
     /** The Compose host that draws the update card while it is on screen. */
     private var updateOverlay: ComposeView? = null
+
+    /**
+     * The controller and the channel notify the activity directly because the
+     * activity has no Compose composition until a card appears. Observing their
+     * Compose state with `snapshotFlow` would never wake to create the first
+     * overlay, which left the launch offer and the account row inert.
+     */
+    private val onUpdateState: (ShellUpdateUiState) -> Unit = { state ->
+        runOnUiThread {
+            if (isDestroyed) return@runOnUiThread
+            if (state.drawsCard()) showUpdateCard() else hideUpdateCard()
+        }
+    }
+
+    private val onUpdateChannel =
+        ShellUpdateChannel.Listener { event ->
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                when (event) {
+                    is ShellUpdateChannel.Event.Floor ->
+                        update.requireUpdate(event.minimumVersionCode)
+                    ShellUpdateChannel.Event.OfferRequested -> update.maybeCheck(true)
+                }
+            }
+        }
 
     /** The background worker's "bundle is staged" signal, while this frame lives. */
     private val bundleStagedReceiver =
@@ -128,6 +151,8 @@ class ShellActivity : MainActivity() {
             ShellUpdateController(this, BuildConfig.SITE_URL, lifecycleScope) {
                 reopenWithPendingBundle()
             }
+        update.addStateListener(onUpdateState)
+        ShellUpdateChannel.addListener(onUpdateChannel)
         BundleUpdateNotifier.cancel(this)
         ContextCompat.registerReceiver(
             this,
@@ -151,9 +176,6 @@ class ShellActivity : MainActivity() {
         // the launcher now and a device that never opens a web surface still
         // owes its queued writes.
         SyncScheduler.ensurePeriodicOffThread(this)
-
-        observeUpdateUi()
-        observeUpdateChannels()
 
         val callback = pendingAuthCallback
         if (callback != null) {
@@ -185,30 +207,6 @@ class ShellActivity : MainActivity() {
      * The document stays underneath: a card is a dialog over the app's one window,
      * not a second activity that hides and reopens the WebView.
      */
-    private fun observeUpdateUi() {
-        lifecycleScope.launch {
-            snapshotFlow { update.state.drawsCard() }
-                .distinctUntilChanged()
-                .collect { visible ->
-                    if (visible) showUpdateCard() else hideUpdateCard()
-                }
-        }
-    }
-
-    /** Watches the floor and offer requests a page or an API may publish (#503). */
-    private fun observeUpdateChannels() {
-        lifecycleScope.launch {
-            snapshotFlow { ShellUpdateChannel.floor }
-                .distinctUntilChanged()
-                .collect { floor -> if (floor > 0) update.requireUpdate(floor) }
-        }
-        lifecycleScope.launch {
-            snapshotFlow { ShellUpdateChannel.offerRequests }
-                .distinctUntilChanged()
-                .collect { requests -> if (requests > 0L) update.maybeCheck(true) }
-        }
-    }
-
     private fun showUpdateCard() {
         if (updateOverlay != null) return
         val root = findViewById<ViewGroup>(android.R.id.content) ?: return
@@ -315,11 +313,15 @@ class ShellActivity : MainActivity() {
      * database connection, alive.
      */
     override fun onDestroy() {
+        ShellUpdateChannel.removeListener(onUpdateChannel)
+        if (::update.isInitialized) {
+            update.removeStateListener(onUpdateState)
+            update.shutdown()
+        }
         hideUpdateCard()
         networkWatch?.close()
         networkWatch = null
         runCatching { unregisterReceiver(bundleStagedReceiver) }
-        if (::update.isInitialized) update.shutdown()
         super.onDestroy()
     }
 
