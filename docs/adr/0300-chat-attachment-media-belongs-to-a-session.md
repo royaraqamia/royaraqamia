@@ -24,24 +24,22 @@ route change.
 
 1. **One attachment media session per identity.** A module-scoped session holds
    signed URLs for the page's remaining minute, blob URLs for bytes already in
-   the Local Store, one in-flight promise per attachment (including a pending
-   batch), and the synchronous `peekCached` answer a row uses on first paint.
-   The session outlives a thread view's mount and is cleared on identity change
-   or sign-out; its oldest entry is dropped with its blob URL once the window
-   passes 64 attachments.
+   the Local Store, the pending page batch, and the synchronous `peekCached`
+   answer a row uses on first paint. The session outlives a thread view's mount
+   and is cleared on identity change.
 2. **A row only renders state.** `ChatImage` asks the session for a cached blob
-   URL synchronously, subscribes for updates, and falls back to `resolveUrl`
-   only when no cached copy exists. While a URL is unresolved it shows the
-   reserved box and a neutral placeholder; the download chip is reserved for a
-   resolution that actually failed. A device copy paints without the fade and
-   loading pill the network path keeps.
+   URL synchronously and falls back to `resolveUrl` only when no cached copy
+   exists. While a URL is unresolved it shows the reserved box and a neutral
+   placeholder; the download chip is reserved for a resolution that actually
+   failed. A device copy paints without the fade the network path keeps, and a
+   signed image reveals once decoded without a loading pill.
 3. **The batch starts where the rows come from.** Hydration warms the batch for
    cached rows before painting them, and rows wait on the store-open gate before
    reading the device, so a cold entry does not race the store and mint one
    request per picture.
 4. **The session is the single owner of shared blob URLs.** A row's unmount
    cleanup revokes a URL it made itself, never one the session owns; the session
-   revokes it when the identity leaves or the memory budget evicts it.
+   revokes its URLs when the identity leaves.
 5. **Nothing new is persisted.** Signed URLs stay ephemeral and the Local
    Store's existing media rows remain the only byte cache (ADR-0139, ADR-0247).
 
@@ -52,7 +50,8 @@ route change.
   of a misleading download affordance.
 - The batch for a page is requested from cached rows as early as the store
   read, not only after the network refresh.
-- Concurrent mounts of one picture share a request, and a failed cache still
-  falls back to the signed URL.
-- The in-memory URL map is bounded to 64 attachment entries and disappears with
-  the document; the Local Store's 250 MB budget still owns durable bytes.
+- A resolved URL is reused across mounts, rows in one page batch wait on it,
+  and a failed cache still falls back to the signed URL.
+- The in-memory URL map lives for the identity's session and disappears with a
+  sign-out or document unload; the Local Store's 250 MB budget still owns
+  durable bytes.

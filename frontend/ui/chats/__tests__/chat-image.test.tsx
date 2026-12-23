@@ -90,7 +90,7 @@ describe('ChatImage', () => {
     expect(resolveUrl).not.toHaveBeenCalled();
     // The reserved box is a neutral placeholder, not a download chip that
     // would make an unread picture look like an undownloaded file.
-    expect(document.querySelector('[data-chat-image-pending="a-1"]')).not.toBeNull();
+    expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByText('photo.png')).toBeNull();
 
     await act(async () => {
@@ -188,7 +188,6 @@ describe('ChatImage', () => {
     // rather than the download chip while the lookup is unresolved.
     const reserved = document.querySelector('img[width="480"]');
     expect(reserved).toHaveAttribute('height', '1400');
-    expect(document.querySelector('[data-chat-image-pending="a-1"]')).not.toBeNull();
     expect(screen.queryByText('photo.png')).toBeNull();
   });
 
@@ -213,17 +212,17 @@ describe('ChatImage', () => {
     expect(screen.getByText('photo.png')).toBeInTheDocument();
   });
 
-  it('shows a loading state until the decoded image arrives', async () => {
+  it('fades a signed image in once it has decoded, without a loading pill', async () => {
     vi.stubGlobal('IntersectionObserver', FakeObserver);
     draw(vi.fn(async () => 'https://signed/photo'));
     await act(async () => {
       intersect?.();
     });
     const image = await screen.findByRole('img', { name: 'photo.png' });
-    expect(screen.getByRole('status')).toHaveTextContent('جاري التحميل');
+    expect(image.className).toContain('opacity-0');
     fireEvent.load(image);
-    expect(screen.queryByRole('status')).toBeNull();
     expect(image.className).toContain('opacity-100');
+    expect(screen.queryByRole('status')).toBeNull();
   });
 
   it('draws a device copy at once without a loading pill', async () => {

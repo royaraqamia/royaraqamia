@@ -2,17 +2,13 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import {
-  attachmentMediaSession,
-  isSessionOwnedMediaUrl,
-} from '@/frontend/api/chats/attachment-media-session';
+import { attachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
 import {
   MediaImageFallback,
-  MediaLoadingPill,
   MediaTransferOverlay,
   type InlineTransferState,
 } from './chat-inline-actions';
@@ -31,15 +27,6 @@ import { revokePreviewUrl } from './video-first-frame';
  * copy arriving over the network keeps the quiet arrival transition.
  */
 const CHAT_IMAGE_ROOT_MARGIN = '200px 0px';
-
-/** The attachment media session's synchronous blob URL, or null. */
-function useCachedAttachmentMediaUrl(attachment: ChatAttachment): string | null {
-  const { identity } = useLocalIdentity();
-  const session = attachmentMediaSession(identity);
-  const [, rerender] = useState(0);
-  useEffect(() => session.subscribe(() => rerender((tick) => tick + 1)), [session]);
-  return session.peekCached(attachment.id);
-}
 
 /**
  * The space a picture will fill, painted as a transparent picture of the same
@@ -82,7 +69,8 @@ export function ChatImage({
   /** A square collage tile instead of the natural-ratio bubble image. */
   compact?: boolean;
 }) {
-  const cachedUrl = useCachedAttachmentMediaUrl(attachment);
+  const { identity } = useLocalIdentity();
+  const cachedUrl = attachmentMediaSession(identity).peekCached(attachment.id);
   /** `null` while unresolved, `''` when the lookup found no source. */
   const [url, setUrl] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
@@ -134,10 +122,7 @@ export function ChatImage({
         if (!live) return;
         if (source) {
           resolved.current = source;
-          // A session-owned blob URL reaches the row through its subscription;
-          // keeping it in local state would outlive an eviction and point at a
-          // revoked URL.
-          setUrl(isSessionOwnedMediaUrl(source) ? null : source);
+          setUrl(source);
           setFailed(false);
           setLoaded(false);
         } else {
@@ -228,9 +213,7 @@ export function ChatImage({
           />
         ) : (
           <span
-            aria-hidden="true"
-            data-chat-image-pending={attachment.id}
-            className={`block animate-pulse rounded-lg bg-foreground/10 motion-reduce:animate-none ${
+            className={`block rounded-lg bg-background/20 ${
               compact ? 'h-full w-full' : 'h-24 w-40 max-w-full'
             }`}
           />
@@ -241,20 +224,13 @@ export function ChatImage({
           ) : (
             chip
           )
-        ) : sized ? (
-          <span
-            aria-hidden="true"
-            data-chat-image-pending={attachment.id}
-            className="pointer-events-none absolute inset-0 animate-pulse bg-foreground/10 motion-reduce:animate-none"
-          />
         ) : null}
         {overlays}
       </span>
     );
   }
 
-  const deviceCopy = shownUrl.startsWith('blob:');
-  const visible = loaded || deviceCopy;
+  const visible = loaded || shownUrl.startsWith('blob:');
 
   return (
     <span className={`relative block ${compact ? 'h-full w-full' : 'max-w-full'}`}>
@@ -279,9 +255,7 @@ export function ChatImage({
           data-chat-image={attachment.id}
           onLoad={() => setLoaded(true)}
           onError={() => setFailed(true)}
-          className={`${
-            deviceCopy ? '' : 'transition-opacity duration-200 motion-reduce:transition-none'
-          } ${
+          className={`transition-opacity duration-200 motion-reduce:transition-none ${
             compact
               ? `h-full w-full object-cover ${visible ? 'opacity-100' : 'opacity-0'}`
               : `max-h-64 h-auto w-auto max-w-full object-contain ${
@@ -290,11 +264,6 @@ export function ChatImage({
           }`}
         />
       </button>
-      {!visible ? (
-        <span className="pointer-events-none absolute inset-0 grid place-items-center">
-          <MediaLoadingPill />
-        </span>
-      ) : null}
       {overlays}
     </span>
   );

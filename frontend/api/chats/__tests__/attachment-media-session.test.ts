@@ -15,7 +15,6 @@ vi.mock('@/frontend/api/chats', () => ({
 
 import {
   CHAT_ATTACHMENT_URL_FRESH_MS,
-  AttachmentMediaSession,
   attachmentMediaSession,
   clearAttachmentMediaSession,
   clearAttachmentMediaSessions,
@@ -95,7 +94,7 @@ describe('AttachmentMediaSession', () => {
   it('draws cached bytes from a blob URL without asking the server', async () => {
     const store = await openStore();
     await saveBytes(store, 'a-1');
-    const session = new AttachmentMediaSession();
+    const session = attachmentMediaSession('user:test');
 
     const url = await session.resolve(store, 'c-1', attachment('a-1'));
 
@@ -113,8 +112,8 @@ describe('AttachmentMediaSession', () => {
   it('prefers cached bytes even when a batch already signed the picture', async () => {
     const store = await openStore();
     await saveBytes(store, 'a-1');
-    const session = new AttachmentMediaSession();
-    session.noteSignedUrls([
+    const session = attachmentMediaSession('user:test');
+    api.getChatAttachmentUrls.mockResolvedValue([
       {
         id: 'a-1',
         url: 'https://signed/one',
@@ -123,30 +122,25 @@ describe('AttachmentMediaSession', () => {
         inline: true,
       },
     ]);
+    await session.warm('c-1', [attachment('a-1')]);
 
     await expect(session.resolve(store, 'c-1', attachment('a-1'))).resolves.toBe('blob:session-1');
     expect(isSessionOwnedMediaUrl('blob:session-1')).toBe(true);
   });
 
-  it('shares one signed request between concurrent mounts and keeps the answer', async () => {
+  it('reuses one signed URL when the row mounts again', async () => {
     const store = await openStore();
     api.getChatAttachmentUrl.mockResolvedValue({
       url: 'https://signed/one',
       fileName: 'a-1.png',
       inline: true,
     });
-    const session = new AttachmentMediaSession();
+    const session = attachmentMediaSession('user:test');
 
-    const [first, second] = await Promise.all([
-      session.resolve(store, 'c-1', attachment('a-1')),
-      session.resolve(store, 'c-1', attachment('a-1')),
-    ]);
-
-    expect(first).toBe('https://signed/one');
-    expect(second).toBe('https://signed/one');
-    expect(api.getChatAttachmentUrl).toHaveBeenCalledTimes(1);
+    await expect(session.resolve(store, 'c-1', attachment('a-1'))).resolves.toBe(
+      'https://signed/one'
+    );
     expect(session.peek('a-1')).toBe('https://signed/one');
-
     expect(await session.resolve(store, 'c-1', attachment('a-1'))).toBe('https://signed/one');
     expect(api.getChatAttachmentUrl).toHaveBeenCalledTimes(1);
   });
@@ -159,7 +153,7 @@ describe('AttachmentMediaSession', () => {
         release = resolve;
       })
     );
-    const session = new AttachmentMediaSession();
+    const session = attachmentMediaSession('user:test');
 
     const warming = session.warm('c-1', [attachment('a-1'), attachment('a-2')]);
     const resolving = session.resolve(store, 'c-1', attachment('a-1'));
@@ -189,10 +183,9 @@ describe('AttachmentMediaSession', () => {
     expect(api.getChatAttachmentUrl).not.toHaveBeenCalled();
   });
 
-  it('trusts a page-signed URL for less than the server minute', () => {
+  it('trusts a page-signed URL for less than the server minute', async () => {
     const now = vi.spyOn(Date, 'now').mockReturnValue(1_000);
-    const session = new AttachmentMediaSession();
-    session.noteSignedUrls([
+    api.getChatAttachmentUrls.mockResolvedValue([
       {
         id: 'a-1',
         url: 'https://signed/one',
@@ -201,10 +194,11 @@ describe('AttachmentMediaSession', () => {
         inline: true,
       },
     ]);
+    const session = attachmentMediaSession('user:test');
+    await session.warm('c-1', [attachment('a-1')]);
 
     expect(session.peek('a-1')).toBe('https://signed/one');
     now.mockReturnValue(1_000 + CHAT_ATTACHMENT_URL_FRESH_MS);
-    expect(session.peek('a-1')).toBeNull();
     expect(session.peek('a-1')).toBeNull();
   });
 
@@ -223,23 +217,5 @@ describe('AttachmentMediaSession', () => {
     expect(isSessionOwnedMediaUrl(url)).toBe(false);
     expect(member.peekCached('a-1')).toBeNull();
     expect(attachmentMediaSession('user:u-1')).not.toBe(member);
-  });
-
-  it('drops an in-flight answer that lands after clear', async () => {
-    const store = await openStore();
-    let release!: (file: { url: string; fileName: string; inline: boolean } | null) => void;
-    api.getChatAttachmentUrl.mockReturnValue(
-      new Promise((resolve) => {
-        release = resolve;
-      })
-    );
-    const session = new AttachmentMediaSession();
-    const resolving = session.resolve(store, 'c-1', attachment('a-1'));
-
-    session.clear();
-    release({ url: 'https://signed/late', fileName: 'a-1.png', inline: true });
-
-    await expect(resolving).resolves.toBeNull();
-    expect(session.peek('a-1')).toBeNull();
   });
 });

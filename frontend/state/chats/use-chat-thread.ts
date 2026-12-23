@@ -291,24 +291,14 @@ export function useChatThread(
     key: string;
     promise: Promise<ChatsLocalStore | null>;
     settle: (store: ChatsLocalStore | null) => void;
-    settled: boolean;
   } | null>(null);
   const storeGateFor = useCallback((key: string) => {
     if (storeGateRef.current?.key === key) return storeGateRef.current;
-    let resolve!: (store: ChatsLocalStore | null) => void;
-    const promise = new Promise<ChatsLocalStore | null>((settle) => {
-      resolve = settle;
+    let settle!: (store: ChatsLocalStore | null) => void;
+    const promise = new Promise<ChatsLocalStore | null>((resolve) => {
+      settle = resolve;
     });
-    const gate = {
-      key,
-      promise,
-      settled: false,
-      settle: (store: ChatsLocalStore | null) => {
-        if (gate.settled) return;
-        gate.settled = true;
-        resolve(store);
-      },
-    };
+    const gate = { key, promise, settle };
     storeGateRef.current = gate;
     return gate;
   }, []);
