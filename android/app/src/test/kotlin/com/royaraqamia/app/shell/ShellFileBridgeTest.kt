@@ -26,6 +26,14 @@ class ShellFileBridgeTest {
     }
 
     @Test
+    fun numbersDuplicateFileNamesBeforeTheExtension() {
+        assertEquals("report.pdf", ShellFileBridge.numberedFileName("report.pdf", 0))
+        assertEquals("report (1).pdf", ShellFileBridge.numberedFileName("report.pdf", 1))
+        assertEquals("voice-note (2).wav", ShellFileBridge.numberedFileName("voice-note.wav", 2))
+        assertEquals("README (1)", ShellFileBridge.numberedFileName("README", 1))
+    }
+
+    @Test
     fun normalisesTheDownloadMime() {
         assertEquals("audio/wav", ShellFileBridge.cleanMime("AUDIO/WAV"))
         assertEquals("application/octet-stream", ShellFileBridge.cleanMime("not a mime"))

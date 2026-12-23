@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { isGenericVoiceNoteName, voiceNoteFileName } from '../voice-file-name';
+import {
+  isGenericVoiceNoteName,
+  isPlaceholderVoiceNoteName,
+  voiceNoteFileName,
+  voiceNoteSaveFileName,
+} from '../voice-file-name';
 
 describe('voice note file names', () => {
   it('builds an ASCII, sortable, timestamped WAV name', () => {
@@ -10,9 +15,20 @@ describe('voice note file names', () => {
   });
 
   it('recognises the old placeholder and timestamped names as voice notes', () => {
+    expect(isPlaceholderVoiceNoteName('voice-note.wav')).toBe(true);
+    expect(isPlaceholderVoiceNoteName('voice-note-2026-12-21-153207.wav')).toBe(false);
     expect(isGenericVoiceNoteName('voice-note.wav')).toBe(true);
     expect(isGenericVoiceNoteName('voice-note-2026-12-21-153207.wav')).toBe(true);
     expect(isGenericVoiceNoteName('interview.wav')).toBe(false);
     expect(isGenericVoiceNoteName('song.mp3')).toBe(false);
+  });
+
+  it('gives an old shared placeholder a timestamped name when saving', () => {
+    const saved = voiceNoteSaveFileName('voice-note.wav', new Date(2026, 11, 23, 9, 5, 4));
+    expect(saved).toBe('voice-note-2026-12-23-090504.wav');
+    expect(voiceNoteSaveFileName('interview.wav')).toBe('interview.wav');
+    expect(voiceNoteSaveFileName('voice-note-2026-12-21-153207.wav')).toBe(
+      'voice-note-2026-12-21-153207.wav'
+    );
   });
 });
