@@ -201,6 +201,18 @@ test('the apps sheet adds the calculator to the homepage door', async ({ page })
   await expect(page).toHaveURL(/\/\?tab=\/calculator$/);
   await expect(page.getByRole('heading', { level: 1 })).toContainText('الحاسبة');
   await expect(page.getByLabel(LABELS.input, { exact: true })).toBeVisible();
+
+  // The homepage chunk carries the calculator's own stylesheet: its scientific
+  // memory keys sit in one five-column row without visiting /calculator first.
+  await page.getByRole('tab', { name: LABELS.scientific, exact: true }).click();
+  const memory = page.getByRole('group', { name: 'الذاكرة' });
+  await expect(memory.locator('button')).toHaveCount(5);
+  const memoryTops = await memory
+    .locator('button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => Math.round(button.getBoundingClientRect().top))
+    );
+  expect(new Set(memoryTops).size).toBe(1);
 });
 
 test('fits a 393 × 852 phone without horizontal scroll and keeps 44px keys', async ({ page }) => {
