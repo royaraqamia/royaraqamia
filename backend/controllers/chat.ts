@@ -11,6 +11,7 @@ import {
   createSupabaseChatService,
   createSpecialistConnectionsService,
   createVisualRenderService,
+  runTelegramDoorOnce,
 } from '@/backend/config/chat';
 import * as Sentry from '@sentry/nextjs';
 
@@ -1429,6 +1430,12 @@ export function authenticateCron(headers: Headers): BearerIdentity | null {
  */
 export async function runChatAgentTurns(): Promise<HttpResult> {
   try {
+    // The member Telegram door shares this wake (ADR 0301): stored updates
+    // become turns and due outbox rows are sent before the turn drain. A door
+    // failure is logged and never blocks the web turn queue.
+    await runTelegramDoorOnce().catch((error: unknown) => {
+      logger.warn('Telegram door wake failed', { error: String(error) });
+    });
     // The worker is the owner of queued turns. This wake is only a safety net:
     // while the worker is down it drains one turn through the same runner, then
     // (when the queue is empty) retries a turn whose runner died mid-answer.

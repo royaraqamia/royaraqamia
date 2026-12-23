@@ -306,6 +306,17 @@ export const env = {
     const dimensions = Number(raw);
     return Number.isInteger(dimensions) && dimensions > 0 ? dimensions : undefined;
   },
+  /**
+   * The member Telegram bot (ADR 0301). Both empty leaves the door off: the
+   * account row refuses to start a link, no outbox row is sent, and every
+   * other door behaves exactly as before.
+   */
+  get telegramMemberBotToken(): string | undefined {
+    return read('TELEGRAM_MEMBER_BOT_TOKEN')?.trim() || undefined;
+  },
+  get telegramMemberBotUsername(): string | undefined {
+    return read('TELEGRAM_MEMBER_BOT_USERNAME')?.trim().replace(/^@/, '') || undefined;
+  },
   get pushEndpointAllowlist(): string[] {
     const raw = read('PUSH_ENDPOINT_ALLOWLIST')?.trim();
     return (raw && raw.length > 0 ? raw : DEFAULT_PUSH_ENDPOINT_ALLOWLIST)

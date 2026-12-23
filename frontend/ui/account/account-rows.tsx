@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, type ReactNode } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import {
   CalendarDays,
@@ -25,6 +26,16 @@ import { AccountRow } from './account-row';
 import { AppearanceToggle } from './appearance-toggle';
 import { rowClasses } from './row-classes';
 import { ACCOUNT_ROWS_COPY } from './account-rows-copy';
+
+/*
+ * The Telegram link row arrives in its own chunk: it is a member action with
+ * its own request and dialog, and keeping it out of the account's first paint
+ * holds the route inside its weight budget (#1662).
+ */
+const TelegramLinkRow = dynamic(
+  () => import('./telegram-link-row').then((mod) => mod.TelegramLinkRow),
+  { ssr: false }
+);
 
 interface AccountRowsProps {
   /** The signed-in member's sign-out, after the question below is answered. */
@@ -134,6 +145,7 @@ export function AccountRows({ onSignOut, children }: AccountRowsProps) {
 
         <AppearanceToggle />
         <DateCalendarToggle signedIn={gate === 'member'} />
+        <TelegramLinkRow signedIn={gate === 'member'} />
 
         <AccountRow
           href="/account/blocked"

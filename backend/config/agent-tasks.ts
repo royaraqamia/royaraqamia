@@ -8,7 +8,11 @@ import {
 } from '@/backend/services/agent/agent-task-runner-service';
 import { createFcmPushService } from '@/backend/config/push';
 import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session';
-import { createSupabaseChatAgentService, createSupabaseChatService } from '@/backend/config/chat';
+import {
+  createSupabaseChatAgentService,
+  createSupabaseChatService,
+  createTelegramDoorService,
+} from '@/backend/config/chat';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { agentRunsPaused } from '@/backend/config/agent-console';
 import { env } from '@/backend/config/env';
@@ -46,6 +50,12 @@ export function createAgentTaskRunnerService(
     chats: (supabase: SupabaseClient<Database>) => createSupabaseChatService(supabase),
     agent: (supabase: SupabaseClient<Database>) => createSupabaseChatAgentService(supabase),
     notify: (userId, payload) => fcm().sendToUser(userId, payload),
+    ...(env.telegramMemberBotToken
+      ? {
+          notifyTelegram: (userId: string, body: string) =>
+            createTelegramDoorService().notifyUser(userId, body),
+        }
+      : {}),
     ...deps,
   });
 }

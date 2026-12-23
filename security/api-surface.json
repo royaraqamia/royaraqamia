@@ -122,6 +122,13 @@
       "body": "json",
       "telemetry": "none"
     },
+    "app/api/account/telegram-link/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/admin/agent/console/grants/[id]/route.ts": {
       "who": "admin",
       "whoAt": "backend/transport/route.ts",

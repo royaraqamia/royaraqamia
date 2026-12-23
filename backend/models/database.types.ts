@@ -4735,6 +4735,135 @@ export type Database = {
         };
         Relationships: [];
       };
+      telegram_links: {
+        Row: {
+          chat_id: number;
+          deliver_reminders: boolean;
+          linked_at: string;
+          telegram_user_id: number;
+          user_id: string;
+          username: string | null;
+        };
+        Insert: {
+          chat_id: number;
+          deliver_reminders?: boolean;
+          linked_at?: string;
+          telegram_user_id: number;
+          user_id: string;
+          username?: string | null;
+        };
+        Update: {
+          chat_id?: number;
+          deliver_reminders?: boolean;
+          linked_at?: string;
+          telegram_user_id?: number;
+          user_id?: string;
+          username?: string | null;
+        };
+        Relationships: [];
+      };
+      telegram_link_codes: {
+        Row: {
+          code_hash: string;
+          consumed_at: string | null;
+          created_at: string;
+          expires_at: string;
+          id: string;
+          user_id: string;
+        };
+        Insert: {
+          code_hash: string;
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at: string;
+          id?: string;
+          user_id: string;
+        };
+        Update: {
+          code_hash?: string;
+          consumed_at?: string | null;
+          created_at?: string;
+          expires_at?: string;
+          id?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
+      telegram_updates: {
+        Row: {
+          answer_sent_at: string | null;
+          body: string;
+          chat_id: number;
+          claimed_at: string | null;
+          message_id: number | null;
+          processed_at: string | null;
+          received_at: string;
+          telegram_user_id: number;
+          turn_id: string | null;
+          update_id: number;
+          username: string | null;
+        };
+        Insert: {
+          answer_sent_at?: string | null;
+          body: string;
+          chat_id: number;
+          claimed_at?: string | null;
+          message_id?: number | null;
+          processed_at?: string | null;
+          received_at?: string;
+          telegram_user_id: number;
+          turn_id?: string | null;
+          update_id: number;
+          username?: string | null;
+        };
+        Update: {
+          answer_sent_at?: string | null;
+          body?: string;
+          chat_id?: number;
+          claimed_at?: string | null;
+          message_id?: number | null;
+          processed_at?: string | null;
+          received_at?: string;
+          telegram_user_id?: number;
+          turn_id?: string | null;
+          update_id?: number;
+          username?: string | null;
+        };
+        Relationships: [];
+      };
+      telegram_outbox: {
+        Row: {
+          attempts: number;
+          body: string;
+          chat_id: number;
+          created_at: string;
+          id: number;
+          next_attempt_at: string;
+          sent_at: string | null;
+          status: string;
+        };
+        Insert: {
+          attempts?: number;
+          body: string;
+          chat_id: number;
+          created_at?: string;
+          id?: number;
+          next_attempt_at?: string;
+          sent_at?: string | null;
+          status?: string;
+        };
+        Update: {
+          attempts?: number;
+          body?: string;
+          chat_id?: number;
+          created_at?: string;
+          id?: number;
+          next_attempt_at?: string;
+          sent_at?: string | null;
+          status?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       agent_embedding_pending: {
@@ -4851,6 +4980,39 @@ export type Database = {
       };
     };
     Functions: {
+      claim_telegram_outbox: {
+        Args: { p_limit?: number };
+        Returns: {
+          attempts: number;
+          body: string;
+          chat_id: number;
+          created_at: string;
+          id: number;
+          next_attempt_at: string;
+          sent_at: string | null;
+          status: string;
+        }[];
+      };
+      claim_telegram_update: {
+        Args: Record<string, never>;
+        Returns: {
+          answer_sent_at: string | null;
+          body: string;
+          chat_id: number;
+          claimed_at: string | null;
+          message_id: number | null;
+          processed_at: string | null;
+          received_at: string;
+          telegram_user_id: number;
+          turn_id: string | null;
+          update_id: number;
+          username: string | null;
+        }[];
+      };
+      wake_telegram_door: {
+        Args: Record<string, never>;
+        Returns: undefined;
+      };
       forward_chat_message: {
         Args: {
           p_source_message_id: string;

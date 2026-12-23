@@ -99,6 +99,11 @@ export interface AgentTaskRunnerDeps {
    * is the nudge, so a failed push is logged and the run still finishes.
    */
   notify(userId: string, payload: PushPayload): Promise<void>;
+  /**
+   * The member's linked Telegram chat (ADR 0301): opt-in delivery of the same
+   * line the thread gets. Best effort like push: a failure never fails a run.
+   */
+  notifyTelegram?(userId: string, body: string): Promise<boolean>;
   now?(): Date;
   limits?: Partial<AgentTaskRunnerLimits>;
 }
@@ -379,6 +384,7 @@ export class AgentTaskRunnerService {
         // not here. It runs after the message exists, so the push can never
         // announce a line the thread does not hold (decision 9).
         await this.ring(task, conversationId, body);
+        await this.telegram(task.userId, body);
         await this.deps.tasks.finishRun(runId, {
           tokens: 0,
           toolCalls: 0,
@@ -455,6 +461,7 @@ export class AgentTaskRunnerService {
         result,
       });
       await this.complete(task, result);
+      await this.telegram(task.userId, result);
       return 'ran';
     } catch (error) {
       await this.fail(task, runId, session, meter, error);
@@ -560,6 +567,18 @@ export class AgentTaskRunnerService {
     } catch (error) {
       logger.warn('Scheduled reminder push could not be sent', {
         task: task.id,
+        error: String(error),
+      });
+    }
+  }
+
+  private async telegram(userId: string, body: string): Promise<void> {
+    if (!this.deps.notifyTelegram) return;
+    try {
+      await this.deps.notifyTelegram(userId, body);
+    } catch (error) {
+      logger.warn('Scheduled Telegram delivery could not be queued', {
+        user: userId,
         error: String(error),
       });
     }
