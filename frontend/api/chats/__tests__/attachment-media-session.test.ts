@@ -13,11 +13,7 @@ vi.mock('@/frontend/api/chats', () => ({
   getChatAttachmentUrls: api.getChatAttachmentUrls,
 }));
 
-import {
-  attachmentMediaSession,
-  clearAttachmentMediaSession,
-  isSessionOwnedMediaUrl,
-} from '@/frontend/api/chats/attachment-media-session';
+import { attachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
 import { attachmentMediaKey } from '@/frontend/api/chats/media-cache';
 import type { ChatAttachment } from '@/shared/contracts/chat';
@@ -83,8 +79,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const identity of ['user:test', 'user:u-1', 'guest'] as const)
-    clearAttachmentMediaSession(identity);
+  attachmentMediaSession('user:test').clear();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -101,7 +96,6 @@ describe('AttachmentMediaSession', () => {
     expect(api.getChatAttachmentUrl).not.toHaveBeenCalled();
     expect(api.getChatAttachmentUrls).not.toHaveBeenCalled();
     expect(session.peekCached('a-1')).toBe('blob:session-1');
-    expect(isSessionOwnedMediaUrl(url)).toBe(true);
 
     // A remount reuses the same blob URL instead of creating another one.
     expect(await session.resolve(store, 'c-1', attachment('a-1'))).toBe('blob:session-1');
@@ -124,7 +118,6 @@ describe('AttachmentMediaSession', () => {
     await session.warm('c-1', [attachment('a-1')]);
 
     await expect(session.resolve(store, 'c-1', attachment('a-1'))).resolves.toBe('blob:session-1');
-    expect(isSessionOwnedMediaUrl('blob:session-1')).toBe(true);
   });
 
   it('reuses one signed URL when the row mounts again', async () => {
@@ -196,20 +189,45 @@ describe('AttachmentMediaSession', () => {
     expect(await session.resolve(null, 'c-1', attachment('a-1'))).toBeNull();
   });
 
-  it('revokes its blob URLs on clear and keeps sessions apart by identity', async () => {
+  it('shares one signed request between concurrent calls', async () => {
+    const store = await openStore();
+    api.getChatAttachmentUrl.mockResolvedValue({
+      url: 'https://signed/one',
+      fileName: 'a-1.png',
+      inline: true,
+    });
+    const session = attachmentMediaSession('user:test');
+
+    const [first, second] = await Promise.all([
+      session.resolve(store, 'c-1', attachment('a-1')),
+      session.resolve(store, 'c-1', attachment('a-1')),
+    ]);
+
+    expect(first).toBe('https://signed/one');
+    expect(second).toBe('https://signed/one');
+    expect(api.getChatAttachmentUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it('owns generated media blob URLs and revokes them on clear', () => {
+    const session = attachmentMediaSession('user:test');
+    const url = session.rememberBlob('media:/api/chats/media?path=x.png', new Blob(['x']));
+
+    expect(url).toBe('blob:session-1');
+    expect(session.peekCached('media:/api/chats/media?path=x.png')).toBe(url);
+
+    session.clear();
+    expect(revoked).toEqual([url]);
+  });
+
+  it('revokes the previous identity URLs when another identity takes over', async () => {
     const store = await openStore();
     await saveBytes(store, 'a-1');
     const guest = attachmentMediaSession('guest');
+    const url = await guest.resolve(store, 'c-1', attachment('a-1'));
+
     const member = attachmentMediaSession('user:u-1');
-
-    const url = await member.resolve(store, 'c-1', attachment('a-1'));
-    expect(url).toBe('blob:session-1');
+    expect(member).not.toBe(guest);
     expect(guest.peekCached('a-1')).toBeNull();
-
-    clearAttachmentMediaSession('user:u-1');
-    expect(revoked).toEqual(['blob:session-1']);
-    expect(isSessionOwnedMediaUrl(url)).toBe(false);
-    expect(member.peekCached('a-1')).toBeNull();
-    expect(attachmentMediaSession('user:u-1')).not.toBe(member);
+    expect(revoked).toEqual([url]);
   });
 });

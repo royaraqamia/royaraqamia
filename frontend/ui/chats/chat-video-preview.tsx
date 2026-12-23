@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Play } from 'lucide-react';
 
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
@@ -9,16 +9,15 @@ import type { ChatAttachment } from '@/shared/contracts/chat';
 import {
   CHAT_INLINE_COPY,
   MediaImageFallback,
-  MediaLoadingPill,
   MediaTransferOverlay,
   type InlineTransferState,
 } from './chat-inline-actions';
+import { useCachedAttachmentUrl } from '@/frontend/state/chats/use-attachment-media-url';
 import { previewTypeLabel } from './chat-preview-type';
 import { formatVoiceDuration } from './voice-copy';
 import {
   cachedVideoPreview,
   decodeVideoFirstFrame,
-  revokePreviewUrl,
   VIDEO_FRAME_TIMEOUT_MS,
   type VideoPreviewData,
 } from './video-first-frame';
@@ -52,52 +51,45 @@ export function ChatVideoPreview({
   transferState?: InlineTransferState;
   onRetryTransfer?: () => void;
 }) {
+  const cachedUrl = useCachedAttachmentUrl(attachment.id);
   const [preview, setPreview] = useState<VideoPreviewData>(
     () => cachedVideoPreview(attachment.id) ?? FALLBACK
   );
-  const [loading, setLoading] = useState(() => cachedVideoPreview(attachment.id) === null);
   const [failed, setFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const resolved = useRef<string | null>(null);
 
   useEffect(() => {
     const cached = cachedVideoPreview(attachment.id);
     if (cached) {
       setPreview(cached);
-      setLoading(false);
       return;
     }
 
     let live = true;
     const controller = new AbortController();
     setFailed(false);
-    setLoading(true);
     // A later tick, so scrolling a thread never waits on a media decode.
     const kickoff = window.setTimeout(() => {
       void (async () => {
         try {
-          const source = resolveUrl
-            ? await resolveUrl(attachment)
-            : ((await getChatAttachmentUrl(conversationId, attachment.id))?.url ?? null);
+          const source =
+            cachedUrl ??
+            (resolveUrl
+              ? await resolveUrl(attachment)
+              : ((await getChatAttachmentUrl(conversationId, attachment.id))?.url ?? null));
           if (!live) return;
           if (!source) {
             setFailed(true);
-            setLoading(false);
             return;
           }
-          resolved.current = source;
           const data = await decodeVideoFirstFrame(attachment.id, source, {
             signal: controller.signal,
             timeoutMs: VIDEO_FRAME_TIMEOUT_MS,
           });
           if (!live) return;
           setPreview(data);
-          setLoading(false);
         } catch {
-          if (live) {
-            setLoading(false);
-            setFailed(true);
-          }
+          if (live) setFailed(true);
         }
       })();
     }, 0);
@@ -106,14 +98,10 @@ export function ChatVideoPreview({
       live = false;
       window.clearTimeout(kickoff);
       controller.abort();
-      revokePreviewUrl(resolved.current);
-      resolved.current = null;
     };
-  }, [attachment, conversationId, resolveUrl, reloadKey]);
+  }, [attachment, conversationId, resolveUrl, reloadKey, cachedUrl]);
 
   function retry() {
-    revokePreviewUrl(resolved.current);
-    resolved.current = null;
     setReloadKey((value) => value + 1);
   }
 
@@ -170,11 +158,6 @@ export function ChatVideoPreview({
             {formatVoiceDuration(preview.durationMs)}
           </span>
         )}
-        {loading ? (
-          <span className="pointer-events-none absolute inset-0 grid place-items-center">
-            <MediaLoadingPill />
-          </span>
-        ) : null}
       </button>
       {overlays}
     </div>

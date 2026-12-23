@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const api = vi.hoisted(() => ({ getChatAttachmentUrl: vi.fn() }));
+const media = vi.hoisted(() => ({ cached: null as string | null }));
 vi.mock('@/frontend/api/chats', () => ({ getChatAttachmentUrl: api.getChatAttachmentUrl }));
+vi.mock('@/frontend/state/chats/use-attachment-media-url', () => ({
+  useCachedAttachmentUrl: () => media.cached,
+}));
 
 import { ChatAudioCard } from '@/frontend/ui/chats/chat-audio-card';
 import { VoiceNotePlayer } from '@/frontend/ui/chats/voice-note-player';
@@ -23,6 +27,7 @@ let playSpy: ReturnType<typeof vi.spyOn>;
 let currentAudio: FakeAudio | null = null;
 
 beforeEach(() => {
+  media.cached = null;
   resetMediaProgress();
   api.getChatAttachmentUrl.mockReset();
   currentAudio = null;
@@ -134,6 +139,18 @@ describe('ChatAudioCard', () => {
     await waitFor(() =>
       expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:tour')
     );
+  });
+
+  it('draws a cached device copy immediately without resolving again', async () => {
+    media.cached = 'blob:cached-tour';
+    const resolveUrl = vi.fn(async () => 'blob:network');
+    renderCard({ resolveUrl });
+
+    await waitFor(() =>
+      expect(document.querySelector('audio')).toHaveAttribute('src', 'blob:cached-tour')
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(resolveUrl).not.toHaveBeenCalled();
   });
 
   it('keeps secondary controls in the shared menu without transcript or played items', async () => {

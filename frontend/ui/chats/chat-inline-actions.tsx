@@ -23,7 +23,6 @@ export const CHAT_INLINE_COPY = {
   uploading: 'جاري الإرسال',
   uploadFailed: 'تعذّر الإرسال',
   downloadFailed: 'تعذّر تجهيز الملف',
-  loading: 'جاري التحميل',
   imageFailed: 'تعذّر تحميل الصورة',
   videoFailed: 'تعذّر تحميل الفيديو',
   retry: 'إعادة المحاولة',
@@ -257,28 +256,6 @@ export function MediaImageFallback({
           {CHAT_INLINE_COPY.retry}
         </button>
       ) : null}
-    </span>
-  );
-}
-
-/** A small loading pill an inline media card shows while bytes resolve. */
-export function MediaLoadingPill({
-  label = CHAT_INLINE_COPY.loading,
-  className,
-}: {
-  label?: string;
-  className?: string;
-}) {
-  return (
-    <span
-      role="status"
-      className={cn(
-        'pointer-events-none inline-flex items-center gap-1 rounded-full bg-black/65 px-2 py-1 text-[10px] text-white',
-        className
-      )}
-    >
-      <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-      {label}
     </span>
   );
 }

@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import { Blob as NodeBlob } from 'node:buffer';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, waitFor, act } from '@testing-library/react';
 import { useEffect, useRef } from 'react';
@@ -80,7 +81,8 @@ import {
   type ChatThreadState,
 } from '@/frontend/state/chats/use-chat-thread';
 import { ChatsLocalStore } from '@/frontend/api/chats/local-store';
-import { clearAttachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
+import { generatedMediaKey } from '@/frontend/api/chats/media-cache';
+import { attachmentMediaSession } from '@/frontend/api/chats/attachment-media-session';
 import { writeSnapshot } from '@/frontend/shared/local-store/snapshot';
 import { ApiError } from '@/frontend/transport/http';
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
@@ -88,7 +90,7 @@ import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
 // A fresh factory per test: the store registry is keyed by it, so one test's
 // cached thread cannot paint in the next (#1033).
 beforeEach(() => {
-  clearAttachmentMediaSession('user:u-1');
+  attachmentMediaSession('user:u-1').clear();
   Object.defineProperty(globalThis, 'indexedDB', {
     value: new IDBFactory(),
     configurable: true,
@@ -1193,6 +1195,53 @@ describe('useChatThread attachments', () => {
     });
 
     expect(api.getChatAttachmentUrl).toHaveBeenCalledWith('c-1', 'a-late');
+  });
+
+  it('reuses one session-owned URL for a generated media file', async () => {
+    const mediaUrl = '/api/chats/media?conversationId=c-1&path=generated.png';
+    const store = await ChatsLocalStore.open('user:u-1', globalThis.indexedDB);
+    await store.saveMedia({
+      key: generatedMediaKey(mediaUrl),
+      clientId: null,
+      conversationId: 'c-1',
+      fileName: 'generated.png',
+      mimeType: 'image/png',
+      bytes: 1,
+      blob: new NodeBlob(['x']) as unknown as Blob,
+      kind: 'attachment',
+      storedAt: Date.now(),
+      lastUsedAt: Date.now(),
+    });
+    store.close();
+    const state = await renderThread();
+
+    const original = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
+    const create = vi.fn(() => 'blob:generated');
+    Object.defineProperty(URL, 'createObjectURL', {
+      value: create,
+      configurable: true,
+      writable: true,
+    });
+    try {
+      const media = {
+        kind: 'image' as const,
+        url: mediaUrl,
+        mimeType: 'image/png',
+        fileName: 'generated.png',
+      };
+      let first: string | null = null;
+      let second: string | null = null;
+      await act(async () => {
+        first = await state.mediaUrl(media);
+        second = await state.mediaUrl(media);
+      });
+      expect(first).toBe('blob:generated');
+      expect(second).toBe('blob:generated');
+      expect(create).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(URL, 'createObjectURL', original);
+      else delete (URL as { createObjectURL?: unknown }).createObjectURL;
+    }
   });
 
   it('signs cached rows together before the network answers', async () => {

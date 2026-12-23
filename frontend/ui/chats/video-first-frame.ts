@@ -113,20 +113,3 @@ export function decodeVideoFirstFrame(
     }
   });
 }
-
-import { isSessionOwnedMediaUrl } from '@/frontend/api/chats/attachment-media-session';
-
-/**
- * A blob URL belongs to this row; a signed URL belongs to the network; a blob
- * URL held by the shared attachment media session belongs to that session and
- * outlives the row.
- */
-export function revokePreviewUrl(url: string | null): void {
-  if (
-    url?.startsWith('blob:') &&
-    !isSessionOwnedMediaUrl(url) &&
-    typeof URL.revokeObjectURL === 'function'
-  ) {
-    URL.revokeObjectURL(url);
-  }
-}

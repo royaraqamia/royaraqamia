@@ -1121,22 +1121,22 @@ export function useChatThread(
    */
   const mediaUrl = useCallback(
     async (media: ChatMedia): Promise<string | null> => {
+      const id = `media:${media.url}`;
+      const cached = mediaSession.peekCached(id);
+      if (cached) return cached;
       const store = storeRef.current;
-      const key = generatedMediaKey(media.url);
-      if (store) {
-        const cached = await store.getMedia(key);
-        if (cached) return URL.createObjectURL(cached);
-      }
       if (!store) return media.url;
+      const stored = await store.getMedia(generatedMediaKey(media.url));
+      if (stored) return mediaSession.rememberBlob(id, stored);
       const location = chatMediaLocation(media.url);
       const blob = await cacheGeneratedMedia(
         store,
         location.conversationId ?? conversationId,
         media
       );
-      return blob ? URL.createObjectURL(blob) : media.url;
+      return blob ? mediaSession.rememberBlob(id, blob) : media.url;
     },
-    [conversationId]
+    [conversationId, mediaSession]
   );
 
   const mediaDownloadUrl = useCallback(async (media: ChatMedia): Promise<string | null> => {
