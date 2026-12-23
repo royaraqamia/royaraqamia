@@ -109,7 +109,7 @@ export function ViewerPdf({
 }: {
   url: string;
   name: string;
-  resolvePreviewUrl?: (page: number) => string | null;
+  resolvePreviewUrl?: (page: number, rotation?: number) => string | null;
   onError?: () => void;
   onCancel?: () => void;
 }) {
@@ -136,7 +136,7 @@ export function ViewerPdf({
   const [zoom, setZoom] = useState<PdfZoom>({ mode: 'fit-width' });
   const [rotation, setRotation] = useState(0);
   const [thumbsOpen, setThumbsOpen] = useState(false);
-  const [imageMode, setImageMode] = useState(false);
+  const [imageMode, setImageMode] = useState(() => Boolean(resolvePreviewUrl));
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -159,7 +159,6 @@ export function ViewerPdf({
     setDoc(null);
     setPageCount(0);
     setLoadProgress(null);
-    setImageMode(false);
 
     void (async () => {
       try {
@@ -530,7 +529,6 @@ export function ViewerPdf({
                 ref={searchToggleRef}
                 type="button"
                 onClick={() => setSearchOpen((current) => !current)}
-                disabled={imageMode}
                 aria-label={FILE_VIEWER_COPY.searchDocument}
                 aria-pressed={searchOpen}
                 title={FILE_VIEWER_COPY.searchDocument}
@@ -543,14 +541,7 @@ export function ViewerPdf({
                   label={imageMode ? FILE_VIEWER_COPY.documentView : FILE_VIEWER_COPY.pagesAsImages}
                   pressed={imageMode}
                   onClick={() => {
-                    setImageMode((current) => {
-                      const next = !current;
-                      if (next) {
-                        setRotation(0);
-                        setSearchOpen(false);
-                      }
-                      return next;
-                    });
+                    setImageMode((current) => !current);
                   }}
                 >
                   <ImageIcon size={16} aria-hidden="true" />
@@ -721,7 +712,7 @@ export function ViewerPdf({
                       matches={matchesByPage.get(pageNumber) ?? EMPTY_PAGE_MATCHES}
                       activeMatchId={activeMatchId}
                       imageMode={imageMode}
-                      previewSrc={resolvePreviewUrl?.(pageNumber) ?? null}
+                      previewSrc={resolvePreviewUrl?.(pageNumber, rotation) ?? null}
                     />
                   );
                 })}

@@ -161,6 +161,28 @@ describe('native viewer doors', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps PDFs with a server page fallback on the React reader', async () => {
+    const open = vi.fn(async () => ({ opened: true }));
+    setNative({ open });
+    const pdf = item({
+      fileName: 'broken.pdf',
+      mimeType: 'application/pdf',
+      resolveUrl: async () => 'https://cdn.example.test/broken.pdf?sig=abc',
+      resolvePreviewUrl: (page) => `/api/preview?page=${page}`,
+    });
+
+    await expect(openInNativeFileViewer(pdf, { capabilities: ENABLED })).resolves.toBe(false);
+    expect(open).not.toHaveBeenCalled();
+
+    const plainPdf = item({
+      fileName: 'plain.pdf',
+      mimeType: 'application/pdf',
+      resolveUrl: async () => 'https://cdn.example.test/plain.pdf?sig=abc',
+    });
+    await expect(openInNativeFileViewer(plainPdf, { capabilities: ENABLED })).resolves.toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('returns false outside the shell or without the plugin', async () => {
     await expect(openInNativeFileViewer(item(), { capabilities: ENABLED })).resolves.toBe(false);
     setNative(undefined);

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
+import sharp from 'sharp';
+
 import {
   PDF_PREVIEW_MAX_BYTES,
   PdfPreviewError,
+  parsePdfRotation,
   renderPdfPagePreview,
+  renderPdfPagesPreview,
 } from '@/backend/services/chat/pdf-preview';
 import { pdfDocument } from './document-fixtures';
 
@@ -20,6 +24,35 @@ describe('renderPdfPagePreview', () => {
     expect(preview.page).toBe(2);
     expect(preview.pages).toBe(2);
     expect(Array.from(preview.bytes.slice(0, 8))).toEqual(PNG_SIGNATURE);
+  });
+
+  it('rotates a page picture clockwise by the requested degrees', async () => {
+    const page = pdfDocument(['Rotate me']);
+    const plain = await sharp(
+      new Uint8Array((await renderPdfPagePreview(page, 1)).bytes)
+    ).metadata();
+    const rotated = await sharp(
+      new Uint8Array((await renderPdfPagePreview(page, 1, 90)).bytes)
+    ).metadata();
+
+    expect(plain.width).toBeGreaterThan(0);
+    expect(plain.height).toBeGreaterThan(0);
+    expect(rotated.width).toBe(plain.height);
+    expect(rotated.height).toBe(plain.width);
+    expect(parsePdfRotation('0')).toBe(0);
+    expect(parsePdfRotation('90')).toBe(90);
+    expect(parsePdfRotation('45')).toBeNull();
+    expect(parsePdfRotation(null)).toBe(0);
+  });
+
+  it('renders the cacheable first pages in one pass for the backfill', async () => {
+    const rendered = await renderPdfPagesPreview(pdfDocument(['One', 'Two', 'Three']), 2);
+
+    expect(rendered.pages).toBe(3);
+    expect(rendered.files.map((file) => file.page)).toEqual([1, 2]);
+    for (const file of rendered.files) {
+      expect(Array.from(file.bytes.slice(0, 8))).toEqual(PNG_SIGNATURE);
+    }
   });
 
   it('refuses a page outside the document before rasterizing it', async () => {

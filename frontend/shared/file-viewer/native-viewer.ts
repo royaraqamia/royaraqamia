@@ -127,6 +127,10 @@ export async function openInNativeFileViewer(
 
   const kind = fileViewerKind(item.mimeType, item.fileName);
   if (!canUseNativeViewer(kind, caps)) return false;
+  // A chat/generated PDF with a server page fallback keeps the React PDF.js
+  // reader inside the shell: PDFium draws broken font subsets literally, while
+  // that reader can switch to the server-rendered page pictures.
+  if (kind === 'pdf' && item.resolvePreviewUrl) return false;
 
   let resolved: string | null;
   try {

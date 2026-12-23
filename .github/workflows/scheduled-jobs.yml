@@ -118,6 +118,16 @@ jobs:
             "${BASE_URL}/api/cron/chat-attachments"
           cat "$response"
           jq -e '.complete' "$response"
+      - name: GET /api/cron/pdf-previews
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          response="$(mktemp)"
+          curl -sS --fail-with-body --max-time 300 -o "$response" \
+            -H "Authorization: Bearer ${CRON_SECRET}" \
+            "${BASE_URL}/api/cron/pdf-previews"
+          cat "$response"
+          jq -e '.success' "$response"
 
   chat-threads:
     name: Empty chat threads

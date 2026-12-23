@@ -61,6 +61,8 @@ export const CHAT_ATTACHMENT_QUOTA_BYTES = 1024 * 1024 * 1024;
  * `fileName`.
  */
 export const CHAT_ATTACHMENTS_BUCKET = 'chat-attachments';
+/** Private derived view pages/receipts; written by the server, readable by thread members. */
+export const CHAT_ATTACHMENT_VIEWS_BUCKET = 'chat-attachment-views';
 
 /** Attachments in one message: one bubble, five chips. */
 export const CHAT_ATTACHMENTS_PER_MESSAGE_MAX = 5;

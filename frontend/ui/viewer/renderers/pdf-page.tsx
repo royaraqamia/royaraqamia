@@ -185,24 +185,57 @@ export function ViewerPdfPage({
 
         setLayout({ width: viewport.width, height: viewport.height });
 
+        async function buildTextLayer(): Promise<void> {
+          const textLayerElement = textLayerRef.current;
+          if (!textLayerElement) return;
+          textLayerElement.replaceChildren();
+          textLayerElement.style.setProperty('--scale-factor', String(viewport.scale));
+          const pdfjs = await import('pdfjs-dist');
+          if (cancelled) return;
+          const layer = new pdfjs.TextLayer({
+            textContentSource: page.streamTextContent(),
+            container: textLayerElement,
+            viewport,
+          });
+          textLayer = layer;
+          await layer.render();
+          if (cancelled) return;
+          layerRef.current = {
+            divs: [...layer.textDivs],
+            items: [...layer.textContentItemsStr],
+          };
+          paintPageHighlights(
+            layerRef.current.divs,
+            layerRef.current.items,
+            matchesRef.current,
+            activeMatchRef.current
+          );
+        }
+
         if (imageMode) {
           if (!previewSrc) {
             setStatus('failed');
             return;
           }
+          // Keep the text layer over the server picture so selection, search
+          // and screen-reader copy stay as good as the vector document's.
+          try {
+            await buildTextLayer();
+          } catch {
+            if (cancelled) return;
+          }
+          if (cancelled) return;
           setStatus('ready');
+          revealActiveMatch();
           return;
         }
 
         const canvas = canvasRef.current;
-        const textLayerElement = textLayerRef.current;
-        if (!canvas || !textLayerElement) return;
+        if (!canvas || !textLayerRef.current) return;
 
         const dpr = Math.min(2, window.devicePixelRatio || 1);
         canvas.width = Math.max(1, Math.floor(viewport.width * dpr));
         canvas.height = Math.max(1, Math.floor(viewport.height * dpr));
-        textLayerElement.replaceChildren();
-        textLayerElement.style.setProperty('--scale-factor', String(viewport.scale));
 
         const task = page.render({
           canvas,
@@ -213,27 +246,8 @@ export function ViewerPdfPage({
         await task.promise;
         if (cancelled) return;
 
-        const pdfjs = await import('pdfjs-dist');
+        await buildTextLayer();
         if (cancelled) return;
-        const layer = new pdfjs.TextLayer({
-          textContentSource: page.streamTextContent(),
-          container: textLayerElement,
-          viewport,
-        });
-        textLayer = layer;
-        await layer.render();
-        if (cancelled) return;
-
-        layerRef.current = {
-          divs: [...layer.textDivs],
-          items: [...layer.textContentItemsStr],
-        };
-        paintPageHighlights(
-          layerRef.current.divs,
-          layerRef.current.items,
-          matchesRef.current,
-          activeMatchRef.current
-        );
         setStatus('ready');
         revealActiveMatch();
       } catch (error) {

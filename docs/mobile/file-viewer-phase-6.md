@@ -41,7 +41,11 @@ source }`. A bounded cached `blob:` file is read into a data URL within the
   today's synchronous React door. The React viewer code was not deleted or
   altered for browsers. With the gate closed the existing door tests behave
   exactly as before; opening the one fixture flag is the reversible switch
-  after the owner's measured parity pass.
+  after the owner's measured parity pass. On 2026-12-23 chat and generated PDFs
+  with the server page-picture fallback deliberately stay on the React PDF.js
+  reader inside the shell, so a malformed embedded font uses the same
+  page-picture ladder as the site; native PDFium remains the PDF path for
+  local/OS-opened files without that fallback.
 - **Capacitor bridge.** Added the `FileViewer` Capacitor plugin
   (`FileViewerPlugin.kt`) and registered it in `MainActivity` alongside the
   existing app plugins. It accepts only the first-party site or Capacitor

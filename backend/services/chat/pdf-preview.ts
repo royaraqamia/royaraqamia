@@ -15,8 +15,18 @@ import { getDocumentProxy, renderPageAsImage } from 'unpdf';
  */
 export const PDF_PREVIEW_MAX_BYTES = 10 * 1024 * 1024;
 export const PDF_PREVIEW_MAX_PAGES = 200;
+export const PDF_PREVIEW_CACHE_PAGES_MAX = 50;
 export const PDF_PREVIEW_WIDTH_PX = 1_200;
 export const PDF_PREVIEW_MAX_CANVAS_PIXELS = 16_777_216;
+export type PdfRotation = 0 | 90 | 180 | 270;
+export const PDF_ROTATIONS = [0, 90, 180, 270] as const satisfies readonly PdfRotation[];
+
+export function parsePdfRotation(raw: string | null | undefined): PdfRotation | null {
+  if (raw === null || raw === undefined || raw === '') return 0;
+  if (raw === '0' || raw === '90' || raw === '180' || raw === '270')
+    return Number(raw) as PdfRotation;
+  return null;
+}
 
 export type PdfPreviewFailure = 'too-large' | 'broken' | 'encrypted' | 'page';
 
@@ -44,6 +54,21 @@ export interface PdfPagePreview {
   pages: number;
 }
 
+export interface PdfPagesPreview {
+  /** The document's own page count, before the cache ceiling clips it. */
+  pages: number;
+  files: { page: number; bytes: Uint8Array }[];
+}
+
+const CANVAS_IMPORT = () => import('@napi-rs/canvas');
+
+async function rotatePng(bytes: Uint8Array, rotation: PdfRotation): Promise<Uint8Array> {
+  if (rotation === 0) return bytes;
+  const sharp = (await import('sharp')).default;
+  const rotated = await sharp(Buffer.from(bytes)).rotate(rotation).png().toBuffer();
+  return new Uint8Array(rotated);
+}
+
 function failure(error: unknown): PdfPreviewError {
   const name = (error as { name?: unknown } | null)?.name;
   return new PdfPreviewError(name === 'PasswordException' ? 'encrypted' : 'broken');
@@ -56,7 +81,8 @@ function failure(error: unknown): PdfPreviewError {
  */
 export async function renderPdfPagePreview(
   bytes: Uint8Array,
-  pageNumber: number
+  pageNumber: number,
+  rotation: PdfRotation = 0
 ): Promise<PdfPagePreview> {
   if (!Number.isInteger(pageNumber) || pageNumber < 1) {
     throw new PdfPreviewError('page');
@@ -75,7 +101,7 @@ export async function renderPdfPagePreview(
     }
 
     const image = await renderPageAsImage(document, pageNumber, {
-      canvasImport: () => import('@napi-rs/canvas'),
+      canvasImport: CANVAS_IMPORT,
       width: PDF_PREVIEW_WIDTH_PX,
       format: 'png',
       maxCanvasPixels: PDF_PREVIEW_MAX_CANVAS_PIXELS,
@@ -84,11 +110,47 @@ export async function renderPdfPagePreview(
     });
 
     return {
-      bytes: image,
+      bytes: await rotatePng(image, rotation),
       contentType: 'image/png',
       page: pageNumber,
       pages: document.numPages,
     };
+  } finally {
+    await document.loadingTask.destroy().catch(() => undefined);
+  }
+}
+
+/**
+ * Renders the cacheable first pages of a document in one parse, for the
+ * backfill cron. The caller writes each page and the page-count sidecar into
+ * the private view bucket; a page past the ceiling is rendered on demand.
+ */
+export async function renderPdfPagesPreview(
+  bytes: Uint8Array,
+  maxPages: number = PDF_PREVIEW_CACHE_PAGES_MAX
+): Promise<PdfPagesPreview> {
+  if (bytes.byteLength > PDF_PREVIEW_MAX_BYTES) {
+    throw new PdfPreviewError('too-large');
+  }
+  const document = await getDocumentProxy(new Uint8Array(bytes)).catch((error: unknown) => {
+    throw failure(error);
+  });
+  try {
+    if (document.numPages < 1) throw new PdfPreviewError('broken');
+    const limit = Math.min(document.numPages, maxPages, PDF_PREVIEW_MAX_PAGES);
+    const files: { page: number; bytes: Uint8Array }[] = [];
+    for (let pageNumber = 1; pageNumber <= limit; pageNumber += 1) {
+      const image = await renderPageAsImage(document, pageNumber, {
+        canvasImport: CANVAS_IMPORT,
+        width: PDF_PREVIEW_WIDTH_PX,
+        format: 'png',
+        maxCanvasPixels: PDF_PREVIEW_MAX_CANVAS_PIXELS,
+      }).catch((error: unknown) => {
+        throw failure(error);
+      });
+      files.push({ page: pageNumber, bytes: image });
+    }
+    return { pages: document.numPages, files };
   } finally {
     await document.loadingTask.destroy().catch(() => undefined);
   }
