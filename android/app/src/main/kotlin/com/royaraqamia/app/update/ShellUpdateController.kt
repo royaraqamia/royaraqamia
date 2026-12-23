@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The update check, the download, the verification and the install (#652).
@@ -51,6 +52,28 @@ class ShellUpdateController(
     /** What the frame draws, if anything. */
     var state: ShellUpdateUiState by mutableStateOf(ShellUpdateUiState.Idle)
         private set
+
+    /**
+     * Watches the card state without a Compose snapshot observer: the shell has
+     * no composition until the first card exists, so a snapshotFlow would never
+     * wake to create the overlay it is waiting for.
+     */
+    private val stateListeners = CopyOnWriteArrayList<(ShellUpdateUiState) -> Unit>()
+
+    fun addStateListener(listener: (ShellUpdateUiState) -> Unit) {
+        stateListeners.addIfAbsent(listener)
+    }
+
+    fun removeStateListener(listener: (ShellUpdateUiState) -> Unit) {
+        stateListeners.remove(listener)
+    }
+
+    /** Sets the card state and tells the frame, whatever thread produced it. */
+    private fun updateState(next: ShellUpdateUiState) {
+        if (state == next) return
+        state = next
+        for (listener in stateListeners) runCatching { listener(next) }
+    }
 
     /** Where the manifest lives, or null when the shell has no origin to read it from. */
     private val manifestUrl: String? = serverUrl?.let { ShellUpdate.manifestUrl(it) }
@@ -187,7 +210,7 @@ class ShellUpdateController(
 
     /** «لاحقًا»: a real answer, remembered until the next launch or check. */
     fun decline() {
-        state = ShellUpdateUiState.Idle
+        updateState(ShellUpdateUiState.Idle)
     }
 
     /** The background worker finished staging a bundle; show the ready card. */
@@ -195,14 +218,14 @@ class ShellUpdateController(
         if (state is ShellUpdateUiState.Idle &&
             ShellBundleStore.pendingVersion(activity) != null
         ) {
-            state = ShellUpdateUiState.BundleReady
+            updateState(ShellUpdateUiState.BundleReady)
         }
     }
 
     /** «إعادة فتح التَّطبيق»: restart on the staged bundle at the current route. */
     fun reopenNow() {
         if (state !is ShellUpdateUiState.BundleReady) return
-        state = ShellUpdateUiState.Idle
+        updateState(ShellUpdateUiState.Idle)
         reopen()
     }
 
@@ -238,20 +261,20 @@ class ShellUpdateController(
         val card = ShellUpdateDecision.cardFor(status, floor, debug, installedBundle)
         if (card is ShellUpdateCard.BundleOffer) {
             BundleUpdateScheduler.stageSoonOffThread(activity)
-            state = ShellUpdateUiState.Idle
+            updateState(ShellUpdateUiState.Idle)
             return
         }
         if (card !is ShellUpdateCard.Required) {
             val bundle = ShellUpdateDecision.bundleFor(status, floor, debug, installedBundle)
             if (bundle != null) BundleUpdateScheduler.stageSoonOffThread(activity)
         }
-        state = if (card == null) ShellUpdateUiState.Idle else ShellUpdateUiState.Asking(card)
+        updateState(if (card == null) ShellUpdateUiState.Idle else ShellUpdateUiState.Asking(card))
     }
 
     private fun startInstall(card: ShellUpdateCard) {
         if (card is ShellUpdateCard.BundleOffer) {
             BundleUpdateScheduler.stageSoonOffThread(activity)
-            state = ShellUpdateUiState.Idle
+            updateState(ShellUpdateUiState.Idle)
             return
         }
         if (!ShellInstaller.canInstall(activity)) {
@@ -277,12 +300,12 @@ class ShellUpdateController(
     private fun download(card: ShellUpdateCard) {
         if (card is ShellUpdateCard.BundleOffer) {
             BundleUpdateScheduler.stageSoonOffThread(activity)
-            state = ShellUpdateUiState.Idle
+            updateState(ShellUpdateUiState.Idle)
             return
         }
         cancelRequested = false
         lastPercent = -1
-        state = ShellUpdateUiState.Downloading(card, 0, card.status.sizeBytes)
+        updateState(ShellUpdateUiState.Downloading(card, 0, card.status.sizeBytes))
 
         downloadJob =
             scope.launch(Dispatchers.IO) {
@@ -297,12 +320,12 @@ class ShellUpdateController(
                         // comes back on the next launch or check rather than
                         // immediately, because "إلغاء" is an answer.
                         Log.i(TAG, "the download was cancelled: ${stopped.message}")
-                        withContext(Dispatchers.Main) { state = ShellUpdateUiState.Idle }
+                        withContext(Dispatchers.Main) { updateState(ShellUpdateUiState.Idle) }
                         return@launch
                     } catch (error: ShellDownload.VerificationFailed) {
                         Log.w(TAG, "the update did not verify: ${error.message}")
                         withContext(Dispatchers.Main) {
-                            state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.Verify)
+                            updateState(ShellUpdateUiState.Failed(card, ShellUpdateFailure.Verify))
                         }
                         return@launch
                     } catch (stopped: CancellationException) {
@@ -312,7 +335,7 @@ class ShellUpdateController(
                     } catch (error: Exception) {
                         Log.w(TAG, "the update could not be downloaded: $error")
                         withContext(Dispatchers.Main) {
-                            state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.Download)
+                            updateState(ShellUpdateUiState.Failed(card, ShellUpdateFailure.Download))
                         }
                         return@launch
                     }
@@ -327,12 +350,12 @@ class ShellUpdateController(
                         // (ADR-0279). Going straight to `Idle` here is what used to
                         // open the document in the same frame as the install
                         // intent, which raised the app over the installer.
-                        state = ShellUpdateUiState.Installing(card)
+                        updateState(ShellUpdateUiState.Installing(card))
                     } catch (error: Exception) {
                         // Nothing was installed; the file is fine, opening the
                         // installer on it is what failed.
                         Log.w(TAG, "nothing can install $apk: $error")
-                        state = ShellUpdateUiState.Failed(card, ShellUpdateFailure.NoInstaller)
+                        updateState(ShellUpdateUiState.Failed(card, ShellUpdateFailure.NoInstaller))
                     }
                 }
             }
@@ -354,7 +377,7 @@ class ShellUpdateController(
         val percent = minOf(100L, received * 100L / total).toInt()
         if (percent == lastPercent) return
         lastPercent = percent
-        state = ShellUpdateUiState.Downloading(card, received, total)
+        updateState(ShellUpdateUiState.Downloading(card, received, total))
     }
 
     /**
