@@ -1,9 +1,10 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { TelegramBotClient } from '@/backend/clients/telegram/telegram-bot-client';
 import type { Database } from '@/backend/models/database.types';
 import type {
+  TelegramOutboxMedia,
   TelegramOutboxRecord,
   TelegramRepository,
   TelegramUpdateRecord,
@@ -13,12 +14,21 @@ import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import type { TelegramLinkService } from '@/backend/services/telegram/telegram-link-service';
 import { TELEGRAM_DOOR_COPY } from '@/backend/services/telegram/telegram-door-copy';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
+import {
+  CHAT_ATTACHMENT_MAX_BYTES,
+  CHAT_ATTACHMENTS_BUCKET,
+  CHAT_VOICE_NOTE_MAX_BYTES,
+} from '@/shared/contracts/chat-constants';
+import type { ChatAttachmentInput } from '@/shared/contracts/chat';
 import { logger } from '@/backend/shared/logger';
 
 export interface TelegramDoorDeps {
   repo: TelegramRepository;
   link: Pick<TelegramLinkService, 'redeem'>;
   bot: TelegramBotClient;
+  /** Bytes of a stored chat attachment, for outbound media delivery. */
+  downloadAttachment?(storagePath: string): Promise<Uint8Array | null>;
   /** A session minted for one action, never stored (ADR-0125). */
   openSession(userId: string): Promise<AgentTurnSession | null>;
   /** The member's idempotent general assistant thread (ADR-0301 decision 3). */
@@ -29,7 +39,8 @@ export interface TelegramDoorDeps {
     userId: string,
     conversationId: string,
     body: string,
-    clientId: string
+    clientId: string,
+    attachments?: ChatAttachmentInput[]
   ): Promise<string>;
   /** Stops the open turn in the general thread, if there is one. */
   stopTurn(userId: string): Promise<boolean>;
@@ -169,6 +180,7 @@ export class TelegramDoorService {
     if (!session) return 'retrying';
 
     let notice: string;
+    let confirmedMedia: TelegramOutboxMedia[] = [];
     try {
       const generalThread = await this.deps.ensureAssistantThread(session.supabase, link.userId);
       if (generalThread !== target.conversationId) {
@@ -190,6 +202,10 @@ export class TelegramDoorService {
         );
         if (action.status === 'applied') {
           notice = TELEGRAM_DOOR_COPY.actionApplied;
+          const media = await this.deps.repo
+            .actionMessageMedia(parsed.actionId)
+            .catch(() => [] as ChatMedia[]);
+          confirmedMedia = outboxMediaFrom(media);
         } else {
           const reason = action.result?.error;
           notice =
@@ -212,21 +228,26 @@ export class TelegramDoorService {
       await session.release().catch(() => undefined);
     }
 
-    await this.finishCallback(callback, notice);
+    await this.finishCallback(callback, notice, confirmedMedia);
     return 'done';
   }
 
   /** Removes the buttons from the card and sends the one-line outcome. */
   private async finishCallback(
     callback: { callbackId: string; chatId: number; messageId: number | null },
-    notice: string
+    notice: string,
+    media: TelegramOutboxMedia[] = []
   ): Promise<void> {
     if (callback.messageId !== null) {
       await this.deps.bot
         .clearInlineKeyboard(callback.chatId, callback.messageId)
         .catch(() => undefined);
     }
-    await this.reply(callback.chatId, notice);
+    if (media.length > 0) {
+      await this.deps.repo.enqueueOutbox(callback.chatId, notice, undefined, media);
+    } else {
+      await this.reply(callback.chatId, notice);
+    }
     await this.deps.repo.markCallbackProcessed(callback.callbackId);
   }
 
@@ -238,12 +259,13 @@ export class TelegramDoorService {
 
   private async handleUpdate(update: TelegramUpdateRecord): Promise<'done' | 'retrying'> {
     const body = update.body.trim();
-    if (!body) {
+    const hasMedia = Boolean(update.mediaKind && update.fileId);
+    if (!body && !hasMedia) {
       await this.deps.repo.markUpdateProcessed(update.updateId);
       return 'done';
     }
 
-    const parsed = parseTelegramCommand(body);
+    const parsed = body ? parseTelegramCommand(body) : null;
     if (parsed?.command === 'start') {
       return this.handleStart(update, parsed.payload);
     }
@@ -323,12 +345,28 @@ export class TelegramDoorService {
 
     try {
       const conversationId = await this.deps.ensureAssistantThread(session.supabase, userId);
+      const attachments: ChatAttachmentInput[] = [];
+      if (update.mediaKind && update.fileId) {
+        const prepared = await this.prepareAttachment(
+          session.supabase,
+          conversationId,
+          update,
+          body
+        );
+        if (!prepared.ok) {
+          await this.reply(update.chatId, prepared.notice);
+          await this.deps.repo.markUpdateProcessed(update.updateId);
+          return 'done';
+        }
+        attachments.push(prepared.attachment);
+      }
       const turnId = await this.deps.startTurn(
         session.supabase,
         userId,
         conversationId,
         body,
-        telegramClientId(update.updateId)
+        telegramClientId(update.updateId),
+        attachments.length > 0 ? attachments : undefined
       );
       await this.deps.repo.setUpdateTurn(update.updateId, turnId);
       await this.deps.repo.markUpdateProcessed(update.updateId);
@@ -352,10 +390,76 @@ export class TelegramDoorService {
   }
 
   /**
+   * Downloads the Telegram voice note or photo, stores it in the same private
+   * chat-attachments bucket the site uses, and hands the turn the same
+   * attachment input a browser upload produces.
+   */
+  private async prepareAttachment(
+    supabase: SupabaseClient<Database>,
+    conversationId: string,
+    update: TelegramUpdateRecord,
+    caption: string
+  ): Promise<{ ok: true; attachment: ChatAttachmentInput } | { ok: false; notice: string }> {
+    if (!update.fileId) return { ok: false, notice: TELEGRAM_DOOR_COPY.mediaFailed };
+    if (
+      update.mediaKind === 'voice' &&
+      update.mediaDuration !== null &&
+      update.mediaDuration > 60
+    ) {
+      return { ok: false, notice: TELEGRAM_DOOR_COPY.voiceTooLong };
+    }
+
+    const fetched = await this.deps.bot.downloadFile(update.fileId).catch(() => null);
+    if (!fetched || fetched.bytes.byteLength === 0) {
+      return { ok: false, notice: TELEGRAM_DOOR_COPY.mediaFailed };
+    }
+    if (fetched.bytes.byteLength > CHAT_ATTACHMENT_MAX_BYTES) {
+      return { ok: false, notice: TELEGRAM_DOOR_COPY.mediaTooLarge };
+    }
+    if (update.mediaKind === 'voice' && fetched.bytes.byteLength > CHAT_VOICE_NOTE_MAX_BYTES) {
+      return { ok: false, notice: TELEGRAM_DOOR_COPY.voiceTooLong };
+    }
+
+    const fallbackMime = update.mediaKind === 'voice' ? 'audio/ogg' : 'image/jpeg';
+    const mimeType = (update.mediaMime?.trim() || fallbackMime).slice(0, 120);
+    const extension = attachmentExtension(mimeType, update.mediaKind ?? 'photo');
+    const fileName = update.mediaKind === 'voice' ? `voice.${extension}` : `photo.${extension}`;
+    const storagePath = `${conversationId}/${randomUUID()}/file.${extension}`;
+
+    const { error } = await supabase.storage
+      .from(CHAT_ATTACHMENTS_BUCKET)
+      .upload(storagePath, fetched.bytes, {
+        contentType: mimeType,
+        cacheControl: '3600',
+        upsert: false,
+      });
+    if (error) {
+      logger.warn('Telegram attachment upload failed', {
+        update: update.updateId,
+        error: error.message,
+      });
+      return { ok: false, notice: TELEGRAM_DOOR_COPY.mediaFailed };
+    }
+
+    return {
+      ok: true,
+      attachment: {
+        storagePath,
+        fileName: caption ? `${fileName}` : fileName,
+        mimeType,
+        byteSize: fetched.bytes.byteLength,
+      },
+    };
+  }
+
+  /**
    * Turns the runner's settled answer into one outbox row. Called after a turn
    * ends; a turn that did not come from Telegram is ignored.
    */
-  async replyForTurn(turnId: string, result: { ok: boolean; text: string }): Promise<void> {
+  async replyForTurn(
+    turnId: string,
+    result: { ok: boolean; text: string; media?: ChatMedia[] }
+  ): Promise<void> {
     const update = await this.deps.repo.findUpdateByTurnId(turnId);
     if (!update || update.answerSentAt) return;
 
@@ -391,7 +495,10 @@ export class TelegramDoorService {
     }
 
     const body = result.ok ? result.text.trim() : TELEGRAM_DOOR_COPY.turnFailed;
-    if (body) {
+    const media = result.ok ? outboxMediaFrom(result.media) : [];
+    if (media.length > 0) {
+      await this.deps.repo.enqueueOutbox(update.chatId, body, undefined, media);
+    } else if (body) {
       await this.deps.repo.enqueueOutbox(update.chatId, body);
     }
     await this.deps.repo.markAnswerSent(update.updateId);
@@ -420,15 +527,43 @@ export class TelegramDoorService {
 
     let sent = 0;
     for (const row of claimed) {
-      const outcome = await this.deps.bot.sendMessage(
-        row.chatId,
-        row.body,
-        row.replyMarkup ? { replyMarkup: row.replyMarkup } : undefined
-      );
+      let outcome: { result: 'ok' | 'retry' | 'failed'; messageId?: number } = { result: 'ok' };
+      let messageId: number | undefined;
+      for (const item of row.media ?? []) {
+        const bytes =
+          (await this.deps.downloadAttachment?.(item.storagePath).catch(() => null)) ?? null;
+        if (!bytes || bytes.byteLength === 0) {
+          outcome = { result: 'retry' };
+          break;
+        }
+        const uploaded = await this.deps.bot.sendMedia(row.chatId, {
+          bytes,
+          fileName: item.fileName ?? `file.${attachmentExtension(item.mimeType, item.kind)}`,
+          mimeType: item.mimeType,
+          kind: item.kind,
+        });
+        if (uploaded.result !== 'ok') {
+          outcome = uploaded;
+          break;
+        }
+        if (uploaded.messageId !== undefined) messageId = uploaded.messageId;
+      }
+
+      if (outcome.result === 'ok' && row.body.trim()) {
+        const textOutcome = await this.deps.bot.sendMessage(
+          row.chatId,
+          row.body,
+          row.replyMarkup ? { replyMarkup: row.replyMarkup } : undefined
+        );
+        outcome = textOutcome;
+        if (textOutcome.messageId !== undefined) messageId = textOutcome.messageId;
+      }
+      if (messageId !== undefined) outcome = { ...outcome, messageId };
+
       const attempts = row.attempts + 1;
       try {
         if (outcome.result === 'ok') {
-          await this.deps.repo.markOutboxSent(row.id, outcome.messageId);
+          await this.deps.repo.markOutboxSent(row.id, messageId);
           sent += 1;
         } else if (outcome.result === 'failed' || attempts >= MAX_OUTBOX_ATTEMPTS) {
           await this.deps.repo.markOutboxFailed(row.id, attempts);
@@ -464,4 +599,44 @@ export class TelegramDoorService {
       logger.warn('Telegram doorbell could not be rung', { error: String(error) });
     });
   }
+}
+
+function attachmentExtension(
+  mimeType: string,
+  kind: 'voice' | 'photo' | 'image' | 'audio' | 'video' | 'file'
+): string {
+  const mime = mimeType.trim().toLowerCase().split(';')[0] ?? '';
+  if (mime === 'image/jpeg' || mime === 'image/jpg') return 'jpg';
+  if (mime === 'image/png') return 'png';
+  if (mime === 'image/webp') return 'webp';
+  if (mime === 'image/gif') return 'gif';
+  if (mime === 'audio/ogg' || mime === 'audio/opus') return 'ogg';
+  if (mime === 'audio/mpeg' || mime === 'audio/mp3') return 'mp3';
+  if (mime === 'audio/mp4' || mime === 'audio/x-m4a') return 'm4a';
+  if (mime === 'audio/wav' || mime === 'audio/x-wav') return 'wav';
+  if (mime === 'video/mp4') return 'mp4';
+  if (mime === 'video/webm') return 'webm';
+  return kind === 'voice' ? 'ogg' : kind === 'photo' ? 'jpg' : 'bin';
+}
+
+/** Maps stored chat media descriptors to the bucket paths the outbox sends. */
+export function outboxMediaFrom(media: ChatMedia[] | undefined | null): TelegramOutboxMedia[] {
+  if (!media || media.length === 0) return [];
+  const out: TelegramOutboxMedia[] = [];
+  for (const item of media) {
+    try {
+      const url = new URL(item.url, 'https://local');
+      const storagePath = url.searchParams.get('path');
+      if (!storagePath) continue;
+      out.push({
+        storagePath,
+        kind: item.kind,
+        mimeType: item.mimeType,
+        ...(item.fileName ? { fileName: item.fileName } : {}),
+      });
+    } catch {
+      // A descriptor without a bucket path cannot be uploaded; skip it.
+    }
+  }
+  return out;
 }

@@ -4795,6 +4795,10 @@ export type Database = {
           body: string;
           chat_id: number;
           claimed_at: string | null;
+          file_id: string | null;
+          media_duration: number | null;
+          media_kind: string | null;
+          media_mime: string | null;
           message_id: number | null;
           processed_at: string | null;
           received_at: string;
@@ -4808,6 +4812,10 @@ export type Database = {
           body: string;
           chat_id: number;
           claimed_at?: string | null;
+          file_id?: string | null;
+          media_duration?: number | null;
+          media_kind?: string | null;
+          media_mime?: string | null;
           message_id?: number | null;
           processed_at?: string | null;
           received_at?: string;
@@ -4821,6 +4829,10 @@ export type Database = {
           body?: string;
           chat_id?: number;
           claimed_at?: string | null;
+          file_id?: string | null;
+          media_duration?: number | null;
+          media_kind?: string | null;
+          media_mime?: string | null;
           message_id?: number | null;
           processed_at?: string | null;
           received_at?: string;
@@ -4871,6 +4883,7 @@ export type Database = {
           chat_id: number;
           created_at: string;
           id: number;
+          media: Json | null;
           next_attempt_at: string;
           reply_markup: Json | null;
           sent_at: string | null;
@@ -4883,6 +4896,7 @@ export type Database = {
           chat_id: number;
           created_at?: string;
           id?: number;
+          media?: Json | null;
           next_attempt_at?: string;
           reply_markup?: Json | null;
           sent_at?: string | null;
@@ -4895,6 +4909,7 @@ export type Database = {
           chat_id?: number;
           created_at?: string;
           id?: number;
+          media?: Json | null;
           next_attempt_at?: string;
           reply_markup?: Json | null;
           sent_at?: string | null;
@@ -5040,6 +5055,7 @@ export type Database = {
           chat_id: number;
           created_at: string;
           id: number;
+          media: Json | null;
           next_attempt_at: string;
           reply_markup: Json | null;
           sent_at: string | null;
@@ -5054,6 +5070,10 @@ export type Database = {
           body: string;
           chat_id: number;
           claimed_at: string | null;
+          file_id: string | null;
+          media_duration: number | null;
+          media_kind: string | null;
+          media_mime: string | null;
           message_id: number | null;
           processed_at: string | null;
           received_at: string;

@@ -27,6 +27,9 @@ export const TELEGRAM_DOOR_COPY = {
   actionRejected: 'تم رفض الإجراء.',
   actionUnavailable: 'هذا الإجراء غير متاح.',
   actionAlreadyResolved: 'سبقت معالجة هذا الإجراء.',
+  mediaFailed: 'تعذّر تجهيز الملف من تيليجرام. حاول مرة أخرى.',
+  mediaTooLarge: 'الملف أكبر من الحد المسموح.',
+  voiceTooLong: 'الرسالة الصوتية طويلة جداً؛ أرسل تسجيلاً أقصر من دقيقة.',
 } as const;
 
 export type TelegramDoorCopyStrings = typeof TELEGRAM_DOOR_COPY;

@@ -590,13 +590,15 @@ export function createTelegramDoorService(
     link: createTelegramLinkService(),
     bot: createTelegramMemberBotClient({ token: env.telegramMemberBotToken }),
     openSession: (userId) => openAgentTurnSession(userId),
+    downloadAttachment: (storagePath) => createChatAttachmentStorage(admin).download(storagePath),
     ensureAssistantThread: async (supabase, userId) =>
       (await createSupabaseChatService(supabase).startAssistantThread(userId, null)).conversationId,
-    startTurn: async (supabase, userId, conversationId, body, clientId) =>
+    startTurn: async (supabase, userId, conversationId, body, clientId, attachments) =>
       (
         await createChatTurnStartService(supabase).start(userId, conversationId, {
           body,
           clientId,
+          ...(attachments && attachments.length > 0 ? { attachments } : {}),
         })
       ).turnId,
     stopTurn: async (userId) => {

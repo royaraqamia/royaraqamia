@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 
 import {
   createTelegramMemberBotClient,
+  telegramUploadTarget,
   splitTelegramText,
   type TelegramBotClient,
 } from '@/backend/clients/telegram/telegram-bot-client';
@@ -116,3 +117,78 @@ describe('createTelegramMemberBotClient', () => {
 /** Compile-time check that the injected sender keeps the interface. */
 const _bot: TelegramBotClient = createTelegramMemberBotClient();
 void _bot;
+
+describe('telegramUploadTarget', () => {
+  it('maps image, audio, video and file media to Bot API methods', () => {
+    const bytes = new Uint8Array([1]);
+    expect(telegramUploadTarget({ kind: 'image', mimeType: 'image/png', bytes })).toEqual({
+      method: 'sendPhoto',
+      field: 'photo',
+    });
+    expect(telegramUploadTarget({ kind: 'audio', mimeType: 'audio/mpeg', bytes })).toEqual({
+      method: 'sendAudio',
+      field: 'audio',
+    });
+    expect(telegramUploadTarget({ kind: 'audio', mimeType: 'audio/ogg', bytes })).toEqual({
+      method: 'sendVoice',
+      field: 'voice',
+    });
+    expect(telegramUploadTarget({ kind: 'video', mimeType: 'video/mp4', bytes })).toEqual({
+      method: 'sendVideo',
+      field: 'video',
+    });
+    expect(telegramUploadTarget({ kind: 'file', mimeType: 'application/pdf', bytes })).toEqual({
+      method: 'sendDocument',
+      field: 'document',
+    });
+    expect(
+      telegramUploadTarget({
+        kind: 'image',
+        mimeType: 'image/png',
+        bytes: new Uint8Array(10 * 1024 * 1024 + 1),
+      })
+    ).toEqual({ method: 'sendDocument', field: 'document' });
+  });
+});
+
+describe('Telegram bot media', () => {
+  it('uploads media as multipart and reports the message id', async () => {
+    const doFetch = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ ok: true, result: { message_id: 77 } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    );
+    const bot = createTelegramMemberBotClient({ token: 'tok', fetch: doFetch });
+    const outcome = await bot.sendMedia(42, {
+      bytes: new Uint8Array([1, 2, 3]),
+      fileName: 'pic.png',
+      mimeType: 'image/png',
+      kind: 'image',
+    });
+    expect(outcome).toEqual({ result: 'ok', messageId: 77 });
+    expect(String(doFetch.mock.calls[0]?.[0])).toContain('/bottok/sendPhoto');
+    expect(doFetch.mock.calls[0]?.[1]?.body).toBeInstanceOf(FormData);
+  });
+
+  it('downloads a Telegram file by id', async () => {
+    const doFetch = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ ok: true, result: { file_path: 'voice/a.oga' } }), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(new Uint8Array([7, 8, 9]), {
+          status: 200,
+          headers: { 'content-type': 'audio/ogg' },
+        })
+      );
+    const bot = createTelegramMemberBotClient({ token: 'tok', fetch: doFetch });
+    const file = await bot.downloadFile('file-1');
+    expect(file?.bytes).toEqual(new Uint8Array([7, 8, 9]));
+    expect(String(doFetch.mock.calls[1]?.[0])).toContain('/file/bottok/voice/a.oga');
+  });
+});
