@@ -1157,7 +1157,9 @@ describe('ChatThreadView assistant', () => {
     await waitFor(() =>
       expect(drafts.save).toHaveBeenCalledWith('chat:c-1', undefined, [uploaded])
     );
-    expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1)
+    );
 
     finishSave({
       body: '',
@@ -1193,8 +1195,10 @@ describe('ChatThreadView assistant', () => {
       )
     );
     expect(transport.removeChatAttachmentObjects).toHaveBeenCalledWith([uploaded.storagePath]);
-    expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'فتح note.txt' })).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getAllByRole('button', { name: 'إزالة note.txt' })).toHaveLength(1)
+    );
+    expect(await screen.findByRole('button', { name: 'فتح note.txt' })).toBeInTheDocument();
   });
 
   it('gives a Free member a limited allowance instead of a wall', async () => {
