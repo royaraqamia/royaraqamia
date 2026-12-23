@@ -1,5 +1,7 @@
 'use client';
 
+import '@/app/calculator/app.css';
+
 import { CalculatorPageClient } from './calculator-page-client';
 
 /**
