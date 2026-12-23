@@ -27,7 +27,8 @@ route change.
    the Local Store, one in-flight promise per attachment (including a pending
    batch), and the synchronous `peekCached` answer a row uses on first paint.
    The session outlives a thread view's mount and is cleared on identity change
-   or sign-out; its object URLs are bounded and revoked oldest-use first.
+   or sign-out; its oldest entry is dropped with its blob URL once the window
+   passes 64 attachments.
 2. **A row only renders state.** `ChatImage` asks the session for a cached blob
    URL synchronously, subscribes for updates, and falls back to `resolveUrl`
    only when no cached copy exists. While a URL is unresolved it shows the
@@ -53,5 +54,5 @@ route change.
   read, not only after the network refresh.
 - Concurrent mounts of one picture share a request, and a failed cache still
   falls back to the signed URL.
-- The in-memory blob cache is bounded to 64 MB and disappears with the document;
-  the Local Store's 250 MB budget still owns durable bytes.
+- The in-memory URL map is bounded to 64 attachment entries and disappears with
+  the document; the Local Store's 250 MB budget still owns durable bytes.

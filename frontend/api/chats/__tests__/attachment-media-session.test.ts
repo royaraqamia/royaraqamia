@@ -145,7 +145,7 @@ describe('AttachmentMediaSession', () => {
     expect(first).toBe('https://signed/one');
     expect(second).toBe('https://signed/one');
     expect(api.getChatAttachmentUrl).toHaveBeenCalledTimes(1);
-    expect(session.peekSigned('a-1')).toBe('https://signed/one');
+    expect(session.peek('a-1')).toBe('https://signed/one');
 
     expect(await session.resolve(store, 'c-1', attachment('a-1'))).toBe('https://signed/one');
     expect(api.getChatAttachmentUrl).toHaveBeenCalledTimes(1);
@@ -202,9 +202,9 @@ describe('AttachmentMediaSession', () => {
       },
     ]);
 
-    expect(session.peekSigned('a-1')).toBe('https://signed/one');
+    expect(session.peek('a-1')).toBe('https://signed/one');
     now.mockReturnValue(1_000 + CHAT_ATTACHMENT_URL_FRESH_MS);
-    expect(session.peekSigned('a-1')).toBeNull();
+    expect(session.peek('a-1')).toBeNull();
     expect(session.peek('a-1')).toBeNull();
   });
 
@@ -241,6 +241,5 @@ describe('AttachmentMediaSession', () => {
 
     await expect(resolving).resolves.toBeNull();
     expect(session.peek('a-1')).toBeNull();
-    expect(session.isCached('a-1')).toBe(false);
   });
 });

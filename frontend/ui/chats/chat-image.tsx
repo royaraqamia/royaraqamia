@@ -2,11 +2,14 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
-import { isSessionOwnedMediaUrl } from '@/frontend/api/chats/attachment-media-session';
+import {
+  attachmentMediaSession,
+  isSessionOwnedMediaUrl,
+} from '@/frontend/api/chats/attachment-media-session';
+import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
-import { useCachedAttachmentMediaUrl } from './use-attachment-media';
 import {
   MediaImageFallback,
   MediaLoadingPill,
@@ -28,6 +31,15 @@ import { revokePreviewUrl } from './video-first-frame';
  * copy arriving over the network keeps the quiet arrival transition.
  */
 const CHAT_IMAGE_ROOT_MARGIN = '200px 0px';
+
+/** The attachment media session's synchronous blob URL, or null. */
+function useCachedAttachmentMediaUrl(attachment: ChatAttachment): string | null {
+  const { identity } = useLocalIdentity();
+  const session = attachmentMediaSession(identity);
+  const [, rerender] = useState(0);
+  useEffect(() => session.subscribe(() => rerender((tick) => tick + 1)), [session]);
+  return session.peekCached(attachment.id);
+}
 
 /**
  * The space a picture will fill, painted as a transparent picture of the same
@@ -70,9 +82,9 @@ export function ChatImage({
   /** A square collage tile instead of the natural-ratio bubble image. */
   compact?: boolean;
 }) {
-  const cachedUrl = useCachedAttachmentMediaUrl(attachment.id);
+  const cachedUrl = useCachedAttachmentMediaUrl(attachment);
+  /** `null` while unresolved, `''` when the lookup found no source. */
   const [url, setUrl] = useState<string | null>(null);
-  const [unavailable, setUnavailable] = useState(false);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
@@ -113,7 +125,7 @@ export function ChatImage({
     if (!near || cachedUrl) return;
     let live = true;
 
-    setUnavailable(false);
+    setUrl(null);
     void (async () => {
       try {
         const source = resolveUrl
@@ -129,12 +141,12 @@ export function ChatImage({
           setFailed(false);
           setLoaded(false);
         } else {
-          setUnavailable(true);
+          setUrl('');
         }
       } catch {
         // The chip below is the answer: a picture that will not load is still
         // a file, and the download path already exists.
-        if (live) setUnavailable(true);
+        if (live) setUrl('');
       }
     })();
 
@@ -145,19 +157,13 @@ export function ChatImage({
     };
   }, [attachment, conversationId, resolveUrl, cachedUrl, near, reloadKey]);
 
-  const shownUrl = cachedUrl ?? url;
-
-  // A new source starts invisible only on the network path; a device copy is
-  // already the member's own file and is drawn as soon as the element can.
-  useEffect(() => {
-    setLoaded(false);
-  }, [shownUrl]);
+  const shownUrl = (cachedUrl ?? url) || null;
+  const unavailable = url === '';
 
   function retryImage() {
     revokePreviewUrl(resolved.current);
     resolved.current = null;
     setFailed(false);
-    setUnavailable(false);
     setLoaded(false);
     setUrl(null);
     setReloadKey((value) => value + 1);
@@ -184,65 +190,33 @@ export function ChatImage({
   }
 
   if (!shownUrl) {
-    if (unavailable) {
-      if (attachment.width && attachment.height) {
-        return (
-          <span
-            ref={anchor}
-            className={`relative block overflow-hidden rounded-lg bg-background/20 ${
-              compact ? 'h-full w-full' : ''
-            }`}
-          >
-            <img
-              src={reservedBox(attachment.width, attachment.height)}
-              width={attachment.width}
-              height={attachment.height}
-              alt=""
-              aria-hidden="true"
-              data-chat-image={attachment.id}
-              className={
-                compact
-                  ? 'h-full w-full object-cover opacity-0'
-                  : 'max-h-64 h-auto w-auto max-w-full object-contain'
-              }
-            />
-            <span className="absolute inset-0 flex items-center justify-center p-1">
-              <AttachmentChip
-                attachment={attachment}
-                label={label}
-                onDownload={onDownload}
-                onOpen={onOpen}
-              />
-            </span>
-            {overlays}
-          </span>
-        );
-      }
-      return (
-        <span ref={anchor} className={`relative block ${compact ? 'h-full w-full' : ''}`}>
-          <AttachmentChip
-            attachment={attachment}
-            label={label}
-            onDownload={onDownload}
-            onOpen={onOpen}
-          />
-          {overlays}
-        </span>
-      );
-    }
-
-    if (attachment.width && attachment.height) {
-      return (
-        <span
-          ref={anchor}
-          className={`relative block overflow-hidden rounded-lg bg-background/20 ${
-            compact ? 'h-full w-full' : ''
-          }`}
-        >
+    const width = attachment.width ?? 0;
+    const height = attachment.height ?? 0;
+    const sized = width > 0 && height > 0;
+    const chip = (
+      <AttachmentChip
+        attachment={attachment}
+        label={label}
+        onDownload={onDownload}
+        onOpen={onOpen}
+      />
+    );
+    return (
+      <span
+        ref={anchor}
+        className={`relative block ${
+          sized
+            ? `overflow-hidden rounded-lg bg-background/20 ${compact ? 'h-full w-full' : ''}`
+            : compact
+              ? 'h-full w-full'
+              : ''
+        }`}
+      >
+        {sized ? (
           <img
-            src={reservedBox(attachment.width, attachment.height)}
-            width={attachment.width}
-            height={attachment.height}
+            src={reservedBox(width, height)}
+            width={width}
+            height={height}
             alt=""
             aria-hidden="true"
             data-chat-image={attachment.id}
@@ -252,25 +226,28 @@ export function ChatImage({
                 : 'max-h-64 h-auto w-auto max-w-full object-contain'
             }
           />
+        ) : (
+          <span
+            aria-hidden="true"
+            data-chat-image-pending={attachment.id}
+            className={`block animate-pulse rounded-lg bg-foreground/10 motion-reduce:animate-none ${
+              compact ? 'h-full w-full' : 'h-24 w-40 max-w-full'
+            }`}
+          />
+        )}
+        {unavailable ? (
+          sized ? (
+            <span className="absolute inset-0 flex items-center justify-center p-1">{chip}</span>
+          ) : (
+            chip
+          )
+        ) : sized ? (
           <span
             aria-hidden="true"
             data-chat-image-pending={attachment.id}
             className="pointer-events-none absolute inset-0 animate-pulse bg-foreground/10 motion-reduce:animate-none"
           />
-          {overlays}
-        </span>
-      );
-    }
-
-    return (
-      <span ref={anchor} className={`relative block ${compact ? 'h-full w-full' : ''}`}>
-        <span
-          aria-hidden="true"
-          data-chat-image-pending={attachment.id}
-          className={`block animate-pulse rounded-lg bg-foreground/10 motion-reduce:animate-none ${
-            compact ? 'h-full w-full' : 'h-24 w-40 max-w-full'
-          }`}
-        />
+        ) : null}
         {overlays}
       </span>
     );
