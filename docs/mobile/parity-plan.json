@@ -336,7 +336,7 @@
     },
     {
       "id": "cutover",
-      "title": "Remove the Capacitor bridge: MainActivity, ShellPlugins, capacitor.config.ts, WebSurface and DocumentCookies",
+      "title": "Remove the Capacitor bridge: MainActivity, ShellPlugins, capacitor.config.ts and DocumentCookies",
       "state": "open",
       "issue": "#938",
       "why": "Phase 5 (ADR-0089). Until the bridge leaves, the APK ships a WebView and every `document` route is the live site inside it."
@@ -366,7 +366,7 @@
       "id": "document-only-cut",
       "title": "One client on screen: the document draws every surface until the native set is complete",
       "state": "done",
-      "evidence": "Now permanent: NativeSurfaces and the remaining hidden ports are deleted (ADR-0296), and ShellActivity hands every navigable route to WebSurface; the update gate remains the only screen the frame owns."
+      "evidence": "Now permanent: NativeSurfaces and the remaining hidden ports are deleted (ADR-0296), and ShellActivity extends MainActivity so the document draws every route in the same window; the update gate is an overlay over it (ADR-0300)."
     },
     {
       "id": "guest-claim",

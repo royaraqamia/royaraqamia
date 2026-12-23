@@ -283,7 +283,8 @@ public class ChatAudioPlaybackService extends MediaSessionService {
     }
 
     private PendingIntent openAppIntent() {
-        Intent intent = new Intent(this, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent intent = new Intent(this, com.royaraqamia.app.shell.ShellActivity.class)
+            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(
             this,
             0,
