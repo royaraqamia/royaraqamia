@@ -193,3 +193,12 @@ begin
   end if;
 end;
 $do$;
+
+-- Every active job owes the health fleet an expectation (#1744).
+insert into public.scheduled_job_expectation (jobid, expected_interval, owner)
+select j.jobid, interval '5 minutes', 'assistant'
+  from cron.job j
+ where j.jobname = 'telegram-door-wake'
+on conflict (jobid) do update
+   set expected_interval = excluded.expected_interval,
+       owner = excluded.owner;
