@@ -36,12 +36,12 @@ class NativeAuthTest {
                     store = store,
                     refresher = SupabaseTokenRefresher(authUrl, anonKey, transport),
                     identities = MemoryIdentityStorage(),
+                    online = online,
                 ),
             grant = SupabasePasswordGrant(authUrl, anonKey, transport),
             store = store,
             oauth = SupabaseOAuth(authUrl, anonKey, transport),
             pendingStore = pending,
-            online = online,
         )
 
     @Test

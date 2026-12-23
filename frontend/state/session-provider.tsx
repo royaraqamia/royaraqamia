@@ -191,6 +191,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     let unsubscribe: (() => void) | null = null;
     const bundled = isBundledRuntime();
     let onOnline: (() => void) | null = null;
+    let onVisible: (() => void) | null = null;
 
     if (!bundled && !hasBrowserSessionToken()) {
       // No cookie: the browser is not holding a session at all. Nothing to
@@ -220,15 +221,9 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
             });
         };
 
-        resolve();
-
-        if (bundled) {
-          // A launch with no radio restored nothing; the Keystore refresh token
-          // is still there, so the first moment the network returns retries.
-          onOnline = resolve;
-          window.addEventListener('online', onOnline);
-        }
-
+        // Subscribe before the boot check: the native coordinator now pushes
+        // fresh state changes, and a rotation that lands while `restore()` is in
+        // flight must not be missed between the check and the subscription.
         unsubscribe = subscribeToSessionChanges((session) => {
           if (!active) return;
           const prevSession = prevSessionRef.current;
@@ -286,6 +281,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
           rememberResolvedIdentity(session?.user ?? null);
         });
+
+        resolve();
+
+        if (bundled) {
+          // A launch with no radio restored nothing; the Keystore refresh token
+          // is still there, so the first moment the network returns or the app
+          // comes back to the foreground retries.
+          onOnline = resolve;
+          window.addEventListener('online', onOnline);
+          onVisible = () => {
+            if (document.visibilityState === 'visible') resolve();
+          };
+          document.addEventListener('visibilitychange', onVisible);
+        }
       })
       .catch(() => {
         // A lazy chunk that cannot load is the same answer as a failed check:
@@ -297,6 +306,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
       active = false;
       unsubscribe?.();
       if (onOnline) window.removeEventListener('online', onOnline);
+      if (onVisible) document.removeEventListener('visibilitychange', onVisible);
     };
   }, [router]);
 

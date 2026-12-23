@@ -1,13 +1,18 @@
 package com.royaraqamia.app.session
 
 import android.content.Context
+import android.os.PowerManager
 import com.royaraqamia.app.BuildConfig
 import com.royaraqamia.app.net.Connectivity
 
 /**
- * The process's one [NativeAuth] (#2509): the WebView bridge, the activity that
- * receives the `royar://auth` return and the shell's launch path all resolve
- * the same session.
+ * The process's one session coordinator and [NativeAuth] adapter (#2509).
+ *
+ * The coordinator is the single owner of the refresh chain in the app: the
+ * WebView bridge, the shell launcher, the context's outbox and the background
+ * worker all resolve the same [Session] instance through this object. Nothing
+ * else constructs a `Session`, so a refresh token cannot be rotated by two
+ * independent in-memory sessions and a cold-start restore is single-flight.
  *
  * Its refresh token and pending PKCE verifier are sealed with the shared key
  * holder (`rr-session-refresh`, [SessionKeyStore]), the same alias and cipher the
@@ -16,31 +21,54 @@ import com.royaraqamia.app.net.Connectivity
  * other's blobs.
  */
 object NativeAuthProvider {
+    private data class Built(
+        val session: Session,
+        val auth: NativeAuth,
+        val diagnostics: SessionDiagnostics,
+    )
+
     @Volatile
-    private var instance: NativeAuth? = null
+    private var built: Built? = null
 
     @JvmStatic
-    fun get(context: Context): NativeAuth {
-        instance?.let { return it }
+    fun get(context: Context): NativeAuth = ensure(context).auth
+
+    /** The one process-scoped coordinator shared by every native caller. */
+    @JvmStatic
+    fun session(context: Context): Session = ensure(context).session
+
+    /** The persisted session trail the diagnostics screen reads. */
+    @JvmStatic
+    fun diagnostics(context: Context): SessionDiagnostics = ensure(context).diagnostics
+
+    private fun ensure(context: Context): Built {
+        built?.let { return it }
         synchronized(this) {
-            instance?.let { return it }
+            built?.let { return it }
             val app = context.applicationContext
             val holder = SessionKeyStore.holder(app)
             val cache = SessionKeyStore.cache(app)
-            val clearSharedCache: () -> Unit = { cache.clearAll() }
             val storage = SharedPreferencesStorage(app)
             val store =
                 EncryptedTokenStore(
                     storage = storage,
                     cipher = holder,
-                    onUnreadable = clearSharedCache,
+                    onUnreadable = { cache.clearAll() },
                 )
             val pending =
                 EncryptedTokenStore(
                     storage = storage,
                     cipher = holder,
                     key = SessionKeyHolder.PENDING_PKCE_KEY,
-                    onUnreadable = clearSharedCache,
+                    onUnreadable = { cache.clearAll() },
+                )
+            val diagnostics =
+                SessionDiagnostics(
+                    storage = storage,
+                    powerSaveMode = {
+                        (app.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+                            ?.isPowerSaveMode == true
+                    },
                 )
             val session =
                 Session(
@@ -62,9 +90,15 @@ object NativeAuthProvider {
                             storageKey =
                                 DocumentSessionCookie.storageKey(BuildConfig.SUPABASE_AUTH_URL),
                         ),
+                    // Only a live-origin page owns the refresh chain while it is
+                    // in front. The bundled document has no page-side cookie
+                    // client, so native is the only refresher there.
+                    livePageOwnsRefresh = { DocumentForeground.livePageOwnsRefresh() },
                     readCache = cache,
                     pendingStore = pending,
                     localStore = SessionKeyStore.localStore(app),
+                    online = { Connectivity.isOnline(app) },
+                    diagnostics = diagnostics,
                 )
             val auth =
                 NativeAuth(
@@ -73,10 +107,10 @@ object NativeAuthProvider {
                     store = store,
                     oauth = SupabaseOAuth(BuildConfig.SUPABASE_AUTH_URL, BuildConfig.SUPABASE_ANON_KEY),
                     pendingStore = pending,
-                    online = { Connectivity.isOnline(app) },
                 )
-            instance = auth
-            return auth
+            val created = Built(session, auth, diagnostics)
+            built = created
+            return created
         }
     }
 

@@ -203,6 +203,32 @@ function OutboxSection({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
   );
 }
 
+function SessionSection({ session }: { session: DiagnosticsSnapshot['session'] }) {
+  return (
+    <section className="card">
+      <h2>الجلسة</h2>
+      <p className="muted">آخر محاولات الاستعادة والتجديد على الجهاز، دون رموز أو بيانات حساب.</p>
+      {session.events.length === 0 ? (
+        <p className="muted">لا سجلات جلسة بعد.</p>
+      ) : (
+        <ul className="routes">
+          {session.events.map((event, index) => (
+            <li key={`${event.at}-${index}`}>
+              <span dir="ltr">
+                {event.operation}/{event.caller}: {event.result} · {event.source}
+                {event.network ? ' · net' : ''}
+                {event.powerSave ? ' · saver' : ''}
+                {event.liveDocumentOwner ? ' · live-page' : ''} · {event.durationMs}ms
+                {event.detail === null ? '' : ` — ${event.detail}`}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function RoutesSection({ snapshot }: { snapshot: DiagnosticsSnapshot }) {
   return (
     <section className="card">
@@ -263,6 +289,7 @@ export function DiagnosticsScreen() {
           <NavigationSection origins={snapshot.navigationOrigins} />
           <CacheSection cache={snapshot.cache} />
           <OutboxSection snapshot={snapshot} />
+          <SessionSection session={snapshot.session} />
           <RoutesSection snapshot={snapshot} />
           <button type="button" onClick={send} disabled={sending}>
             {sending ? 'يتم الإرسال…' : 'إرسال التقرير'}
@@ -275,7 +302,7 @@ export function DiagnosticsScreen() {
           <p className="muted small">
             {buildLaunchReport(snapshot.launch, snapshot.cache) === null
               ? 'لا تقرير صالح: لم يُقَس إقلاع هذا المستند.'
-              : 'التقرير المرسل يحمل الإقلاع والذاكرة فقط؛ الحزمة والمسارات والطابور وأصول التنقلات تبقى على الجهاز.'}
+              : 'التقرير المرسل يحمل الإقلاع والذاكرة فقط؛ الحزمة والمسارات والطابور وأصول التنقلات وسجل الجلسة تبقى على الجهاز.'}
           </p>
         </>
       )}

@@ -56,6 +56,22 @@ const snapshot: DiagnosticsSnapshot = {
     error: null,
     completedAt: 1_800_000,
   },
+  session: {
+    events: [
+      {
+        at: 1_000,
+        operation: 'restore',
+        caller: 'bridge',
+        result: 'refreshed',
+        source: 'network',
+        network: true,
+        durationMs: 42,
+        powerSave: true,
+        liveDocumentOwner: false,
+        detail: null,
+      },
+    ],
+  },
 };
 
 describe('buildLaunchReport', () => {
@@ -235,5 +251,13 @@ describe('reportText', () => {
     const report = buildLaunchReport(launch, cache);
     expect(JSON.stringify(report)).not.toContain('royaraqamia.com');
     expect(JSON.stringify(report)).not.toContain('localhost');
+  });
+
+  it('carries the session coordinator trail on the device report', () => {
+    const text = reportText(snapshot);
+    expect(text).toContain('الجلسة:');
+    expect(text).toContain('restore/bridge: refreshed · network · شبكة · موفر الطاقة · 42 م.ث');
+    const empty = reportText({ ...snapshot, session: { events: [] } });
+    expect(empty).toContain('- لا سجلات بعد');
   });
 });

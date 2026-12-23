@@ -37,35 +37,35 @@ class NativeAuth(
     private val store: TokenStore,
     private val oauth: SupabaseOAuth,
     private val pendingStore: TokenStore? = null,
-    private val online: () -> Boolean = { true },
 ) {
     private var fallbackPending: String? = null
 
-    suspend fun restore(): NativeAuthOutcome {
-        // The process already holds a live pair: restoring twice (the document
-        // then the drain script) must not spend a refresh token for nothing.
-        session.snapshot()?.let { return NativeAuthOutcome.SignedIn(it) }
-        val hadToken = store.read() != null
-        // No radio is known before the socket: an offline launch must paint the
-        // remembered store at once rather than spend a connect timeout in refresh.
-        if (hadToken && !online()) return NativeAuthOutcome.Unreachable(session.snapshot())
-        val ok = session.start()
+    /**
+     * Restores a usable session through the one coordinator.
+     *
+     * The coordinator owns the lock, expiry check and refresh, so concurrent
+     * calls from the shell, the document bridge and the background worker all
+     * observe one outcome. A remaining `Unreachable` with a snapshot means the
+     * token exists but is not fresh; a fresh snapshot is always `SignedIn`.
+     */
+    suspend fun restore(caller: String = "bridge"): NativeAuthOutcome {
+        val ok = session.restore(caller)
         val snapshot = session.snapshot()
         if (ok && snapshot != null) return NativeAuthOutcome.SignedIn(snapshot)
         // A refresh that never reached an answer keeps the sealed token: that is
         // "no radio", not a refusal, and the page retries when online returns.
-        if (hadToken && store.read() != null) {
+        if (store.read() != null || snapshot != null) {
             return NativeAuthOutcome.Unreachable(snapshot)
         }
         // A refused restore is a sign-out: the pending PKCE verifier goes too.
-        if (hadToken) clearPending()
+        clearPending()
         return NativeAuthOutcome.SignedOut
     }
 
     suspend fun signIn(email: String, password: String): NativeAuthOutcome {
         return when (val outcome = grant.signIn(email, password)) {
             is SignInOutcome.SignedIn -> {
-                session.signIn(outcome.pair)
+                session.signIn(outcome.pair, caller = "bridge-signIn")
                 session.snapshot()?.let(NativeAuthOutcome::SignedIn)
                     ?: NativeAuthOutcome.Failed("the session did not hold the pair")
             }
@@ -76,7 +76,7 @@ class NativeAuth(
     }
 
     suspend fun refresh(seenGeneration: Int): NativeAuthOutcome {
-        val ok = session.renew(seenGeneration)
+        val ok = session.renew(seenGeneration, caller = "bridge-refresh")
         val snapshot = session.snapshot()
         if (ok && snapshot != null) return NativeAuthOutcome.SignedIn(snapshot)
         if (snapshot != null) return NativeAuthOutcome.Unreachable(snapshot)
@@ -88,7 +88,7 @@ class NativeAuth(
     }
 
     suspend fun signOut(): NativeAuthOutcome {
-        session.signOut()
+        session.signOut(caller = "bridge-signOut")
         clearPending()
         return NativeAuthOutcome.SignedOut
     }
@@ -147,7 +147,7 @@ class NativeAuth(
 
         return when (val outcome = oauth.exchange(code, verifier)) {
             is ProviderExchangeOutcome.SignedIn -> {
-                session.signIn(outcome.pair)
+                session.signIn(outcome.pair, caller = "bridge-provider")
                 session.snapshot()?.let { ProviderCompletion.SignedIn(it, redirectTo) }
                     ?: ProviderCompletion.Failed("the session did not hold the pair")
             }
@@ -181,10 +181,20 @@ class NativeAuth(
         }
     }
 
+    /** The bounded, non-secret session trail for the device diagnostics report. */
+    fun diagnosticsJson(): String = session.diagnosticsJson()
+
+    /** Registers the bridge's push of session changes to the document. */
+    fun addStateListener(listener: (Session.Snapshot?) -> Unit) = session.addStateListener(listener)
+
+    fun removeStateListener(listener: (Session.Snapshot?) -> Unit) = session.removeStateListener(listener)
+
     /** The in-memory session snapshot as JSON: never contains the refresh token. */
     fun stateJson(snapshot: Session.Snapshot? = session.snapshot()): String {
         val root = JSONObject()
-        if (snapshot == null) {
+        // An expired snapshot is not a live session to the page; native will
+        // renew it on the next restore/refresh before publishing it.
+        if (snapshot == null || !session.isFresh(snapshot)) {
             root.put("signedIn", false)
             return root.toString()
         }

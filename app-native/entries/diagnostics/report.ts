@@ -114,8 +114,17 @@ export function migrationText(migration: DeviceMigrationStatus): string {
  * with the route list and the outbox depth that the beacon will not store.
  */
 export function reportText(snapshot: DiagnosticsSnapshot): string {
-  const { launch, cache, outbox, routes, navigationOrigins, bundle, migration, readCachePurge } =
-    snapshot;
+  const {
+    launch,
+    cache,
+    outbox,
+    routes,
+    navigationOrigins,
+    bundle,
+    migration,
+    readCachePurge,
+    session,
+  } = snapshot;
   const bundleSource =
     bundle.source === 'installed'
       ? 'مثبتة على الجهاز'
@@ -153,6 +162,20 @@ export function reportText(snapshot: DiagnosticsSnapshot): string {
     }`,
     `الطابور: ${outbox.total}`,
     ...outbox.stores.map((store) => `- ${store.name}: ${store.count}`),
+    'الجلسة:',
+    ...(session.events.length === 0
+      ? ['- لا سجلات بعد']
+      : session.events.map((event) => {
+          const flags = [
+            event.network ? 'شبكة' : null,
+            event.powerSave ? 'موفر الطاقة' : null,
+            event.liveDocumentOwner ? 'صفحة الموقع أمام' : null,
+          ].filter((flag): flag is string => flag !== null);
+          const detail = event.detail === null ? '' : ` — ${event.detail}`;
+          return `- ${event.operation}/${event.caller}: ${event.result} · ${event.source}${
+            flags.length > 0 ? ` · ${flags.join(' · ')}` : ''
+          } · ${event.durationMs} م.ث${detail}`;
+        })),
     'المسارات:',
     ...routes.map(
       (route) =>

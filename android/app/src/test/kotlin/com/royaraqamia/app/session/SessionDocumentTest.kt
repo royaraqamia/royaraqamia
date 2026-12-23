@@ -66,7 +66,7 @@ class SessionDocumentTest {
         val store = MemoryTokenStore()
         val identities = MemoryIdentityStorage()
 
-        val session = Session(store, refresher, identities, document = jar)
+        val session = Session(store, refresher, identities, document = jar, nowSeconds = { 1_000 })
 
         assertTrue(session.start())
         assertTrue(session.signedIn)
@@ -81,7 +81,14 @@ class SessionDocumentTest {
     fun `a session the page rotated wins over the one in memory`() = runBlocking {
         val jar = FakeCookies(documentSession(access = "doc-2", expiresAt = 2_000))
         val refresher = FixedRefresher(RefreshOutcome.Unreachable("must not be asked"))
-        val session = Session(MemoryTokenStore(), refresher, MemoryIdentityStorage(), document = jar)
+        val session =
+            Session(
+                MemoryTokenStore(),
+                refresher,
+                MemoryIdentityStorage(),
+                document = jar,
+                nowSeconds = { 1_000 },
+            )
         session.signIn(TokenPair("app-1", "app-refresh", "user-1", expiresAt = 1_000))
 
         assertTrue(session.syncFromDocument())
@@ -93,7 +100,14 @@ class SessionDocumentTest {
     @Test
     fun `a repeat sync is not a change`() = runBlocking {
         val jar = FakeCookies(documentSession())
-        val session = Session(MemoryTokenStore(), FixedRefresher(RefreshOutcome.Refused), MemoryIdentityStorage(), document = jar)
+        val session =
+            Session(
+                MemoryTokenStore(),
+                FixedRefresher(RefreshOutcome.Refused),
+                MemoryIdentityStorage(),
+                document = jar,
+                nowSeconds = { 1_000 },
+            )
         assertTrue(session.start())
         val generation = checkNotNull(session.attempt()).generation
 
@@ -110,7 +124,8 @@ class SessionDocumentTest {
                 refresher,
                 MemoryIdentityStorage(),
                 document = FakeCookies(null),
-                documentVisible = { true },
+                livePageOwnsRefresh = { true },
+                nowSeconds = { 1_000 },
             )
 
         assertFalse(session.renew(0))
@@ -128,6 +143,7 @@ class SessionDocumentTest {
                 FixedRefresher(RefreshOutcome.Renewed(pair)),
                 MemoryIdentityStorage(),
                 document = jar,
+                nowSeconds = { 1_000 },
             )
 
         assertTrue(session.renew(0))
@@ -140,7 +156,14 @@ class SessionDocumentTest {
     @Test
     fun `signing out clears the document's jar too`() = runBlocking {
         val jar = FakeCookies(documentSession())
-        val session = Session(MemoryTokenStore(), FixedRefresher(RefreshOutcome.Refused), MemoryIdentityStorage(), document = jar)
+        val session =
+            Session(
+                MemoryTokenStore(),
+                FixedRefresher(RefreshOutcome.Refused),
+                MemoryIdentityStorage(),
+                document = jar,
+                nowSeconds = { 1_000 },
+            )
         assertTrue(session.start())
 
         session.signOut()
@@ -161,6 +184,7 @@ class SessionDocumentTest {
                 FixedRefresher(RefreshOutcome.Refused),
                 MemoryIdentityStorage(),
                 document = jar,
+                nowSeconds = { 1_000 },
             )
 
         session.signIn(TokenPair("app-1", "app-refresh", "user-1", expiresAt = 3_000, raw = raw))
@@ -174,7 +198,14 @@ class SessionDocumentTest {
     @Test
     fun `a page that signed out signs the app out with it`() = runBlocking {
         val jar = FakeCookies(documentSession())
-        val session = Session(MemoryTokenStore(), FixedRefresher(RefreshOutcome.Refused), MemoryIdentityStorage(), document = jar)
+        val session =
+            Session(
+                MemoryTokenStore(),
+                FixedRefresher(RefreshOutcome.Refused),
+                MemoryIdentityStorage(),
+                document = jar,
+                nowSeconds = { 1_000 },
+            )
         assertTrue(session.start())
 
         jar.session = null

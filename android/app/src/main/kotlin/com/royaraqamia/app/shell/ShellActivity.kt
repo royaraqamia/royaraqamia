@@ -228,7 +228,7 @@ class ShellActivity : ComponentActivity() {
                     // back.
                     handOver()
                     withContext(Dispatchers.IO) {
-                        NativeAuthProvider.get(this@ShellActivity).restore()
+                        NativeAuthProvider.get(this@ShellActivity).restore(caller = "shell-launch")
                     }
                     // The launch half of "a queued write survives the process"
                     // (#650): the queue is on disk, so a process that was killed
@@ -339,7 +339,7 @@ class ShellActivity : ComponentActivity() {
         val target = DeepLink.targetOf(intent.data?.toString()) ?: return
         // A link can arrive while the document is in front; the session it holds
         // is what the route it names needs (#1194).
-        lifecycleScope.launch { refreshSession() }
+        lifecycleScope.launch { refreshSession("shell-link") }
         stack.reset(target)
         handOver()
     }
@@ -354,7 +354,7 @@ class ShellActivity : ComponentActivity() {
         super.onResume()
         // The document is the site, so the site is where a member signs in (#1194):
         // the jar it left behind is the session the native outbox drains with.
-        lifecycleScope.launch { refreshSession() }
+        lifecycleScope.launch { refreshSession("shell-resume") }
         update.maybeCheck(false)
         update.resume()
     }
@@ -392,9 +392,9 @@ class ShellActivity : ComponentActivity() {
     }
 
     /** Adopts the document's session (#1194) so the native outbox has an identity. */
-    private suspend fun refreshSession() {
+    private suspend fun refreshSession(caller: String = "shell-resume") {
         withContext(Dispatchers.IO) {
-            NativeAuthProvider.get(this@ShellActivity).restore()
+            NativeAuthProvider.get(this@ShellActivity).restore(caller = caller)
         }
     }
 

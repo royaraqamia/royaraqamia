@@ -33,9 +33,31 @@ class ShellAuthBridge(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * Pushes a fresh session change to the page. The listener is
+     * registered before the bridge is exposed, and [close] takes it off again
+     * so a replaced WebView cannot leave a stale emitter attached to the shared
+     * coordinator.
+     */
+    private val stateListener: (Session.Snapshot?) -> Unit = { snapshot ->
+        emit.emit(
+            "window.__royaAuthStateChanged && window.__royaAuthStateChanged(" +
+                JSONObject.quote(auth.stateJson(snapshot)) +
+                ")"
+        )
+    }
+
+    init {
+        auth.addStateListener(stateListener)
+    }
+
     /** The signed-in state from memory; no disk or network. */
     @JavascriptInterface
     fun state(): String = auth.stateJson()
+
+    /** The bounded, non-secret session trail for the diagnostics document. */
+    @JavascriptInterface
+    fun diagnostics(): String = auth.diagnosticsJson()
 
     /** Runs one auth operation and hands its JSON answer back to the page. */
     @JavascriptInterface
@@ -55,6 +77,7 @@ class ShellAuthBridge(
 
     /** Stops any in-flight callback after the WebView goes away. */
     fun close() {
+        auth.removeStateListener(stateListener)
         scope.cancel()
     }
 
