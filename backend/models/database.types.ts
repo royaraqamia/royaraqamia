@@ -4831,7 +4831,7 @@ export type Database = {
         };
         Relationships: [];
       };
-      telegram_callbacks: {
+      telegram_member_callbacks: {
         Row: {
           callback_id: string;
           chat_id: number;
@@ -5019,7 +5019,7 @@ export type Database = {
       };
     };
     Functions: {
-      claim_telegram_callback: {
+      claim_telegram_member_callback: {
         Args: Record<string, never>;
         Returns: {
           callback_id: string;

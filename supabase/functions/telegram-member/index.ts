@@ -99,7 +99,7 @@ Deno.serve(async (request: Request) => {
     }
 
     const stored = await fetch(
-      `${supabaseUrl}/rest/v1/telegram_callbacks?on_conflict=callback_id`,
+      `${supabaseUrl}/rest/v1/telegram_member_callbacks?on_conflict=callback_id`,
       {
         method: 'POST',
         headers: { ...headers, prefer: 'resolution=ignore-duplicates,return=representation' },

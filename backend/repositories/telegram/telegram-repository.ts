@@ -7,7 +7,7 @@ type LinkRow = Database['public']['Tables']['telegram_links']['Row'];
 type CodeRow = Database['public']['Tables']['telegram_link_codes']['Row'];
 type UpdateRow = Database['public']['Tables']['telegram_updates']['Row'];
 type OutboxRow = Database['public']['Tables']['telegram_outbox']['Row'];
-type CallbackRow = Database['public']['Tables']['telegram_callbacks']['Row'];
+type CallbackRow = Database['public']['Tables']['telegram_member_callbacks']['Row'];
 type ActionRow = Database['public']['Tables']['chat_agent_actions']['Row'];
 
 export interface TelegramLinkRecord {
@@ -422,7 +422,7 @@ export function createSupabaseTelegramRepository(
     },
 
     async claimCallback() {
-      const { data, error } = await supabase.rpc('claim_telegram_callback');
+      const { data, error } = await supabase.rpc('claim_telegram_member_callback');
       if (error) throw repositoryFailure('telegram.claimCallback', error);
       const row = (Array.isArray(data) ? data[0] : null) as CallbackRow | null;
       return row
@@ -438,7 +438,7 @@ export function createSupabaseTelegramRepository(
 
     async markCallbackProcessed(callbackId) {
       const { error } = await supabase
-        .from('telegram_callbacks')
+        .from('telegram_member_callbacks')
         .update({ processed_at: new Date().toISOString() })
         .eq('callback_id', callbackId);
       if (error) throw repositoryFailure('telegram.markCallbackProcessed', error);
