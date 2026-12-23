@@ -83,24 +83,29 @@ class AndroidDocumentCookies(
 }
 
 /**
- * Whether a page is in front, which decides who may rotate the session (#1194).
+ * Whether a live-origin page is in front and therefore owns the refresh chain
+ * (#1194).
  *
- * The document owns the same refresh-token chain the app does, and the server
- * rotates it single-use: if the shell refreshed while the page was on screen,
- * the page's in-memory token would be the one the server just spent, and the
- * member would be signed out of the site they are looking at. So the app renews
- * only while the document is *not* in front – which is also the only time it has
- * work of its own to do.
+ * The site's page runs `@supabase/ssr`, which rotates its cookie session itself;
+ * if the shell rotated at the same moment, the server's single-use retirement
+ * would sign the member out of the page they are looking at. So only a live
+ * origin page owns the chain while visible.
+ *
+ * The bundled document (`https://localhost`) is the other case. It has no
+ * page-side cookie client and its page asks the native bridge to renew, so it
+ * never takes this flag. Treating every foreground page as the owner was the
+ * cold-start bug: native refused to renew for the bundle while the page was
+ * waiting on native.
  */
 object DocumentForeground {
     @Volatile
-    private var foreground = false
+    private var livePageOwnsRefresh = false
 
     @JvmStatic
-    fun set(visible: Boolean) {
-        foreground = visible
+    fun setLivePageInFront(active: Boolean) {
+        livePageOwnsRefresh = active
     }
 
     @JvmStatic
-    fun visible(): Boolean = foreground
+    fun livePageOwnsRefresh(): Boolean = livePageOwnsRefresh
 }

@@ -82,6 +82,24 @@ export interface BundleFacts {
   pending: string | null;
 }
 
+/** One non-secret session coordinator event, persisted by the native side. */
+export interface SessionDiagnosticFact {
+  at: number;
+  operation: string;
+  caller: string;
+  result: string;
+  source: string;
+  network: boolean;
+  durationMs: number;
+  powerSave: boolean;
+  liveDocumentOwner: boolean;
+  detail: string | null;
+}
+
+export interface SessionFacts {
+  events: SessionDiagnosticFact[];
+}
+
 export interface DiagnosticsSnapshot {
   collectedAt: number;
   launch: LaunchFacts;
@@ -96,6 +114,8 @@ export interface DiagnosticsSnapshot {
   migration: DeviceMigrationStatus;
   /** The one-time legacy read-cache purge's state (#2584). */
   readCachePurge: ReadCachePurgeState;
+  /** The session coordinator's bounded restore/refresh trail. */
+  session: SessionFacts;
 }
 
 /** The shell bridge methods the diagnostics screen reads (#2508, #2511). */
@@ -113,6 +133,10 @@ interface ShellMigrationBridge {
 
 interface ShellReadCacheBridge {
   purgeStatus?: () => string;
+}
+
+interface ShellAuthBridge {
+  diagnostics?: () => string;
 }
 
 /**
@@ -163,6 +187,46 @@ export function readBundleFacts(raw: string | null | undefined): BundleFacts {
     }
   }
   return { version: null, source: 'unknown', pending: null };
+}
+
+/** Reads the session coordinator's persisted non-secret trail; bad rows are dropped. */
+export function readSessionFacts(raw: string | null | undefined): SessionFacts {
+  if (!raw) return { events: [] };
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return { events: [] };
+    const events: SessionDiagnosticFact[] = [];
+    for (const value of parsed) {
+      if (typeof value !== 'object' || value === null) continue;
+      const row = value as Record<string, unknown>;
+      if (
+        typeof row.operation !== 'string' ||
+        typeof row.caller !== 'string' ||
+        typeof row.result !== 'string' ||
+        typeof row.source !== 'string'
+      ) {
+        continue;
+      }
+      events.push({
+        at: typeof row.at === 'number' && Number.isFinite(row.at) ? row.at : 0,
+        operation: row.operation,
+        caller: row.caller,
+        result: row.result,
+        source: row.source,
+        network: row.network === true,
+        durationMs:
+          typeof row.durationMs === 'number' && Number.isFinite(row.durationMs)
+            ? Math.max(0, Math.round(row.durationMs))
+            : 0,
+        powerSave: row.powerSave === true,
+        liveDocumentOwner: row.liveDocumentOwner === true,
+        detail: typeof row.detail === 'string' && row.detail.trim().length > 0 ? row.detail : null,
+      });
+    }
+    return { events };
+  } catch {
+    return { events: [] };
+  }
 }
 
 /** The slice of `Performance` this module reads, so a test can hand in one. */
@@ -270,6 +334,8 @@ export interface CollectDeps {
   migrationInfo?: () => string;
   /** Overrides the shell bridge's legacy read-cache purge status; a test states it instead. */
   purgeInfo?: () => string;
+  /** Overrides the shell bridge's session diagnostic trail; a test states it instead. */
+  sessionInfo?: () => string;
 }
 
 /**
@@ -331,6 +397,14 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
   } catch {
     rawPurge = null;
   }
+  let rawSession: string | null;
+  try {
+    rawSession = deps.sessionInfo
+      ? deps.sessionInfo()
+      : ((globalThis as { RoyShellAuth?: ShellAuthBridge }).RoyShellAuth?.diagnostics?.() ?? null);
+  } catch {
+    rawSession = null;
+  }
 
   return {
     collectedAt: now(),
@@ -362,5 +436,6 @@ export async function collectDiagnostics(deps: CollectDeps = {}): Promise<Diagno
     readCachePurge: rawPurge
       ? parseReadCachePurgeState(rawPurge)
       : { ...EMPTY_READ_CACHE_PURGE_STATE },
+    session: readSessionFacts(rawSession),
   };
 }

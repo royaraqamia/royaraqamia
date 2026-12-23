@@ -258,7 +258,11 @@ function callNative(
   return new Promise<NativeAuthResult>((resolve) => {
     caches.set(id, (raw) => {
       const result = parseResult(raw);
-      if (result.state.signedIn || result.ok) publish(result.state);
+      // A failed restore can carry an expired snapshot (reason `unreachable`);
+      // that is not a live session and must not paint the document as online.
+      // Only a successful operation publishes signed-in state, while a refusal
+      // or sign-out clears the cached state.
+      if (result.ok) publish(result.state);
       else if (result.reason === 'refused' || result.reason === 'signed-out') {
         publish({ ...EMPTY_NATIVE_AUTH_STATE });
       }

@@ -4,17 +4,11 @@ import android.content.Context
 import com.royaraqamia.app.api.ApiClient
 import com.royaraqamia.app.net.Connectivity
 import com.royaraqamia.app.quran.QuranWriteTransport
-import com.royaraqamia.app.session.AndroidDocumentCookies
-import com.royaraqamia.app.session.DocumentForeground
-import com.royaraqamia.app.session.DocumentSessionCookie
-import com.royaraqamia.app.session.EncryptedTokenStore
+import com.royaraqamia.app.session.NativeAuthProvider
 import com.royaraqamia.app.session.Session
 import com.royaraqamia.app.session.SessionKeyStore
-import com.royaraqamia.app.session.SharedPreferencesStorage
 import com.royaraqamia.app.session.SignInOutcome
 import com.royaraqamia.app.session.SupabasePasswordGrant
-import com.royaraqamia.app.session.SupabaseTokenRefresher
-import com.royaraqamia.app.store.PreferencesIdentityStorage
 import com.royaraqamia.app.store.blogpress.BlogpressWriteTransport
 import com.royaraqamia.app.store.chats.ChatsWriteTransport
 import com.royaraqamia.app.store.flashcards.FlashcardsWriteTransport
@@ -51,7 +45,7 @@ class AppGraph private constructor(
         get() = session.signedIn
 
     /** Restores a stored refresh token; nothing else belongs on the launch path. */
-    suspend fun start(): Boolean = session.start()
+    suspend fun start(): Boolean = session.start(caller = "graph")
 
     /**
      * One drain of every product's queue, for a launch or a radio that came back
@@ -108,13 +102,13 @@ class AppGraph private constructor(
     /** Signs in with a password grant, for the debug outbox drill. */
     suspend fun signIn(email: String, password: String): SignInOutcome {
         val outcome = grant.signIn(email, password)
-        if (outcome is SignInOutcome.SignedIn) session.signIn(outcome.pair)
+        if (outcome is SignInOutcome.SignedIn) session.signIn(outcome.pair, caller = "debug-drill")
         return outcome
     }
 
     /** Ends the session and forgets its identity pointer (#948). */
     suspend fun signOut() {
-        session.signOut()
+        session.signOut(caller = "debug-drill")
     }
 
     /** Releases this graph; a worker builds one per run. */
@@ -122,29 +116,11 @@ class AppGraph private constructor(
 
     companion object {
         fun create(context: Context, siteUrl: String, authUrl: String, anonKey: String): AppGraph {
-            val holder = SessionKeyStore.holder(context)
-            val sensitiveCache = SessionKeyStore.cache(context)
-            val store =
-                EncryptedTokenStore(
-                    SharedPreferencesStorage(context),
-                    holder,
-                    onUnreadable = { sensitiveCache.clearAll() },
-                )
-            val documentCookies =
-                AndroidDocumentCookies(
-                    origin = siteUrl,
-                    storageKey = DocumentSessionCookie.storageKey(authUrl),
-                )
-            val session =
-                Session(
-                    store = store,
-                    refresher = SupabaseTokenRefresher(authUrl, anonKey),
-                    identities = PreferencesIdentityStorage(context),
-                    document = documentCookies,
-                    documentVisible = { DocumentForeground.visible() },
-                    readCache = sensitiveCache,
-                    localStore = SessionKeyStore.localStore(context),
-                )
+            // One coordinator per process: the worker and the shell's
+            // graph share the same in-memory session as the WebView bridge, so
+            // a background drain sees the identity a foreground restore adopted
+            // and cannot rotate the refresh chain behind it.
+            val session = NativeAuthProvider.session(context)
             val client = ApiClient(siteUrl, session)
 
             val signedIn = { session.signedIn }

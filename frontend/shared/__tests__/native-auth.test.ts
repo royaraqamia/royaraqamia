@@ -184,6 +184,42 @@ describe('the native auth seam', () => {
     expect(cachedNativeAuthState().accessToken).toBe('access-1');
   });
 
+  it('does not publish an expired snapshot when restore reports it unreachable', async () => {
+    installBridge(() => ({
+      ok: false,
+      reason: 'unreachable',
+      state: { signedIn: false, accessToken: null, expiresAt: 0, generation: 0, userId: null },
+    }));
+    const seen: string[] = [];
+    subscribeToNativeAuth((state) => seen.push(state.userId ?? 'none'));
+
+    const result = await nativeAuthRestore();
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toBe('unreachable');
+    expect(nativeAuthAccessToken()).toBeNull();
+    expect(cachedNativeAuthState().signedIn).toBe(false);
+    expect(seen).toEqual([]);
+  });
+
+  it('accepts a fresh session pushed by the native coordinator', async () => {
+    const bridge = installBridge(() => ({ ok: true, state: { signedIn: false } }));
+    const seen: string[] = [];
+    subscribeToNativeAuth((state) => seen.push(state.userId ?? 'none'));
+    await nativeAuthRestore();
+    bridge.setState(SIGNED_IN_STATE);
+
+    (
+      globalThis as {
+        __royaAuthStateChanged?: (raw: string) => void;
+      }
+    ).__royaAuthStateChanged?.(JSON.stringify(SIGNED_IN_STATE));
+
+    expect(nativeAuthAccessToken()).toBe('access-1');
+    expect(cachedNativeAuthState().userId).toBe('u-1');
+    expect(seen).toEqual(['u-1']);
+  });
+
   it('does not let a malformed callback throw', async () => {
     installBridge(() => 'not json');
 

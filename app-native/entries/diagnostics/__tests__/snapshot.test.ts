@@ -6,6 +6,7 @@ import {
   readLaunchFacts,
   readMarks,
   readNavigationOrigins,
+  readSessionFacts,
 } from '../snapshot';
 
 describe('readLaunchFacts', () => {
@@ -103,6 +104,53 @@ describe('readBundleFacts', () => {
   });
 });
 
+describe('readSessionFacts', () => {
+  it('keeps valid coordinator events and drops malformed or extra fields', () => {
+    expect(
+      readSessionFacts(
+        JSON.stringify([
+          {
+            at: 1_000,
+            operation: 'restore',
+            caller: 'shell-launch',
+            result: 'refreshed',
+            source: 'network',
+            network: true,
+            durationMs: 42.4,
+            powerSave: true,
+            liveDocumentOwner: false,
+            detail: 'offline · snapshot',
+            accessToken: 'must-not-cross',
+          },
+          { operation: 'bad' },
+          null,
+        ])
+      )
+    ).toEqual({
+      events: [
+        {
+          at: 1_000,
+          operation: 'restore',
+          caller: 'shell-launch',
+          result: 'refreshed',
+          source: 'network',
+          network: true,
+          durationMs: 42,
+          powerSave: true,
+          liveDocumentOwner: false,
+          detail: 'offline · snapshot',
+        },
+      ],
+    });
+  });
+
+  it('reports no events when the bridge is absent or the payload is not JSON', () => {
+    expect(readSessionFacts(null)).toEqual({ events: [] });
+    expect(readSessionFacts('{bad json')).toEqual({ events: [] });
+    expect(readSessionFacts(JSON.stringify({ events: [] }))).toEqual({ events: [] });
+  });
+});
+
 describe('collectDiagnostics migration facts', () => {
   it('carries the shell’s migration status into the snapshot (#2514)', async () => {
     const snapshot = await collectDiagnostics({
@@ -120,7 +168,37 @@ describe('collectDiagnostics migration facts', () => {
           completedAt: 1_800_000,
           error: null,
         }),
+      sessionInfo: () =>
+        JSON.stringify([
+          {
+            at: 1_000,
+            operation: 'restore',
+            caller: 'bridge',
+            result: 'fresh',
+            source: 'memory',
+            network: false,
+            durationMs: 1,
+            powerSave: false,
+            liveDocumentOwner: false,
+            detail: null,
+          },
+        ]),
     });
+
+    expect(snapshot.session.events).toEqual([
+      {
+        at: 1_000,
+        operation: 'restore',
+        caller: 'bridge',
+        result: 'fresh',
+        source: 'memory',
+        network: false,
+        durationMs: 1,
+        powerSave: false,
+        liveDocumentOwner: false,
+        detail: null,
+      },
+    ]);
 
     expect(snapshot.migration).toEqual({
       phase: 'done',

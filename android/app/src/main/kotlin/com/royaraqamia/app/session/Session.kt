@@ -3,6 +3,7 @@ package com.royaraqamia.app.session
 import com.royaraqamia.app.store.Identity
 import com.royaraqamia.app.store.IdentityStorage
 import com.royaraqamia.app.store.local.EncryptedLocalStore
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.Json
@@ -30,52 +31,48 @@ data class TokenPair(
 )
 
 /**
- * The signed-in state (#501): an access token in memory, a refresh token sealed
- * at rest, and one refresh however many requests ask for it at once.
+ * The app's one process-scoped session coordinator (#501, #1194).
  *
- * Three rules, each of which exists because of a failure it prevents:
+ * Every caller — the shell launcher, the WebView auth bridge, the context's
+ * outbox, the background worker and the native HTTP client — resolves the same
+ * instance. That is the invariant the first-open bug broke: two callers asked
+ * separately, one adopted the session and the next one spent a refresh attempt
+ * against the foreground gate and returned `Unreachable` while a valid snapshot
+ * existed.
  *
- * 1. **The access token is memory only.** A restart loses it; [start] gets a new
- *    one from the stored refresh token, which is why a kill does not sign the
- *    user out. A copy on disk would only widen the window a lost phone gives an
- *    attacker, and buy nothing the refresh token does not already do.
- * 2. **A refresh is single-flight.** Four screens opening at once after a
- *    rotation each send an expired token, so all four are answered 401 at the
- *    same moment. Refreshing per request would spend four refresh tokens — and
- *    because the server rotates them single-use, three of those would be a
- *    refusal. [renew] takes the generation the request was sent under: whoever
- *    gets the lock first refreshes, everyone else sees a newer generation and is
- *    told to retry with the token that already exists.
- * 3. **A refused refresh signs out; an unanswered one does not.** The server
- *    saying this token is not valid any more is a dead end — keeping it, or
- *    retrying it, is a loop the user cannot escape — so the store is cleared and
- *    the next launch is a sign-in screen. A refresh that never reached an answer
- *    (no radio, a timeout, a 5xx) says nothing about the token, so the session
- *    keeps it and the request simply fails as [com.royaraqamia.app.contracts.ApiError.Network].
+ * Four rules hold the coordinator together:
  *
- * **It also answers "whose rows are these"** (#768): the identity a Local Store
- * opens under, remembered on disk so a launch with the radio off opens the right
- * store before any refresh can answer. That remembered value is what
- * [storeIdentity] returns, and a sign-out forgets it while leaving the rows on
- * disk (ADR-0027).
+ * 1. **One coordinator per process, one lock for the whole operation.** [restore],
+ *    [start] and [renew] hold [mutex] across adoption, expiry check and network
+ *    renewal. A concurrent caller waits and then sees the fresh snapshot instead
+ *    of starting a second refresh against a single-use token.
+ * 2. **The access token is memory only.** A restart loses it; [restore] reads
+ *    the document's jar or the sealed refresh token and renews once.
+ * 3. **Expiry is checked before an adoption counts as success.** A cookie that
+ *    is already expired is adopted so its identity and refresh token are known,
+ *    then renewed under the same lock. `start()` returning true means the token
+ *    is usable, not merely present.
+ * 4. **The page owns the chain only on the live origin.** On the bundled
+ *    document `https://localhost` there is no page-side cookie client; native is
+ *    the only refresher, so [livePageOwnsRefresh] is false there. On a live
+ *    origin crossing the page owns rotation while visible and native waits.
  *
- * **And since #1194 it is the same session the document holds.** The site signs
- * in and stores the session in `@supabase/ssr`'s cookie; [syncFromDocument]
- * adopts it, and a rotation the app performs is written back into that jar, so
- * the two clients cannot drift into two sessions. The chain is rotated by
- * exactly one client at a time: [renew] reads the jar first (a newer session
- * there wins, no request spent) and refuses to rotate while a page is in front
- * ([DocumentForeground]).
+ * A refused refresh signs out; an unanswered one keeps the snapshot and the
+ * sealed token. Diagnostics record each attempt without tokens or identity.
  */
 class Session(
     private val store: TokenStore,
     private val refresher: TokenRefresher,
     private val identities: IdentityStorage,
     private val document: DocumentCookies? = null,
-    private val documentVisible: () -> Boolean = { false },
+    /** Whether a live-origin page in front owns the refresh chain (#1194). */
+    private val livePageOwnsRefresh: () -> Boolean = { false },
     private val readCache: SensitiveReadCache? = null,
     private val pendingStore: TokenStore? = null,
     private val localStore: EncryptedLocalStore? = null,
+    private val online: () -> Boolean = { true },
+    private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
+    private val diagnostics: SessionDiagnostics? = null,
 ) {
     /** What a request sends, and the generation it was sent under. */
     data class Attempt(val accessToken: String, val generation: Int)
@@ -103,6 +100,7 @@ class Session(
     }
 
     private val mutex = Mutex()
+    private val stateListeners = CopyOnWriteArrayList<(Snapshot?) -> Unit>()
 
     @Volatile
     private var accessToken: String? = null
@@ -149,30 +147,45 @@ class Session(
     fun attempt(): Attempt? = accessToken?.let { Attempt(it, generation) }
 
     /** The current session for a bridge that must not see the refresh token. */
-    fun snapshot(): Snapshot? {
-        val token = accessToken ?: return null
-        val userId = (identity as? Identity.User)?.id ?: return null
-        return Snapshot(token, userId, accessExpiresAt, generation, userJson)
+    fun snapshot(): Snapshot? = snapshotLocked()
+
+    /** Whether the snapshot's access token is still usable without a refresh. */
+    fun isFresh(snapshot: Snapshot): Boolean =
+        snapshot.expiresAt <= 0L || snapshot.expiresAt - nowSeconds() > REFRESH_SKEW_SECONDS
+
+    /** Registers a listener for fresh session changes and sign-outs. */
+    fun addStateListener(listener: (Snapshot?) -> Unit) {
+        stateListeners.addIfAbsent(listener)
     }
 
+    fun removeStateListener(listener: (Snapshot?) -> Unit) {
+        stateListeners.remove(listener)
+    }
+
+    /** The bounded, non-secret session trail for the diagnostics screen. */
+    fun diagnosticsJson(): String = diagnostics?.toJson() ?: "[]"
+
     /** Adopts the pair a sign-in minted, and makes it survive a restart. */
-    suspend fun signIn(pair: TokenPair) {
-        mutex.withLock { adopt(pair, Source.Device) }
+    suspend fun signIn(pair: TokenPair, caller: String = "signIn") {
+        mutex.withLock {
+            val started = System.nanoTime()
+            adopt(pair, Source.Device)
+            record("signIn", caller, "signed-in", "device", false, started)
+        }
     }
 
     /**
-     * The launch path: the document's session if there is one, otherwise a
-     * stored refresh token renewed once.
+     * Restores a usable session for the shell, the bridge or a worker.
      *
-     * The order matters (#1194). The page is what signs in, so a launch that
-     * asked the server first would spend a refresh token the page is about to
-     * rotate itself; reading the shared jar is free, and it is the same session
-     * the member is looking at.
+     * Serialized with every other restore and refresh: a second caller waits and
+     * then sees the fresh snapshot rather than re-entering the refresh path.
      */
-    suspend fun start(): Boolean {
-        if (syncFromDocument()) return true
-        return renew(seenGeneration = generation)
-    }
+    suspend fun restore(caller: String = "restore"): Boolean =
+        mutex.withLock { ensureFreshLocked(caller, "restore") }
+
+    /** The non-auth launch path used by the worker and the debug drill. */
+    suspend fun start(caller: String = "start"): Boolean =
+        mutex.withLock { ensureFreshLocked(caller, "start") }
 
     /**
      * Reads the document's jar and adopts what is newer than what the app holds.
@@ -184,42 +197,12 @@ class Session(
     suspend fun syncFromDocument(): Boolean = mutex.withLock { syncDocumentLocked() }
 
     /**
-     * Renews the access token unless someone else already did.
-     *
-     * [seenGeneration] is what [attempt] handed the caller before it sent its
-     * request. When another caller has refreshed in the meantime, that generation
-     * is stale and this returns `true` without spending the refresh token: the
-     * caller only has to read [attempt] again.
+     * Renews the access token unless someone else already did, for the one 401
+     * a request is allowed. [seenGeneration] is what [attempt] handed the caller
+     * before it sent its request.
      */
-    suspend fun renew(seenGeneration: Int): Boolean = mutex.withLock {
-        if (generation != seenGeneration && accessToken != null) return true
-
-        // The page may have rotated the chain since the request was sent.
-        if (syncDocumentLocked()) return true
-
-        val refreshToken = store.read() ?: return false
-
-        // One chain, one writer at a time: while a page is in front it is the
-        // page's turn, and a rotation here would spend the token it is holding.
-        if (documentVisible()) return false
-
-        when (val outcome = refresher.refresh(refreshToken)) {
-            is RefreshOutcome.Renewed -> {
-                adopt(outcome.pair, Source.Device)
-                true
-            }
-            // The server said this token is spent. Keeping it would only ask the
-            // same question again on the next request, and the page's copy of the
-            // same chain is spent too.
-            RefreshOutcome.Refused -> {
-                signOutLocked()
-                false
-            }
-            // The question was never answered. The token may still be good, so a
-            // failed refresh on a dead network must not sign anyone out.
-            is RefreshOutcome.Unreachable -> false
-        }
-    }
+    suspend fun renew(seenGeneration: Int, caller: String = "api"): Boolean =
+        mutex.withLock { renewLocked(seenGeneration, caller) }
 
     /**
      * Drops the session. The rows the account owns stay on the device, unlinked
@@ -231,8 +214,158 @@ class Session(
      * app performed has to be the site's sign-out too, or the next
      * [syncFromDocument] would sign the member straight back in.
      */
-    suspend fun signOut() {
-        mutex.withLock { signOutLocked() }
+    suspend fun signOut(caller: String = "signOut") {
+        mutex.withLock {
+            val started = System.nanoTime()
+            signOutLocked()
+            record("signOut", caller, "signed-out", "store", false, started)
+        }
+    }
+
+    private suspend fun ensureFreshLocked(caller: String, operation: String): Boolean {
+        val started = System.nanoTime()
+        val adopted = syncDocumentLocked()
+        val current = snapshotLocked()
+        val source = if (adopted) "cookie" else "memory"
+
+        if (current != null && isFresh(current)) {
+            record(operation, caller, if (adopted) "adopted" else "fresh", source, false, started)
+            return true
+        }
+        if (livePageOwnsRefresh()) {
+            record(
+                operation,
+                caller,
+                if (current == null) "signed-out" else "blocked",
+                source,
+                false,
+                started,
+                detail = "live-page-owns-refresh",
+            )
+            return false
+        }
+        val refreshToken = store.read()
+        if (refreshToken == null) {
+            record(
+                operation,
+                caller,
+                if (current == null) "signed-out" else "cached",
+                "store",
+                false,
+                started,
+                detail = "no-refresh-token",
+            )
+            return false
+        }
+        if (!online()) {
+            record(
+                operation,
+                caller,
+                "unreachable",
+                "store",
+                false,
+                started,
+                detail = if (current == null) "offline" else "offline · snapshot",
+            )
+            return false
+        }
+        return when (val outcome = refresher.refresh(refreshToken)) {
+            is RefreshOutcome.Renewed -> {
+                adopt(outcome.pair, Source.Device)
+                record(operation, caller, "refreshed", "network", true, started)
+                true
+            }
+            RefreshOutcome.Refused -> {
+                signOutLocked()
+                record(operation, caller, "refused", "network", true, started)
+                false
+            }
+            is RefreshOutcome.Unreachable -> {
+                record(
+                    operation,
+                    caller,
+                    "unreachable",
+                    "network",
+                    true,
+                    started,
+                    detail = listOfNotNull(outcome.detail, if (current != null) "snapshot" else null)
+                        .joinToString(" · "),
+                )
+                false
+            }
+        }
+    }
+
+    private suspend fun renewLocked(seenGeneration: Int, caller: String): Boolean {
+        val started = System.nanoTime()
+        if (generation != seenGeneration && accessToken != null) {
+            record("refresh", caller, "reused", "memory", false, started, detail = "generation-changed")
+            return true
+        }
+
+        // The document may have rotated the chain since the request was sent.
+        val adopted = syncDocumentLocked()
+        val current = snapshotLocked()
+        if (adopted && current != null && isFresh(current)) {
+            record("refresh", caller, "adopted", "cookie", false, started)
+            return true
+        }
+
+        // One chain, one writer at a time: while a live page is in front it owns
+        // the chain, and a rotation here would spend the token it is holding.
+        // The bundled document has no page-side cookie client, so it never
+        // takes the ownership flag.
+        if (livePageOwnsRefresh()) {
+            record(
+                "refresh",
+                caller,
+                if (current == null) "signed-out" else "blocked",
+                if (adopted) "cookie" else "memory",
+                false,
+                started,
+                detail = "live-page-owns-refresh",
+            )
+            return false
+        }
+
+        val refreshToken = store.read()
+        if (refreshToken == null) {
+            record("refresh", caller, "signed-out", "store", false, started, detail = "no-refresh-token")
+            return false
+        }
+        if (!online()) {
+            record("refresh", caller, "unreachable", "store", false, started, detail = "offline")
+            return false
+        }
+        return when (val outcome = refresher.refresh(refreshToken)) {
+            is RefreshOutcome.Renewed -> {
+                adopt(outcome.pair, Source.Device)
+                record("refresh", caller, "refreshed", "network", true, started)
+                true
+            }
+            // The server said this token is spent. Keeping it would only ask the
+            // same question again on the next request, and the page's copy of the
+            // same chain is spent too.
+            RefreshOutcome.Refused -> {
+                signOutLocked()
+                record("refresh", caller, "refused", "network", true, started)
+                false
+            }
+            // The question was never answered. The token may still be good, so a
+            // failed refresh on a dead network must not sign anyone out.
+            is RefreshOutcome.Unreachable -> {
+                record(
+                    "refresh",
+                    caller,
+                    "unreachable",
+                    "network",
+                    true,
+                    started,
+                    detail = outcome.detail,
+                )
+                false
+            }
+        }
     }
 
     /**
@@ -265,6 +398,7 @@ class Session(
         generation += 1
 
         if (source == Source.Device) publish(pair)
+        publishStateLocked()
     }
 
     /** Writes a session the app minted into the jar, so the page starts signed in. */
@@ -326,5 +460,52 @@ class Session(
         identities.clear()
         generation += 1
         document?.clear()
+        publishStateLocked()
+    }
+
+    private fun snapshotLocked(): Snapshot? {
+        val token = accessToken ?: return null
+        val userId = (identity as? Identity.User)?.id ?: return null
+        return Snapshot(token, userId, accessExpiresAt, generation, userJson)
+    }
+
+    /**
+     * Reports only usable session states. An expired cookie adopted on the way to
+     * a refresh is not a live session yet; publishing it would paint the page as
+     * online before the server has renewed the token.
+     */
+    private fun publishStateLocked() {
+        val current = snapshotLocked()
+        if (current != null && !isFresh(current)) return
+        for (listener in stateListeners) {
+            runCatching { listener(current) }
+        }
+    }
+
+    private fun record(
+        operation: String,
+        caller: String,
+        result: String,
+        source: String,
+        network: Boolean,
+        startedNanos: Long,
+        detail: String? = null,
+    ) {
+        val elapsedMs = ((System.nanoTime() - startedNanos) / 1_000_000L).coerceAtLeast(0)
+        diagnostics?.record(
+            operation = operation,
+            caller = caller,
+            result = result,
+            source = source,
+            network = network,
+            durationMs = elapsedMs,
+            liveDocumentOwner = livePageOwnsRefresh(),
+            detail = detail,
+        )
+    }
+
+    companion object {
+        /** Refresh a minute before the JWT's own expiry, matching the page's margin. */
+        const val REFRESH_SKEW_SECONDS = 60L
     }
 }

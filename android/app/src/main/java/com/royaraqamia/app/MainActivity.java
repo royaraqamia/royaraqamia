@@ -112,6 +112,9 @@ public class MainActivity extends BridgeActivity {
      */
     private volatile boolean bundledOriginActive;
 
+    /** Whether this document activity is resumed, for the session-owned decision. */
+    private volatile boolean pageResumed;
+
     /** The manifest the APK was built with, read lazily for the deep-link split (#2508). */
     @Nullable
     private BundledRoutes bundledRoutes;
@@ -161,6 +164,7 @@ public class MainActivity extends BridgeActivity {
         // migration page goes first); navigation callbacks update this before
         // any later origin change.
         bundledOriginActive = migrationTarget == null;
+        syncDocumentForeground();
         final boolean[] stopInitialLoad = { migrationTarget != null };
         if (migrationTarget != null) {
             bridgeBuilder.addWebViewListener(
@@ -384,6 +388,7 @@ public class MainActivity extends BridgeActivity {
                     // so Back from a remote crossing lands where the member was (ADR-0287).
                     if (url == null || !isOwnDocument(url)) return;
                     bundledOriginActive = isBundledUrl(url);
+                    syncDocumentForeground();
                     if (isBundledDocument(url) && !url.contains("/unavailable.html")) {
                         lastBundledUrl = url;
                     }
@@ -755,6 +760,7 @@ public class MainActivity extends BridgeActivity {
                 public void onPageCommitVisible(WebView view, String url) {
                     if (url == null || !isOwnDocument(url)) return;
                     bundledOriginActive = isBundledUrl(url);
+                    syncDocumentForeground();
                     NavigationLog.record(MainActivity.this, url);
                     if (isBundledDocument(url) && !url.contains("/unavailable.html")) {
                         lastBundledUrl = url;
@@ -1011,6 +1017,7 @@ public class MainActivity extends BridgeActivity {
 
         boolean bundled = isOwnDocument(url) && isBundledUrl(url);
         bundledOriginActive = bundled;
+        syncDocumentForeground();
 
         if (!isOwnDocument(url)) {
             webView.removeJavascriptInterface(ShellUpdateBridge.NAME);
@@ -1159,11 +1166,21 @@ public class MainActivity extends BridgeActivity {
         super.load();
     }
 
+    /**
+     * The live origin owns the refresh-token chain while it is in front
+     * (#1194). The bundled document does not: it has no page-side cookie
+     * client and asks the native coordinator to renew.
+     */
+    private void syncDocumentForeground() {
+        DocumentForeground.setLivePageInFront(pageResumed && !bundledOriginActive);
+    }
+
     @Override
     public void onDestroy() {
         // A page that is gone is not in front, whatever order `onPause` arrived
         // in (#1194): the shell must be free to rotate the session again.
-        DocumentForeground.set(false);
+        pageResumed = false;
+        syncDocumentForeground();
         if (authBridge != null) {
             authBridge.close();
             authBridge = null;
@@ -1185,14 +1202,15 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * The session's other half (#1194): while this document is in front it owns
-     * the refresh-token chain, and the app must not rotate it behind the page's
-     * back. `ShellActivity` reads the jar on the resume this pause hands it.
+     * The session's other half (#1194): a live-origin page in front owns the
+     * refresh chain, while a bundled document leaves renewal to the native
+     * coordinator.
      */
     @Override
     public void onResume() {
+        pageResumed = true;
+        syncDocumentForeground();
         super.onResume();
-        DocumentForeground.set(true);
         ContentResolver resolver = getContentResolver();
         resolver.registerContentObserver(
             Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, keyboardStateObserver
@@ -1231,7 +1249,8 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onPause() {
-        DocumentForeground.set(false);
+        pageResumed = false;
+        syncDocumentForeground();
         getContentResolver().unregisterContentObserver(keyboardStateObserver);
         super.onPause();
     }

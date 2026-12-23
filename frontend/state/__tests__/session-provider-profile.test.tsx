@@ -201,6 +201,23 @@ describe('the session profile paints from the device', () => {
     expect(screen.getByTestId('unconfirmed')).toHaveTextContent('unconfirmed');
   });
 
+  it('reconciles to live when the native coordinator pushes a session after a failed check', async () => {
+    persistIdentity(userIdentity('u-1'));
+    writeCachedProfile('u-1', cached({ name: 'أحمد' }));
+    mocks.getSession.mockRejectedValue(new Error('offline'));
+
+    renderBoot();
+
+    await waitFor(() => expect(screen.getByTestId('unconfirmed')).toHaveTextContent('unconfirmed'));
+    await waitFor(() => expect(mocks.subscribe).toHaveBeenCalled());
+    const notify = mocks.subscribe.mock.calls.at(-1)?.[0] as (next: Session | null) => void;
+
+    act(() => notify(session('u-1')));
+
+    await waitFor(() => expect(screen.getByTestId('live')).toHaveTextContent('live'));
+    expect(screen.getByTestId('unconfirmed')).toHaveTextContent('confirmed');
+  });
+
   it('keeps every cached account field and the assistant identity offline', async () => {
     persistIdentity(userIdentity('u-1'));
     writeCachedProfile(
