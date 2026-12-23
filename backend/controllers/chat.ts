@@ -35,6 +35,7 @@ import { tailTurnEvents } from '@/backend/services/chat/turn-event-tail';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { ChatAgentTurnRequestSchema } from '@/backend/services/chat/chat-turn-request';
 import { ChatError } from '@/backend/services/chat/chat-service';
+import type { PdfPagePreview } from '@/backend/services/chat/pdf-preview';
 import { OWNED_ITEMS, USAGE_COUNTERS } from '@/shared/contracts/plans';
 import { ASSISTANT_EVENTS } from '@/shared/contracts/plans.constants';
 import {
@@ -742,6 +743,77 @@ export async function getChatAttachmentText(
     },
     { mapError: chatFailure('تعذّر قراءة المستند') }
   );
+}
+
+function pdfPreviewResponse(preview: PdfPagePreview): Response {
+  return new Response(preview.bytes as unknown as BodyInit, {
+    status: 200,
+    headers: {
+      'Content-Type': preview.contentType,
+      'Content-Length': String(preview.bytes.byteLength),
+      'Cache-Control': NO_STORE['Cache-Control'],
+      'X-Content-Type-Options': 'nosniff',
+      'X-Pdf-Pages': String(preview.pages),
+      'X-Pdf-Page': String(preview.page),
+    },
+  });
+}
+
+function pdfPreviewFailure(error: unknown): Response {
+  const status = error instanceof ChatError ? error.status : 500;
+  const message = error instanceof ChatError ? error.message : 'تعذّر عرض هذا المستند';
+  return toNextResponse(
+    jsonResult(status, { success: false, error: message }, { headers: NO_STORE })
+  );
+}
+
+/**
+ * One page of a chat PDF as a server-rendered picture. A binary body cannot be
+ * an `HttpResult`, so this uses the streaming seam like the location map:
+ * identity is resolved once, membership is the service's check, and a refusal
+ * is the same JSON envelope every other route answers.
+ */
+export async function getChatAttachmentPreview(
+  identity: SessionIdentity,
+  conversationId: string,
+  attachmentId: string,
+  page: number
+): Promise<Response> {
+  const { userId, supabase } = identity;
+  try {
+    const preview = await createSupabaseChatService(supabase).attachmentPreview(
+      userId,
+      conversationId,
+      attachmentId,
+      page
+    );
+    return pdfPreviewResponse(preview);
+  } catch (error) {
+    return pdfPreviewFailure(error);
+  }
+}
+
+/** The same picture fallback for a generated PDF media descriptor. */
+export async function getChatMediaPreview(
+  identity: SessionIdentity,
+  conversationId: string,
+  storagePath: string,
+  mimeType: string,
+  page: number
+): Promise<Response> {
+  const { userId, supabase } = identity;
+  try {
+    const preview = await createSupabaseChatService(supabase).mediaPreview(
+      userId,
+      conversationId,
+      storagePath,
+      mimeType,
+      page
+    );
+    return pdfPreviewResponse(preview);
+  } catch (error) {
+    return pdfPreviewFailure(error);
+  }
 }
 
 /**

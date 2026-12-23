@@ -51,7 +51,11 @@ import {
   hasNativeFileViewer,
   tryOpenInNativeViewer,
 } from '@/frontend/shared/file-viewer/native-viewer-door';
-import type { FileViewerItem } from '@/shared/contracts/file-viewer';
+import { fileViewerKind, type FileViewerItem } from '@/shared/contracts/file-viewer';
+import {
+  chatAttachmentPreviewUrl,
+  chatMediaPreviewUrl,
+} from '@/frontend/shared/file-viewer/preview-url';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import { chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
@@ -309,6 +313,12 @@ export function AssistantPanel({
           ...(attachment.height ? { height: attachment.height } : {}),
           ...(transcript ? { transcript } : {}),
           resolveUrl: () => attachmentUrl(attachment),
+          ...(fileViewerKind(attachment.mimeType, attachment.fileName) === 'pdf'
+            ? {
+                resolvePreviewUrl: (page: number) =>
+                  chatAttachmentPreviewUrl(message.conversationId, attachment.id, page),
+              }
+            : {}),
           resolveDownloadUrl: () => attachmentUrl(attachment, { download: true }),
         });
       }
@@ -344,6 +354,14 @@ export function AssistantPanel({
           : {}),
         ...(media.transcript ? { transcript: media.transcript } : {}),
         resolveUrl: () => mediaUrl(media),
+        ...(fileViewerKind(media.mimeType, chatMediaFileName(media)) === 'pdf' &&
+        location.conversationId &&
+        location.path
+          ? {
+              resolvePreviewUrl: (page: number) =>
+                chatMediaPreviewUrl(location.conversationId!, location.path!, media.mimeType, page),
+            }
+          : {}),
         resolveDownloadUrl: () => mediaDownloadUrl(media),
       });
     }

@@ -77,6 +77,10 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   transpilePackages: ['motion'],
+  // The server-rendered PDF fallback loads this native canvas through a dynamic
+  // import; keep it out of the webpack bundle so it resolves its platform
+  // binary from node_modules at runtime, the same way sharp does.
+  serverExternalPackages: ['@napi-rs/canvas'],
   experimental: {
     // Every client navigation/prefetch that misses this cache is a full RSC
     // function invocation. On Hobby the Fluid Active CPU budget (4h/month) is

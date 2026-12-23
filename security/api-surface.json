@@ -361,6 +361,13 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/chats/[id]/attachments/[attachmentId]/preview/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/chats/[id]/attachments/[attachmentId]/route.ts": {
       "who": "member",
       "whoAt": "backend/transport/route.ts",
@@ -544,6 +551,13 @@
       "telemetry": "none"
     },
     "app/api/chats/locations/map/route.ts": {
+      "who": "member",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
+    "app/api/chats/media/preview/route.ts": {
       "who": "member",
       "whoAt": "backend/transport/route.ts",
       "limiter": "none",

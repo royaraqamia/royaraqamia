@@ -45,7 +45,11 @@ import {
   hasNativeFileViewer,
   tryOpenInNativeViewer,
 } from '@/frontend/shared/file-viewer/native-viewer-door';
-import type { FileViewerItem } from '@/shared/contracts/file-viewer';
+import { fileViewerKind, type FileViewerItem } from '@/shared/contracts/file-viewer';
+import {
+  chatAttachmentPreviewUrl,
+  chatMediaPreviewUrl,
+} from '@/frontend/shared/file-viewer/preview-url';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
@@ -359,6 +363,12 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         ...(attachment.height ? { height: attachment.height } : {}),
         ...(transcript ? { transcript } : {}),
         resolveUrl: () => attachmentUrl(attachment),
+        ...(fileViewerKind(attachment.mimeType, attachment.fileName) === 'pdf'
+          ? {
+              resolvePreviewUrl: (page: number) =>
+                chatAttachmentPreviewUrl(conversationId, attachment.id, page),
+            }
+          : {}),
         resolveDownloadUrl: () => attachmentUrl(attachment, { download: true }),
       });
     }
@@ -395,6 +405,14 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
           : {}),
         ...(item.transcript ? { transcript: item.transcript } : {}),
         resolveUrl: () => mediaUrl(item),
+        ...(fileViewerKind(item.mimeType, chatMediaFileName(item)) === 'pdf' &&
+        location.conversationId &&
+        location.path
+          ? {
+              resolvePreviewUrl: (page: number) =>
+                chatMediaPreviewUrl(location.conversationId!, location.path!, item.mimeType, page),
+            }
+          : {}),
         resolveDownloadUrl: () => mediaDownloadUrl(item),
       });
     }

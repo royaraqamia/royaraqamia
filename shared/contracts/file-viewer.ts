@@ -67,6 +67,12 @@ export interface FileViewerItem {
   createdAt?: string | null;
   resolveUrl: () => Promise<string | null>;
   /**
+   * A server-rendered page picture for a PDF (`page` is 1-based), when the
+   * surface can reach one. The PDF reader uses it when a page cannot be drawn
+   * or when the member switches to the page-picture fallback.
+   */
+  resolvePreviewUrl?: (page: number) => string | null;
+  /**
    * The attachment-disposition URL for an explicit save. Absent when the
    * surface's `onDownload` owns the save; otherwise the viewer falls back to
    * `resolveUrl` and a browser download anchor.
