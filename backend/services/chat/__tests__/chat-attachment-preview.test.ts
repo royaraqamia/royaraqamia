@@ -5,6 +5,7 @@ import type { ChatRepository } from '@/backend/repositories/chat/chat-repository
 
 const previewer = vi.hoisted(() => ({
   renderPdfPagePreview: vi.fn(),
+  PDF_PREVIEW_CACHE_PAGES_MAX: 50,
   PdfPreviewError: class PdfPreviewError extends Error {
     constructor(readonly reason: string) {
       super(reason);
@@ -40,7 +41,16 @@ const record = (mimeType = 'application/pdf') => ({
   byteSize: 512,
 });
 
-function serviceFor(mimeType = 'application/pdf', bytes: Uint8Array | null = new Uint8Array([1])) {
+function serviceFor(
+  mimeType = 'application/pdf',
+  bytes: Uint8Array | null = new Uint8Array([1]),
+  views?: {
+    readPage: ReturnType<typeof vi.fn>;
+    readPageCount: ReturnType<typeof vi.fn>;
+    writePage: ReturnType<typeof vi.fn>;
+    writePageCount: ReturnType<typeof vi.fn>;
+  }
+) {
   const download = vi.fn(async () => bytes);
   const repository = {
     findParticipants: vi.fn(async () => [
@@ -55,7 +65,10 @@ function serviceFor(mimeType = 'application/pdf', bytes: Uint8Array | null = new
     ]),
     findAttachmentInConversation: vi.fn(async () => record(mimeType)),
   } as unknown as ChatRepository;
-  const deps = { attachments: { download } } as unknown as ChatServiceDeps;
+  const deps = {
+    attachments: { download },
+    ...(views ? { pdfViews: views } : {}),
+  } as unknown as ChatServiceDeps;
   return { service: new ChatService(repository, deps), download };
 }
 
@@ -69,7 +82,7 @@ describe('ChatService PDF previews', () => {
     await expect(service.attachmentPreview(me, 'c-1', 'a-1', 1)).resolves.toEqual(preview);
     expect(documents.withDocumentSlot).toHaveBeenCalledOnce();
     expect(download).toHaveBeenCalledWith('c-1/u-1/report.pdf');
-    expect(previewer.renderPdfPagePreview).toHaveBeenCalledWith(expect.any(Uint8Array), 1);
+    expect(previewer.renderPdfPagePreview).toHaveBeenCalledWith(expect.any(Uint8Array), 1, 0);
   });
 
   it('refuses a non-PDF attachment before downloading it', async () => {
@@ -133,5 +146,43 @@ describe('ChatService PDF previews', () => {
     await expect(service.attachmentPreview(me, 'c-1', 'a-1', 1)).rejects.toMatchObject({
       status: 503,
     });
+  });
+
+  it('serves a cached page without downloading or rendering the source', async () => {
+    const views = {
+      readPage: vi.fn(async () => new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
+      readPageCount: vi.fn(async () => 4),
+      writePage: vi.fn(async () => true),
+      writePageCount: vi.fn(async () => true),
+    };
+    const { service, download } = serviceFor('application/pdf', new Uint8Array([1]), views);
+
+    await expect(service.attachmentPreview(me, 'c-1', 'a-1', 2, 90)).resolves.toEqual({
+      bytes: new Uint8Array([0x89, 0x50, 0x4e, 0x47]),
+      contentType: 'image/png',
+      page: 2,
+      pages: 4,
+    });
+    expect(views.readPage).toHaveBeenCalledWith('c-1/u-1/report.pdf', 2, 90);
+    expect(download).not.toHaveBeenCalled();
+    expect(previewer.renderPdfPagePreview).not.toHaveBeenCalled();
+  });
+
+  it('writes a rendered page and its page count into the view cache', async () => {
+    const views = {
+      readPage: vi.fn(async () => null),
+      readPageCount: vi.fn(async () => null),
+      writePage: vi.fn(async () => true),
+      writePageCount: vi.fn(async () => true),
+    };
+    const { service } = serviceFor('application/pdf', new Uint8Array([1]), views);
+    previewer.renderPdfPagePreview.mockResolvedValue({ ...preview, pages: 2 });
+
+    await expect(service.attachmentPreview(me, 'c-1', 'a-1', 1, 180)).resolves.toEqual({
+      ...preview,
+      pages: 2,
+    });
+    expect(views.writePage).toHaveBeenCalledWith('c-1/u-1/report.pdf', 1, 180, preview.bytes);
+    expect(views.writePageCount).toHaveBeenCalledWith('c-1/u-1/report.pdf', 2);
   });
 });

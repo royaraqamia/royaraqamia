@@ -39,6 +39,19 @@ describe('orphanedAttachmentPaths', () => {
   it('keeps an object storage gave no timestamp for', () => {
     expect(orphanedAttachmentPaths([object('c-1/u-9/a.pdf', null)], new Set(), now)).toEqual([]);
   });
+
+  it('keeps derived PDF page and meta objects while their original attachment is referenced', () => {
+    const original = 'c-1/u-1/a.pdf';
+    const derived = [
+      object(`${original}.view-p1-r0.png`, old),
+      object(`${original}.view-p2-r90.png`, old),
+      object(`${original}.view.json`, old),
+    ];
+    expect(orphanedAttachmentPaths(derived, new Set([original]), now)).toEqual([]);
+    expect(orphanedAttachmentPaths(derived, new Set(), now)).toEqual(
+      derived.map((entry) => entry.path)
+    );
+  });
 });
 
 /**

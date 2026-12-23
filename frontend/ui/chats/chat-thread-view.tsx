@@ -365,8 +365,8 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         resolveUrl: () => attachmentUrl(attachment),
         ...(fileViewerKind(attachment.mimeType, attachment.fileName) === 'pdf'
           ? {
-              resolvePreviewUrl: (page: number) =>
-                chatAttachmentPreviewUrl(conversationId, attachment.id, page),
+              resolvePreviewUrl: (page: number, rotation?: number) =>
+                chatAttachmentPreviewUrl(conversationId, attachment.id, page, rotation),
             }
           : {}),
         resolveDownloadUrl: () => attachmentUrl(attachment, { download: true }),
@@ -409,8 +409,14 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         location.conversationId &&
         location.path
           ? {
-              resolvePreviewUrl: (page: number) =>
-                chatMediaPreviewUrl(location.conversationId!, location.path!, item.mimeType, page),
+              resolvePreviewUrl: (page: number, rotation?: number) =>
+                chatMediaPreviewUrl(
+                  location.conversationId!,
+                  location.path!,
+                  item.mimeType,
+                  page,
+                  rotation
+                ),
             }
           : {}),
         resolveDownloadUrl: () => mediaDownloadUrl(item),

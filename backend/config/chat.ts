@@ -49,6 +49,11 @@ import {
 import { createVisualRender } from '@/backend/services/chat/visual-render';
 import { openAgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import { createChatAttachmentStorage } from '@/backend/repositories/chat/chat-attachment-storage';
+import { createChatPdfBackfillRepository } from '@/backend/repositories/chat/chat-pdf-backfill-repository';
+import {
+  createChatPdfViewStorage,
+  type ChatPdfViewStorage,
+} from '@/backend/repositories/chat/chat-pdf-view-storage';
 import { createChatLocationProvider } from '@/backend/services/chat/chat-location';
 import { createChatAttachmentSweepRepository } from '@/backend/repositories/chat/chat-attachment-sweep-repository';
 import { createChatThreadSweepRepository } from '@/backend/repositories/chat/chat-thread-sweep-repository';
@@ -71,6 +76,7 @@ import {
 } from '@/backend/services/chat/chat-agent-service';
 import { ChatAttachmentSweepService } from '@/backend/services/chat/chat-attachment-sweep';
 import { ChatThreadSweepService } from '@/backend/services/chat/chat-thread-sweep';
+import { PdfPreviewBackfillService } from '@/backend/services/chat/pdf-preview-backfill';
 import { attachAppNames } from '@/backend/services/chat/chat-app-tools';
 import { appToolParts } from '@/shared/contracts/chat-agent-actions';
 import {
@@ -167,6 +173,8 @@ export function createSupabaseChatService(
   const users = createPublicUsersRepositoryServer();
 
   const attachments = createChatAttachmentStorage(supabase);
+  let pdfViewStore: ChatPdfViewStorage | null = null;
+  const pdfViews = () => (pdfViewStore ??= createChatPdfViewStorage(getAdminSupabase()));
 
   const blocks = createBlockListRepository(supabase);
 
@@ -186,7 +194,20 @@ export function createSupabaseChatService(
     // peer's file needs the service role (ADR-0113 amendment).
     attachments: {
       ...attachments,
-      remove: (paths) => createChatAttachmentStorage(getAdminSupabase()).remove(paths),
+      remove: async (paths) => {
+        await createChatAttachmentStorage(getAdminSupabase()).remove(paths);
+        await pdfViews()
+          .removeViews(paths)
+          .catch(() => undefined);
+      },
+    },
+    pdfViews: {
+      readPage: (storagePath, page, rotation) => pdfViews().readPage(storagePath, page, rotation),
+      readPageCount: (storagePath) => pdfViews().readPageCount(storagePath),
+      writePage: (storagePath, page, rotation, bytes) =>
+        pdfViews().writePage(storagePath, page, rotation, bytes),
+      writePageCount: (storagePath, pages) => pdfViews().writePageCount(storagePath, pages),
+      removeViews: (storagePaths) => pdfViews().removeViews(storagePaths),
     },
     // A shared point's map and place name (ADR-0267). Null without a key, and
     // the card then names the coordinates rather than offering a broken image.
@@ -292,6 +313,19 @@ export function createSpecialistConnectionsService(): SpecialistConnectionsServi
  */
 export function createChatAttachmentSweepService(): ChatAttachmentSweepService {
   return new ChatAttachmentSweepService(createChatAttachmentSweepRepository(getAdminSupabase()));
+}
+
+/**
+ * The PDF view backfill's wiring: service role because the page pictures are
+ * written into the private view bucket the member cannot write directly.
+ */
+export function createPdfPreviewBackfillService(): PdfPreviewBackfillService {
+  const admin = getAdminSupabase();
+  return new PdfPreviewBackfillService({
+    repository: createChatPdfBackfillRepository(admin),
+    originals: createChatAttachmentStorage(admin),
+    views: createChatPdfViewStorage(admin),
+  });
 }
 
 /**

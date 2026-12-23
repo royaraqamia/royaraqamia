@@ -1032,6 +1032,13 @@
       "body": "none",
       "telemetry": "none"
     },
+    "app/api/cron/pdf-previews/route.ts": {
+      "who": "token",
+      "whoAt": "backend/transport/route.ts",
+      "limiter": "none",
+      "body": "none",
+      "telemetry": "none"
+    },
     "app/api/cron/visual-renders/route.ts": {
       "who": "token",
       "whoAt": "backend/transport/route.ts",

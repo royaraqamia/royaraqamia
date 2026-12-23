@@ -1,6 +1,9 @@
 import * as Sentry from '@sentry/nextjs';
 
-import { createChatAttachmentSweepService } from '@/backend/config/chat';
+import {
+  createChatAttachmentSweepService,
+  createPdfPreviewBackfillService,
+} from '@/backend/config/chat';
 import { isCronAuthorized } from '@/backend/shared/cron-auth';
 import type { BearerIdentity } from '@/backend/transport/authenticated-handler';
 import { NO_STORE } from '@/backend/transport/cache-policy';
@@ -40,6 +43,38 @@ export async function sweepChatAttachments(): Promise<HttpResult> {
       {
         success: false,
         error: error instanceof Error ? error.message : 'تعذّر تنظيف المرفقات',
+      },
+      { headers: NO_STORE }
+    );
+  }
+}
+
+/** The daily PDF view backfill's cron door. */
+export function authenticatePdfPreviewBackfill(headers: Headers): BearerIdentity | null {
+  return isCronAuthorized(headers) ? { userId: 'cron-pdf-previews', userEmail: '' } : null;
+}
+
+export async function backfillPdfPreviews(): Promise<HttpResult> {
+  try {
+    const result = await createPdfPreviewBackfillService().run();
+    if (!result.complete) {
+      Sentry.captureMessage('PDF view backfill stopped before the capacity was filled', {
+        level: 'info',
+        extra: {
+          scanned: result.scanned,
+          cachedFiles: result.cachedFiles,
+          pagesCached: result.pagesCached,
+        },
+      });
+    }
+    return jsonResult(200, { success: true, ...result }, { headers: NO_STORE });
+  } catch (error) {
+    Sentry.captureException(error);
+    return jsonResult(
+      500,
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'تعذّر تجهيز معاينات المستندات',
       },
       { headers: NO_STORE }
     );

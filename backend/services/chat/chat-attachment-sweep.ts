@@ -37,9 +37,20 @@ export interface ChatAttachmentSweepResult {
   rowBytes: number;
 }
 
+/** The derived page/meta path format written beside a PDF attachment. */
+const DERIVED_VIEW = /^(.+)\.view(?:-p\d+-r(?:0|90|180|270)\.png|\.json)$/;
+
+function isReferencedAttachmentPath(path: string, referenced: Set<string>): boolean {
+  if (referenced.has(path)) return true;
+  const original = DERIVED_VIEW.exec(path)?.[1];
+  return Boolean(original && referenced.has(original));
+}
+
 /**
  * Objects no row claims, old enough that an in-flight upload is not one of
- * them. Pure, so the rule is testable without a bucket.
+ * them. A server-rendered PDF view is kept while its original attachment row
+ * exists and becomes an orphan with it. Pure, so the rule is testable without
+ * a bucket.
  */
 export function orphanedAttachmentPaths(
   objects: ChatAttachmentObject[],
@@ -47,7 +58,7 @@ export function orphanedAttachmentPaths(
   nowMs: number
 ): string[] {
   return objects
-    .filter((object) => !referenced.has(object.path))
+    .filter((object) => !isReferencedAttachmentPath(object.path, referenced))
     .filter((object) => {
       const updated = object.updatedAt ? Date.parse(object.updatedAt) : Number.NaN;
       return Number.isFinite(updated) && nowMs - updated >= CHAT_ATTACHMENT_ORPHAN_AGE_MS;

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 
 import { getChatMediaPreview } from '@/backend/controllers/chat';
+import { parsePdfRotation } from '@/backend/services/chat/pdf-preview';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { defineStreamRoute } from '@/backend/transport/route';
 
@@ -18,6 +19,7 @@ export const GET = defineStreamRoute(
       const storagePath = request.nextUrl.searchParams.get('path') ?? '';
       const mimeType = request.nextUrl.searchParams.get('mimeType') ?? '';
       const rawPage = request.nextUrl.searchParams.get('page') ?? '1';
+      const rotation = parsePdfRotation(request.nextUrl.searchParams.get('rotation'));
 
       if (!conversationId || !storagePath || !mimeType) {
         return NextResponse.json(
@@ -25,14 +27,21 @@ export const GET = defineStreamRoute(
           { status: 400, headers: NO_STORE }
         );
       }
-      if (!/^[0-9]{1,3}$/.test(rawPage) || Number(rawPage) < 1) {
+      if (!/^[0-9]{1,3}$/.test(rawPage) || Number(rawPage) < 1 || rotation === null) {
         return NextResponse.json(
           { success: false, error: 'رقم الصفحة غير صالح' },
           { status: 400, headers: NO_STORE }
         );
       }
 
-      return getChatMediaPreview(identity, conversationId, storagePath, mimeType, Number(rawPage));
+      return getChatMediaPreview(
+        identity,
+        conversationId,
+        storagePath,
+        mimeType,
+        Number(rawPage),
+        rotation
+      );
     },
   }
 );

@@ -67,11 +67,11 @@ export interface FileViewerItem {
   createdAt?: string | null;
   resolveUrl: () => Promise<string | null>;
   /**
-   * A server-rendered page picture for a PDF (`page` is 1-based), when the
-   * surface can reach one. The PDF reader uses it when a page cannot be drawn
-   * or when the member switches to the page-picture fallback.
+   * A server-rendered page picture for a PDF (`page` is 1-based, `rotation`
+   * clockwise degrees), when the surface can reach one. The PDF reader starts
+   * on this view when offered and can switch back to the vector document.
    */
-  resolvePreviewUrl?: (page: number) => string | null;
+  resolvePreviewUrl?: (page: number, rotation?: number) => string | null;
   /**
    * The attachment-disposition URL for an explicit save. Absent when the
    * surface's `onDownload` owns the save; otherwise the viewer falls back to

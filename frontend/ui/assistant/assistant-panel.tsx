@@ -315,8 +315,8 @@ export function AssistantPanel({
           resolveUrl: () => attachmentUrl(attachment),
           ...(fileViewerKind(attachment.mimeType, attachment.fileName) === 'pdf'
             ? {
-                resolvePreviewUrl: (page: number) =>
-                  chatAttachmentPreviewUrl(message.conversationId, attachment.id, page),
+                resolvePreviewUrl: (page: number, rotation?: number) =>
+                  chatAttachmentPreviewUrl(message.conversationId, attachment.id, page, rotation),
               }
             : {}),
           resolveDownloadUrl: () => attachmentUrl(attachment, { download: true }),
@@ -358,8 +358,14 @@ export function AssistantPanel({
         location.conversationId &&
         location.path
           ? {
-              resolvePreviewUrl: (page: number) =>
-                chatMediaPreviewUrl(location.conversationId!, location.path!, media.mimeType, page),
+              resolvePreviewUrl: (page: number, rotation?: number) =>
+                chatMediaPreviewUrl(
+                  location.conversationId!,
+                  location.path!,
+                  media.mimeType,
+                  page,
+                  rotation
+                ),
             }
           : {}),
         resolveDownloadUrl: () => mediaDownloadUrl(media),

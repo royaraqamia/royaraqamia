@@ -68,10 +68,13 @@ import {
   withDocumentSlot,
 } from '@/backend/services/chat/document-text';
 import {
+  PDF_PREVIEW_CACHE_PAGES_MAX,
   PdfPreviewError,
   renderPdfPagePreview,
   type PdfPagePreview,
+  type PdfRotation,
 } from '@/backend/services/chat/pdf-preview';
+import type { ChatPdfViewStorage } from '@/backend/repositories/chat/chat-pdf-view-storage';
 import {
   normalizeChatLocation,
   type ChatLocationMap,
@@ -118,6 +121,12 @@ export interface ChatServiceDeps {
   checkRateLimit(key: string, limit: number, windowMs: number): Promise<boolean>;
   /** The bucket the attachments live in: signing and removal only. */
   attachments: ChatAttachmentStorage;
+  /**
+   * Derived page pictures for PDF previews, when the deployment has the private
+   * view bucket. Absent in a bare test or a deployment without the bucket: the
+   * preview still renders on demand, just without the cache.
+   */
+  pdfViews?: ChatPdfViewStorage;
   /**
    * The location card's map and place name (ADR-0267). Absent without a key:
    * the point is still stored, and the card names its coordinates instead.
@@ -1397,7 +1406,8 @@ export class ChatService {
     userId: string,
     conversationId: string,
     attachmentId: string,
-    pageNumber: number
+    pageNumber: number,
+    rotation: PdfRotation = 0
   ): Promise<PdfPagePreview> {
     await this.assertMember(userId, conversationId);
 
@@ -1409,7 +1419,9 @@ export class ChatService {
 
     return this.pdfPagePreview(
       () => this.deps.attachments.download(attachment.storagePath),
-      pageNumber
+      attachment.storagePath,
+      pageNumber,
+      rotation
     );
   }
 
@@ -1422,7 +1434,8 @@ export class ChatService {
     conversationId: string,
     storagePath: string,
     mimeType: string,
-    pageNumber: number
+    pageNumber: number,
+    rotation: PdfRotation = 0
   ): Promise<PdfPagePreview> {
     await this.assertMember(userId, conversationId);
     if (!storagePath.startsWith(`${conversationId}/`)) {
@@ -1432,20 +1445,54 @@ export class ChatService {
       throw new ChatError(415, 'هذا الملف ليس مستنداً');
     }
 
-    return this.pdfPagePreview(() => this.deps.attachments.download(storagePath), pageNumber);
+    return this.pdfPagePreview(
+      () => this.deps.attachments.download(storagePath),
+      storagePath,
+      pageNumber,
+      rotation
+    );
   }
 
   private async pdfPagePreview(
     download: () => Promise<Uint8Array | null>,
-    pageNumber: number
+    storagePath: string,
+    pageNumber: number,
+    rotation: PdfRotation
   ): Promise<PdfPagePreview> {
+    const views = this.deps.pdfViews;
+    const cacheable = Boolean(views) && pageNumber <= PDF_PREVIEW_CACHE_PAGES_MAX;
+    if (views && cacheable) {
+      try {
+        const cached = await views.readPage(storagePath, pageNumber, rotation);
+        if (cached) {
+          const pages = (await views.readPageCount(storagePath)) ?? Math.max(pageNumber, 1);
+          return { bytes: cached, contentType: 'image/png', page: pageNumber, pages };
+        }
+      } catch {
+        // A cache read is an optimization: a storage failure falls through to
+        // the live render rather than failing the document.
+      }
+    }
+
     const deadline = Date.now() + 10_000;
     try {
-      return await withDocumentSlot(async () => {
+      const preview = await withDocumentSlot(async () => {
         const bytes = await download();
         if (!bytes) throw new ChatError(404, 'المرفق غير موجود');
-        return renderPdfPagePreview(bytes, pageNumber);
+        return renderPdfPagePreview(bytes, pageNumber, rotation);
       }, deadline);
+
+      if (
+        views &&
+        cacheable &&
+        pageNumber <= Math.min(preview.pages, PDF_PREVIEW_CACHE_PAGES_MAX)
+      ) {
+        await Promise.allSettled([
+          views.writePage(storagePath, pageNumber, rotation, preview.bytes),
+          views.writePageCount(storagePath, preview.pages),
+        ]);
+      }
+      return preview;
     } catch (error) {
       if (error instanceof DocumentReadBusyError) {
         throw new ChatError(503, 'القارئ مشغول، حاول مرة أخرى');

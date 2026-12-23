@@ -416,25 +416,57 @@ describe('ViewerPdf', () => {
     expect(screen.getByRole('img', { name: 'صفحة 2' })).toBeInTheDocument();
   });
 
-  it('switches every page to server-rendered pictures when the surface offers them', async () => {
+  it('starts on server-rendered pictures and can switch back to the vector document', async () => {
     const pages = [makePage({ items: ['One'] }), makePage({ items: ['Two'] })];
     pdf.getDocument.mockReturnValue(makeTask(pages));
-    renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
+    renderViewer({
+      resolvePreviewUrl: (page, rotation = 0) => `/api/preview?page=${page}&rotation=${rotation}`,
+    });
     const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
-
-    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' }));
 
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'صفحة 1' })).toHaveAttribute(
         'src',
-        '/api/preview?page=1'
+        '/api/preview?page=1&rotation=0'
       );
       expect(screen.getByRole('img', { name: 'صفحة 2' })).toHaveAttribute(
         'src',
-        '/api/preview?page=2'
+        '/api/preview?page=2&rotation=0'
       );
     });
-    expect(within(toolbar).getByRole('button', { name: 'ابحث في المستند' })).toBeDisabled();
+    const toggle = within(toolbar).getByRole('button', { name: 'عرض المستند' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(within(toolbar).getByRole('button', { name: 'ابحث في المستند' })).toBeEnabled();
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' })).toHaveAttribute(
+        'aria-pressed',
+        'false'
+      )
+    );
+    expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('CANVAS');
+  });
+
+  it('rotates picture pages through their preview URLs', async () => {
+    pdf.getDocument.mockReturnValue(makeTask([makePage({ items: ['One'] })]));
+    renderViewer({
+      resolvePreviewUrl: (page, rotation = 0) => `/api/preview?page=${page}&rotation=${rotation}`,
+    });
+
+    await waitFor(() => expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('IMG'));
+    expect(screen.getByRole('img', { name: 'صفحة 1' })).toHaveAttribute(
+      'src',
+      '/api/preview?page=1&rotation=0'
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'تدوير' }));
+    await waitFor(() =>
+      expect(screen.getByRole('img', { name: 'صفحة 1' })).toHaveAttribute(
+        'src',
+        '/api/preview?page=1&rotation=90'
+      )
+    );
   });
 
   it('falls back to a page picture when PDF.js fails to render that page', async () => {
@@ -444,6 +476,8 @@ describe('ViewerPdf', () => {
     ];
     pdf.getDocument.mockReturnValue(makeTask(pages));
     renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
+    const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض المستند' }));
 
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'صفحة 2' })).toHaveAttribute(
@@ -451,6 +485,22 @@ describe('ViewerPdf', () => {
         '/api/preview?page=2'
       )
     );
+    expect(screen.getByRole('img', { name: 'صفحة 2' }).tagName).toBe('IMG');
     expect(screen.queryByText('تعذّر عرض هذه الصفحة')).toBeNull();
+  });
+
+  it('searches and highlights through the text layer over picture pages', async () => {
+    pdf.getDocument.mockReturnValue(
+      makeTask([makePage({ items: ['alpha beta'] }), makePage({ items: ['alpha gamma'] })])
+    );
+    renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
+    const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'ابحث في المستند' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'ابحث في المستند' }), {
+      target: { value: 'alpha' },
+    });
+
+    await waitFor(() => expect(screen.getByText('1 من 2')).toBeInTheDocument());
+    expect(document.querySelectorAll('mark.viewer-search-hit')).toHaveLength(2);
   });
 });

@@ -35,7 +35,7 @@ import { tailTurnEvents } from '@/backend/services/chat/turn-event-tail';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { ChatAgentTurnRequestSchema } from '@/backend/services/chat/chat-turn-request';
 import { ChatError } from '@/backend/services/chat/chat-service';
-import type { PdfPagePreview } from '@/backend/services/chat/pdf-preview';
+import type { PdfPagePreview, PdfRotation } from '@/backend/services/chat/pdf-preview';
 import { OWNED_ITEMS, USAGE_COUNTERS } from '@/shared/contracts/plans';
 import { ASSISTANT_EVENTS } from '@/shared/contracts/plans.constants';
 import {
@@ -777,7 +777,8 @@ export async function getChatAttachmentPreview(
   identity: SessionIdentity,
   conversationId: string,
   attachmentId: string,
-  page: number
+  page: number,
+  rotation: PdfRotation = 0
 ): Promise<Response> {
   const { userId, supabase } = identity;
   try {
@@ -785,7 +786,8 @@ export async function getChatAttachmentPreview(
       userId,
       conversationId,
       attachmentId,
-      page
+      page,
+      rotation
     );
     return pdfPreviewResponse(preview);
   } catch (error) {
@@ -799,7 +801,8 @@ export async function getChatMediaPreview(
   conversationId: string,
   storagePath: string,
   mimeType: string,
-  page: number
+  page: number,
+  rotation: PdfRotation = 0
 ): Promise<Response> {
   const { userId, supabase } = identity;
   try {
@@ -808,7 +811,8 @@ export async function getChatMediaPreview(
       conversationId,
       storagePath,
       mimeType,
-      page
+      page,
+      rotation
     );
     return pdfPreviewResponse(preview);
   } catch (error) {
