@@ -68,6 +68,10 @@ export function ServicesMenuItems({ subItems, query = '' }: ServicesMenuItemsPro
 
                 <button
                   type="button"
+                  aria-label={(added
+                    ? SERVICES_SHEET_COPY.removeAria
+                    : SERVICES_SHEET_COPY.addAria
+                  ).replace('{name}', item.label)}
                   aria-pressed={added}
                   data-visual="services-row-action"
                   // One write at a time: the provider sends the whole order, so a

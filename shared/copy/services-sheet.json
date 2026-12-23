@@ -6,13 +6,16 @@
     "export": "SERVICES_SHEET_COPY"
   },
   "notes": {
-    "source": "The app picker's add/remove sheet (ADR-0146, ADR-0153): its accessible title, the two actions a row offers and the sentence a refused write draws. The row names are `SERVICES_COPY`; these are the picker's own words. `npm run copy:generate` writes both files from this one; neither client may spell these strings itself.",
+    "source": "The app picker's add/remove sheet (ADR-0146, ADR-0153): its accessible title, the two actions a row offers, their row-scoped accessible names and the sentence a refused write draws. The row names are `SERVICES_COPY`; these are the picker's own words. `npm run copy:generate` writes both files from this one; neither client may spell these strings itself.",
+    "placeholders": "`{name}` is the row's app label; the caller substitutes it, so every toggle says which app it adds or removes (#2753).",
     "gate": "`npm run copy:check` fails a stale generated output, and `npm run check:parity` fails a key the reference components (`frontend/ui/navbar/ServicesMenuItems.tsx` and `ServicesSheet.tsx`) do not render."
   },
   "strings": {
     "title": "التَّطبيقات",
     "add": "إضافة",
+    "addAria": "إضافة {name}",
     "remove": "إزالة",
+    "removeAria": "إزالة {name}",
     "searchEmptyInternal": "لا يوجد تطبيق بهذا الاسم.",
     "failed": "تعذَّر تحديث تطبيقاتك."
   }

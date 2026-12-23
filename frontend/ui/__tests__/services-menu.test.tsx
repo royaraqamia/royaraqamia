@@ -26,7 +26,7 @@ describe('ServicesMenu (homepage add control)', () => {
     // The sheet is a lazy chunk now, so the first open resolves an import too.
     expect(await screen.findByRole('dialog', {}, { timeout: 3000 })).toBeInTheDocument();
     expect(screen.getByText('أخبار اليوم')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'إضافة' }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'إضافة أخبار اليوم' })).toBeInTheDocument();
     // The full-height sheet needs a visible way out as well as the overlay.
     expect(screen.getByRole('button', { name: 'إغلاق' })).toBeInTheDocument();
   });

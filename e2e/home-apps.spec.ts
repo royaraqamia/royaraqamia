@@ -35,7 +35,7 @@ test('a visitor adds an app and keeps it across a reload', async ({ page }) => {
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'القرآن الكريم' })
-    .getByRole('button', { name: 'إضافة' })
+    .getByRole('button', { name: 'إضافة القرآن الكريم' })
     .click();
 
   await page.keyboard.press('Escape');
@@ -64,7 +64,7 @@ test('removing the only app returns the empty state', async ({ page }) => {
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'القرآن الكريم' })
-    .getByRole('button', { name: 'إزالة' })
+    .getByRole('button', { name: 'إزالة القرآن الكريم' })
     .click();
 
   await page.keyboard.press('Escape');

@@ -25,7 +25,7 @@ async function openFromMenu(page: Page) {
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'أذكار الصَّباح والمساء' })
-    .getByRole('button', { name: 'إضافة' })
+    .getByRole('button', { name: 'إضافة أذكار الصَّباح والمساء' })
     .click();
 
   await page.keyboard.press('Escape');
