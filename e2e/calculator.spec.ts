@@ -192,7 +192,7 @@ test('the apps sheet adds the calculator to the homepage door', async ({ page })
   await dialog
     .getByRole('listitem')
     .filter({ hasText: 'الحاسبة' })
-    .getByRole('button', { name: 'إضافة' })
+    .getByRole('button', { name: 'إضافة الحاسبة' })
     .click();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

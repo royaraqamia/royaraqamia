@@ -12,7 +12,9 @@
 export const SERVICES_SHEET_COPY = {
   title: 'التَّطبيقات',
   add: 'إضافة',
+  addAria: 'إضافة {name}',
   remove: 'إزالة',
+  removeAria: 'إزالة {name}',
   searchEmptyInternal: 'لا يوجد تطبيق بهذا الاسم.',
   failed: 'تعذَّر تحديث تطبيقاتك.',
 } as const;
