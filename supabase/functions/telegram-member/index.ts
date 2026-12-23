@@ -35,6 +35,9 @@ interface TelegramMemberUpdate {
   message?: {
     message_id?: number;
     text?: string;
+    caption?: string;
+    voice?: { file_id?: string; duration?: number; mime_type?: string };
+    photo?: { file_id?: string }[];
     chat?: { id?: number; type?: string };
     from?: { id?: number; username?: string; is_bot?: boolean };
   };
@@ -134,14 +137,19 @@ Deno.serve(async (request: Request) => {
   const updateId = update.update_id;
   const chatId = message.chat?.id;
   const userId = message.from?.id;
-  const text = (message.text ?? '').trim();
+  const text = (message.text ?? message.caption ?? '').trim();
+  const voice = message.voice;
+  const photos = Array.isArray(message.photo) ? message.photo : [];
+  const photo = photos.length > 0 ? photos[photos.length - 1] : undefined;
+  const mediaKind = voice?.file_id ? 'voice' : photo?.file_id ? 'photo' : null;
+  const fileId = voice?.file_id ?? photo?.file_id ?? null;
   if (
     typeof updateId !== 'number' ||
     typeof chatId !== 'number' ||
     typeof userId !== 'number' ||
     message.chat?.type !== 'private' ||
     message.from?.is_bot ||
-    !text
+    (!text && !fileId)
   ) {
     return reply('ok');
   }
@@ -156,6 +164,13 @@ Deno.serve(async (request: Request) => {
       username: message.from?.username ?? null,
       message_id: message.message_id ?? null,
       body: text.slice(0, 4096),
+      media_kind: mediaKind,
+      file_id: fileId,
+      media_mime: voice?.mime_type ?? (mediaKind === 'photo' ? 'image/jpeg' : null),
+      media_duration:
+        typeof voice?.duration === 'number' && Number.isFinite(voice.duration)
+          ? Math.round(voice.duration)
+          : null,
     }),
   });
 

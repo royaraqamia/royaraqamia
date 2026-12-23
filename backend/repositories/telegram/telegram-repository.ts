@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { Database, Json } from '@/backend/models/database.types';
+import { decodeStoredChatMedia } from '@/backend/repositories/chat/chat-media-record';
+import type { ChatMedia, ChatMediaKind } from '@/shared/contracts/chat-media';
 import { repositoryFailure } from '@/backend/shared/repository-error';
 
 type LinkRow = Database['public']['Tables']['telegram_links']['Row'];
@@ -27,6 +29,17 @@ export interface TelegramUpdateRecord {
   messageId: number | null;
   body: string;
   turnId: string | null;
+  mediaKind: 'voice' | 'photo' | null;
+  fileId: string | null;
+  mediaMime: string | null;
+  mediaDuration: number | null;
+}
+
+export interface TelegramOutboxMedia {
+  storagePath: string;
+  kind: ChatMediaKind;
+  mimeType: string;
+  fileName?: string;
 }
 
 export interface TelegramOutboxRecord {
@@ -35,6 +48,7 @@ export interface TelegramOutboxRecord {
   body: string;
   attempts: number;
   replyMarkup: Record<string, unknown> | null;
+  media: TelegramOutboxMedia[];
 }
 
 export interface TelegramCallbackRecord {
@@ -73,7 +87,40 @@ function toUpdate(row: UpdateRow): TelegramUpdateRecord {
     messageId: row.message_id === null ? null : Number(row.message_id),
     body: row.body,
     turnId: row.turn_id,
+    mediaKind: row.media_kind === 'voice' || row.media_kind === 'photo' ? row.media_kind : null,
+    fileId: row.file_id,
+    mediaMime: row.media_mime,
+    mediaDuration: row.media_duration === null ? null : Number(row.media_duration),
   };
+}
+
+const MEDIA_KINDS = new Set<ChatMediaKind>(['image', 'video', 'audio', 'file']);
+
+function toOutboxMedia(value: Json | null): TelegramOutboxMedia[] {
+  if (!Array.isArray(value)) return [];
+  const items: TelegramOutboxMedia[] = [];
+  for (const item of value) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const row = item as Record<string, unknown>;
+    const kind = row.kind;
+    const storagePath = row.storagePath;
+    const mimeType = row.mimeType;
+    if (
+      typeof storagePath !== 'string' ||
+      typeof mimeType !== 'string' ||
+      typeof kind !== 'string' ||
+      !MEDIA_KINDS.has(kind as ChatMediaKind)
+    ) {
+      continue;
+    }
+    items.push({
+      storagePath,
+      kind: kind as ChatMediaKind,
+      mimeType,
+      ...(typeof row.fileName === 'string' && row.fileName ? { fileName: row.fileName } : {}),
+    });
+  }
+  return items;
 }
 
 /**
@@ -103,7 +150,8 @@ export interface TelegramRepository {
   enqueueOutbox(
     chatId: number,
     body: string,
-    replyMarkup?: Record<string, unknown> | null
+    replyMarkup?: Record<string, unknown> | null,
+    media?: TelegramOutboxMedia[] | null
   ): Promise<void>;
   claimOutbox(limit: number): Promise<TelegramOutboxRecord[]>;
   markOutboxSent(id: number, telegramMessageId?: number): Promise<void>;
@@ -122,6 +170,8 @@ export interface TelegramRepository {
   findActionConversation(
     actionId: string
   ): Promise<{ conversationId: string; status: string } | null>;
+  /** Media attached to a proposal's message after its confirmation generated it. */
+  actionMessageMedia(actionId: string): Promise<ChatMedia[]>;
   claimCallback(): Promise<TelegramCallbackRecord | null>;
   markCallbackProcessed(callbackId: string): Promise<void>;
   wakeDoor(): Promise<void>;
@@ -288,11 +338,12 @@ export function createSupabaseTelegramRepository(
       if (error) throw repositoryFailure('telegram.markUpdateProcessed', error);
     },
 
-    async enqueueOutbox(chatId, body, replyMarkup) {
+    async enqueueOutbox(chatId, body, replyMarkup, media) {
       const { error } = await supabase.from('telegram_outbox').insert({
         chat_id: chatId,
         body,
         ...(replyMarkup ? { reply_markup: replyMarkup as Json } : {}),
+        ...(media && media.length > 0 ? { media: media as unknown as Json } : {}),
       });
       if (error) throw repositoryFailure('telegram.enqueueOutbox', error);
     },
@@ -312,6 +363,7 @@ export function createSupabaseTelegramRepository(
           !Array.isArray(row.reply_markup)
             ? (row.reply_markup as Record<string, unknown>)
             : null,
+        media: toOutboxMedia(row.media),
       }));
     },
 
@@ -419,6 +471,25 @@ export function createSupabaseTelegramRepository(
         .maybeSingle();
       if (error) throw repositoryFailure('telegram.findActionConversation', error);
       return data ? { conversationId: data.conversation_id, status: data.status } : null;
+    },
+
+    async actionMessageMedia(actionId) {
+      const { data: action, error } = await supabase
+        .from('chat_agent_actions')
+        .select('message_id')
+        .eq('id', actionId)
+        .maybeSingle();
+      if (error) throw repositoryFailure('telegram.actionMessageMedia.find', error);
+      if (!action) return [];
+      const { data: message, error: messageError } = await supabase
+        .from('chat_messages')
+        .select('media, deleted_at')
+        .eq('id', action.message_id)
+        .maybeSingle();
+      if (messageError)
+        throw repositoryFailure('telegram.actionMessageMedia.message', messageError);
+      if (!message || message.deleted_at) return [];
+      return decodeStoredChatMedia(message.media) ?? [];
     },
 
     async claimCallback() {

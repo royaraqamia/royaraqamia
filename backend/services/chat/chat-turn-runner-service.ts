@@ -8,6 +8,7 @@ import type {
 import type { AgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import type { AgentTurnSession } from '@/backend/services/chat/agent-turn-session';
 import type { ChatAgentEvent } from '@/shared/contracts/chat';
+import type { ChatMedia } from '@/shared/contracts/chat-media';
 import type { TurnQueueConfig } from '@/shared/contracts/turn-queue';
 import type { ChatAgentService } from '@/backend/services/chat/chat-agent-service';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
@@ -50,6 +51,8 @@ export const TURN_WAKE_FALLBACK_MS = 5 * 60_000;
 export interface TurnSettlement {
   ok: boolean;
   text: string;
+  /** Generated media the answer carries, so a Telegram door can send it. */
+  media?: ChatMedia[];
 }
 
 export interface ChatTurnRunnerDeps {
@@ -194,6 +197,7 @@ export class ChatTurnRunnerService {
     let lastFlush = Date.now();
     let terminal = false;
     let answer = '';
+    let answerMedia: ChatMedia[] | undefined;
     let settled = false;
 
     const flush = async (): Promise<void> => {
@@ -218,6 +222,7 @@ export class ChatTurnRunnerService {
         if (event.type === 'done') {
           terminal = true;
           answer = event.message.body ?? '';
+          answerMedia = event.message.media ?? undefined;
         }
         if (event.type === 'error') terminal = true;
         await flush();
@@ -240,7 +245,11 @@ export class ChatTurnRunnerService {
         return 'failed';
       }
 
-      await this.notifySettled(turn, { ok: true, text: answer });
+      await this.notifySettled(turn, {
+        ok: true,
+        text: answer,
+        ...(answerMedia && answerMedia.length > 0 ? { media: answerMedia } : {}),
+      });
       settled = true;
       return 'ran';
     } catch (error) {

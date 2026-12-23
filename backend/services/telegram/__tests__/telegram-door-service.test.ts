@@ -31,6 +31,10 @@ function update(overrides: Partial<TelegramUpdateRecord> = {}): TelegramUpdateRe
     messageId: 7,
     body: 'مرحبا',
     turnId: null,
+    mediaKind: null,
+    fileId: null,
+    mediaMime: null,
+    mediaDuration: null,
     ...overrides,
   };
 }
@@ -57,6 +61,7 @@ function fakeRepo(overrides: Partial<TelegramRepository> = {}): TelegramReposito
     findTurnConversationId: vi.fn(async () => 'thread-1'),
     proposedActionsSince: vi.fn(async () => []),
     findActionConversation: vi.fn(async () => null),
+    actionMessageMedia: vi.fn(async () => []),
     claimCallback: vi.fn(async () => null),
     markCallbackProcessed: vi.fn(async () => undefined),
     wakeDoor: vi.fn(async () => undefined),
@@ -89,7 +94,9 @@ function action(status: ChatAgentAction['status'] = 'applied'): ChatAgentAction 
 function makeService(overrides: Partial<TelegramDoorDeps> = {}) {
   const bot: TelegramBotClient = {
     sendMessage: vi.fn(async () => ({ result: 'ok' as const })),
+    sendMedia: vi.fn(async () => ({ result: 'ok' as const })),
     clearInlineKeyboard: vi.fn(async () => undefined),
+    downloadFile: vi.fn(async () => null),
   };
   const deps: TelegramDoorDeps = {
     repo: fakeRepo(),
@@ -99,6 +106,7 @@ function makeService(overrides: Partial<TelegramDoorDeps> = {}) {
     ensureAssistantThread: vi.fn(async () => 'thread-1'),
     startTurn: vi.fn(async () => 'turn-1'),
     stopTurn: vi.fn(async () => false),
+    downloadAttachment: vi.fn(async () => null),
     confirmAction: vi.fn(async () => action('applied')),
     rejectAction: vi.fn(async () => action('rejected')),
     now: () => NOW,
@@ -239,7 +247,8 @@ describe('TelegramDoorService updates', () => {
       'user-1',
       'thread-1',
       'مرحبا',
-      telegramClientId(100)
+      telegramClientId(100),
+      undefined
     );
     expect(repo.setUpdateTurn).toHaveBeenCalledWith(100, 'turn-9');
     expect(repo.markUpdateProcessed).toHaveBeenCalledWith(100);
@@ -417,9 +426,9 @@ describe('TelegramDoorService replies and delivery', () => {
 
   it('drains the outbox: marks sent, retries with backoff, fails permanently', async () => {
     const rows: TelegramOutboxRecord[] = [
-      { id: 1, chatId: 500, body: 'a', attempts: 0, replyMarkup: null },
-      { id: 2, chatId: 500, body: 'b', attempts: 0, replyMarkup: null },
-      { id: 3, chatId: 500, body: 'c', attempts: 0, replyMarkup: null },
+      { id: 1, chatId: 500, body: 'a', attempts: 0, replyMarkup: null, media: [] },
+      { id: 2, chatId: 500, body: 'b', attempts: 0, replyMarkup: null, media: [] },
+      { id: 3, chatId: 500, body: 'c', attempts: 0, replyMarkup: null, media: [] },
     ];
     const repo = fakeRepo({ claimOutbox: vi.fn(async () => rows) });
     const sendMessage = vi
@@ -429,7 +438,12 @@ describe('TelegramDoorService replies and delivery', () => {
       .mockResolvedValueOnce({ result: 'failed' });
     const { service } = makeService({
       repo,
-      bot: { sendMessage, clearInlineKeyboard: vi.fn(async () => undefined) },
+      bot: {
+        sendMessage,
+        sendMedia: vi.fn(async () => ({ result: 'ok' as const })),
+        clearInlineKeyboard: vi.fn(async () => undefined),
+        downloadFile: vi.fn(async () => null),
+      },
       now: () => NOW,
     });
 
@@ -446,14 +460,16 @@ describe('TelegramDoorService replies and delivery', () => {
   it('fails an outbox row after its fifth retry', async () => {
     const repo = fakeRepo({
       claimOutbox: vi.fn(async () => [
-        { id: 4, chatId: 500, body: 'd', attempts: 4, replyMarkup: null },
+        { id: 4, chatId: 500, body: 'd', attempts: 4, replyMarkup: null, media: [] },
       ]),
     });
     const { service } = makeService({
       repo,
       bot: {
         sendMessage: vi.fn(async () => ({ result: 'retry' as const })),
+        sendMedia: vi.fn(async () => ({ result: 'retry' as const })),
         clearInlineKeyboard: vi.fn(async () => undefined),
+        downloadFile: vi.fn(async () => null),
       },
     });
     await service.deliverOutbox();
@@ -656,15 +672,249 @@ describe('TelegramDoorService confirmations', () => {
     const markup = { inline_keyboard: [[{ text: 'ok', callback_data: 'a:c:x' }]] };
     const repo = fakeRepo({
       claimOutbox: vi.fn(async () => [
-        { id: 9, chatId: 500, body: 'card', attempts: 0, replyMarkup: markup },
+        { id: 9, chatId: 500, body: 'card', attempts: 0, replyMarkup: markup, media: [] },
       ]),
     });
     const sendMessage = vi.fn(async () => ({ result: 'ok' as const }));
     const { service } = makeService({
       repo,
-      bot: { sendMessage, clearInlineKeyboard: vi.fn(async () => undefined) },
+      bot: {
+        sendMessage,
+        sendMedia: vi.fn(async () => ({ result: 'ok' as const })),
+        clearInlineKeyboard: vi.fn(async () => undefined),
+        downloadFile: vi.fn(async () => null),
+      },
     });
     await service.deliverOutbox();
     expect(sendMessage).toHaveBeenCalledWith(500, 'card', { replyMarkup: markup });
   });
 });
+
+describe('TelegramDoorService media', () => {
+  function voiceUpdate(): TelegramUpdateRecord {
+    return update({
+      body: '',
+      mediaKind: 'voice',
+      fileId: 'file-1',
+      mediaMime: 'audio/ogg',
+      mediaDuration: 4,
+    });
+  }
+
+  it('downloads an inbound voice note, uploads it and opens the turn with it', async () => {
+    const uploaded: { path?: string; bytes?: Uint8Array; contentType?: string } = {};
+    const supabase = {
+      storage: {
+        from: () => ({
+          upload: vi.fn(
+            async (path: string, bytes: Uint8Array, options: { contentType: string }) => {
+              uploaded.path = path;
+              uploaded.bytes = bytes;
+              uploaded.contentType = options.contentType;
+              return { error: null };
+            }
+          ),
+        }),
+      },
+    } as never;
+    const runSession = { supabase, release: vi.fn(async () => undefined) };
+    const repo = fakeRepo({
+      claimUpdate: vi.fn(async () => voiceUpdate()),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+    });
+    const downloadFile = vi.fn(async () => ({
+      bytes: new Uint8Array([1, 2, 3]),
+      filePath: 'voice/file_1.oga',
+    }));
+    const startTurn = vi.fn(async () => 'turn-1');
+    const { service } = makeService({
+      repo,
+      openSession: vi.fn(async () => runSession),
+      startTurn,
+      bot: {
+        sendMessage: vi.fn(async () => ({ result: 'ok' as const })),
+        sendMedia: vi.fn(async () => ({ result: 'ok' as const })),
+        clearInlineKeyboard: vi.fn(async () => undefined),
+        downloadFile,
+      },
+    });
+
+    await expect(service.processNextUpdate()).resolves.toBe('done');
+    expect(downloadFile).toHaveBeenCalledWith('file-1');
+    expect(uploaded.path).toMatch(/^thread-1\/[0-9a-f-]{36}\/file\.ogg$/);
+    expect(uploaded.contentType).toBe('audio/ogg');
+    expect(startTurn).toHaveBeenCalledWith(
+      supabase,
+      'user-1',
+      'thread-1',
+      '',
+      telegramClientId(100),
+      [
+        expect.objectContaining({
+          storagePath: uploaded.path,
+          mimeType: 'audio/ogg',
+          byteSize: 3,
+        }),
+      ]
+    );
+    expect(repo.setUpdateTurn).toHaveBeenCalledWith(100, 'turn-1');
+  });
+
+  it('answers a voice note longer than a minute without opening a turn', async () => {
+    const repo = fakeRepo({
+      claimUpdate: vi.fn(async () => voiceUpdateWithDuration(61)),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+    });
+    const startTurn = vi.fn();
+    const { service } = makeService({ repo, startTurn });
+    await service.processNextUpdate();
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, TELEGRAM_DOOR_COPY.voiceTooLong);
+    expect(startTurn).not.toHaveBeenCalled();
+  });
+
+  it('queues generated media with the answer and sends it before the text', async () => {
+    const repo = fakeRepo({
+      findUpdateByTurnId: vi.fn(async () => ({
+        updateId: 100,
+        chatId: 500,
+        answerSentAt: null,
+        receivedAt: NOW.toISOString(),
+      })),
+    });
+    const { service } = makeService({ repo });
+    await service.replyForTurn('turn-9', {
+      ok: true,
+      text: 'هذه الصورة',
+      media: [
+        {
+          kind: 'image',
+          url: '/api/chats/media?conversationId=thread-1&path=thread-1/generated/a.png',
+          mimeType: 'image/png',
+          fileName: 'a.png',
+        },
+      ],
+    });
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, 'هذه الصورة', undefined, [
+      {
+        storagePath: 'thread-1/generated/a.png',
+        kind: 'image',
+        mimeType: 'image/png',
+        fileName: 'a.png',
+      },
+    ]);
+  });
+
+  it('uploads outbox media bytes and then sends the text', async () => {
+    const repo = fakeRepo({
+      claimOutbox: vi.fn(async () => [
+        {
+          id: 12,
+          chatId: 500,
+          body: 'text after media',
+          attempts: 0,
+          replyMarkup: null,
+          media: [
+            {
+              storagePath: 'thread-1/generated/a.png',
+              kind: 'image' as const,
+              mimeType: 'image/png',
+              fileName: 'a.png',
+            },
+          ],
+        },
+      ]),
+    });
+    const sendMedia = vi.fn(async () => ({ result: 'ok' as const, messageId: 31 }));
+    const sendMessage = vi.fn(async () => ({ result: 'ok' as const, messageId: 32 }));
+    const { service } = makeService({
+      repo,
+      downloadAttachment: vi.fn(async () => new Uint8Array([9, 8])),
+      bot: {
+        sendMessage,
+        sendMedia,
+        clearInlineKeyboard: vi.fn(async () => undefined),
+        downloadFile: vi.fn(async () => null),
+      },
+    });
+    await expect(service.deliverOutbox()).resolves.toBe(1);
+    expect(sendMedia).toHaveBeenCalledWith(500, {
+      bytes: new Uint8Array([9, 8]),
+      fileName: 'a.png',
+      mimeType: 'image/png',
+      kind: 'image',
+    });
+    expect(sendMessage).toHaveBeenCalledWith(500, 'text after media', undefined);
+    expect(repo.markOutboxSent).toHaveBeenCalledWith(12, 32);
+  });
+
+  it('sends media attached by a confirmed proposal', async () => {
+    const repo = fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-media',
+        chatId: 500,
+        telegramUserId: 500,
+        messageId: 77,
+        data: 'a:c:11111111-2222-3333-4444-555555555555',
+      })),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+      findActionConversation: vi.fn(async () => ({
+        conversationId: 'thread-1',
+        status: 'proposed',
+      })),
+      actionMessageMedia: vi.fn(async () => [
+        {
+          kind: 'audio' as const,
+          url: '/api/chats/media?conversationId=thread-1&path=thread-1/generated/a.mp3',
+          mimeType: 'audio/mpeg',
+          fileName: 'a.mp3',
+        },
+      ]),
+    });
+    const { service } = makeService({ repo });
+    await service.processNextCallback();
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(
+      500,
+      TELEGRAM_DOOR_COPY.actionApplied,
+      undefined,
+      [
+        {
+          storagePath: 'thread-1/generated/a.mp3',
+          kind: 'audio',
+          mimeType: 'audio/mpeg',
+          fileName: 'a.mp3',
+        },
+      ]
+    );
+  });
+});
+
+function voiceUpdateWithDuration(duration: number): TelegramUpdateRecord {
+  return update({
+    body: '',
+    mediaKind: 'voice',
+    fileId: 'file-long',
+    mediaMime: 'audio/ogg',
+    mediaDuration: duration,
+  });
+}
