@@ -4,7 +4,7 @@ import type {
   TelegramRepository,
   RedeemResult,
 } from '@/backend/repositories/telegram/telegram-repository';
-import { ACCOUNT_ROWS_SERVER_COPY } from '@/backend/services/users/account-rows-copy';
+import { TELEGRAM_LINK_SERVER_COPY } from '@/backend/services/telegram/telegram-link-copy';
 import type { TelegramLinkStatus } from '@/shared/contracts/telegram-link';
 
 /** How long a deep link stays valid before the member regenerates it. */
@@ -73,7 +73,7 @@ export class TelegramLinkService {
       throw new TelegramLinkError(
         503,
         'not_configured',
-        ACCOUNT_ROWS_SERVER_COPY.telegramNotConfigured
+        TELEGRAM_LINK_SERVER_COPY.telegramNotConfigured
       );
     }
 

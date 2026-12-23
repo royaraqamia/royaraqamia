@@ -10,7 +10,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/frontend/api/telegram-link', () => api);
 
 import { TelegramLinkRow } from '../telegram-link-row';
-import { ACCOUNT_ROWS_COPY } from '../account-rows-copy';
+import { TELEGRAM_LINK_COPY } from '../telegram-link-copy';
 
 beforeAll(() => {
   if (!('ResizeObserver' in globalThis)) {
@@ -64,12 +64,14 @@ describe('TelegramLinkRow', () => {
       '_blank',
       'noopener,noreferrer'
     );
-    expect(await screen.findByText(ACCOUNT_ROWS_COPY.telegramOpen)).toBeTruthy();
+    expect(await screen.findByText(TELEGRAM_LINK_COPY.telegramOpen)).toBeTruthy();
   });
 
   it('shows the load error when the state cannot be read', async () => {
-    api.getTelegramLink.mockRejectedValue(new Error(ACCOUNT_ROWS_COPY.telegramLoadError));
+    api.getTelegramLink.mockRejectedValue(new Error(TELEGRAM_LINK_COPY.telegramLoadError));
     render(<TelegramLinkRow signedIn />);
-    expect(await screen.findByRole('alert')).toHaveTextContent(ACCOUNT_ROWS_COPY.telegramLoadError);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      TELEGRAM_LINK_COPY.telegramLoadError
+    );
   });
 });

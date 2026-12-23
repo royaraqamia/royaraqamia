@@ -8,7 +8,7 @@ import { cn } from '@/frontend/shared/cn';
 import { Switch } from '@/frontend/ui/primitives/switch';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
 import type { TelegramLinkStatus } from '@/shared/contracts/telegram-link';
-import { ACCOUNT_ROWS_COPY } from './account-rows-copy';
+import { TELEGRAM_LINK_COPY } from './telegram-link-copy';
 import { rowClasses } from './row-classes';
 
 const PENDING_POLL_MS = 5_000;
@@ -42,7 +42,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
       setFailed(
         error instanceof Error && error.message
           ? error.message
-          : ACCOUNT_ROWS_COPY.telegramLoadError
+          : TELEGRAM_LINK_COPY.telegramLoadError
       );
     }
   }, []);
@@ -72,7 +72,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
       }
     } catch (error) {
       setFailed(
-        error instanceof Error && error.message ? error.message : ACCOUNT_ROWS_COPY.telegramError
+        error instanceof Error && error.message ? error.message : TELEGRAM_LINK_COPY.telegramError
       );
     } finally {
       setBusy(false);
@@ -88,7 +88,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
       setDeepLink(null);
     } catch (error) {
       setFailed(
-        error instanceof Error && error.message ? error.message : ACCOUNT_ROWS_COPY.telegramError
+        error instanceof Error && error.message ? error.message : TELEGRAM_LINK_COPY.telegramError
       );
     } finally {
       setBusy(false);
@@ -103,7 +103,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
       <div className={cn(rowClasses, 'flex-wrap gap-y-2')}>
         <span className="flex items-center gap-2.5">
           <Send aria-hidden="true" className="w-4 h-4 shrink-0 text-primary" />
-          <span>{ACCOUNT_ROWS_COPY.telegramTitle}</span>
+          <span>{TELEGRAM_LINK_COPY.telegramTitle}</span>
         </span>
 
         <span className="mr-auto inline-flex items-center gap-2 text-sm">
@@ -114,17 +114,17 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
           >
             {status?.state === 'linked'
               ? status.username
-                ? ACCOUNT_ROWS_COPY.telegramLinked.replace('{handle}', `@${status.username}`)
-                : ACCOUNT_ROWS_COPY.telegramLinkedNoHandle
+                ? TELEGRAM_LINK_COPY.telegramLinked.replace('{handle}', `@${status.username}`)
+                : TELEGRAM_LINK_COPY.telegramLinkedNoHandle
               : status?.state === 'pending'
                 ? pendingExpired
-                  ? ACCOUNT_ROWS_COPY.telegramPendingExpired
-                  : ACCOUNT_ROWS_COPY.telegramPending.replace('{minutes}', String(pendingMinutes))
-                : ACCOUNT_ROWS_COPY.telegramOff}
+                  ? TELEGRAM_LINK_COPY.telegramPendingExpired
+                  : TELEGRAM_LINK_COPY.telegramPending.replace('{minutes}', String(pendingMinutes))
+                : TELEGRAM_LINK_COPY.telegramOff}
           </span>
           <Switch
             checked={status?.state === 'linked'}
-            label={ACCOUNT_ROWS_COPY.telegramTitle}
+            label={TELEGRAM_LINK_COPY.telegramTitle}
             onChange={(next) => {
               if (next) void start();
               else setConfirmOpen(true);
@@ -142,7 +142,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
                 rel="noopener noreferrer"
                 className="text-primary underline underline-offset-4"
               >
-                {ACCOUNT_ROWS_COPY.telegramOpen}
+                {TELEGRAM_LINK_COPY.telegramOpen}
               </a>
             )}
             <button
@@ -151,7 +151,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
               disabled={busy}
               className="text-muted-foreground underline underline-offset-4 hover:text-foreground disabled:opacity-50"
             >
-              {ACCOUNT_ROWS_COPY.telegramRegenerate}
+              {TELEGRAM_LINK_COPY.telegramRegenerate}
             </button>
           </span>
         )}
@@ -165,10 +165,10 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
 
       <ConfirmDialog
         open={confirmOpen}
-        title={ACCOUNT_ROWS_COPY.telegramDisconnectTitle}
-        message={ACCOUNT_ROWS_COPY.telegramDisconnectMessage}
-        confirmLabel={ACCOUNT_ROWS_COPY.telegramDisconnect}
-        cancelLabel={ACCOUNT_ROWS_COPY.cancel}
+        title={TELEGRAM_LINK_COPY.telegramDisconnectTitle}
+        message={TELEGRAM_LINK_COPY.telegramDisconnectMessage}
+        confirmLabel={TELEGRAM_LINK_COPY.telegramDisconnect}
+        cancelLabel={TELEGRAM_LINK_COPY.cancel}
         onConfirm={() => void disconnect()}
         onCancel={() => setConfirmOpen(false)}
         variant="danger"

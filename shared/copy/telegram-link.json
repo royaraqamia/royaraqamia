@@ -1,0 +1,34 @@
+{
+  "surface": "telegram-link",
+  "component": "telegram-link",
+  "web": {
+    "file": "frontend/ui/account/telegram-link-copy.ts",
+    "export": "TELEGRAM_LINK_COPY"
+  },
+  "server": {
+    "file": "backend/services/telegram/telegram-link-copy.ts",
+    "export": "TELEGRAM_LINK_SERVER_COPY"
+  },
+  "notes": {
+    "source": "The account's member Telegram link row and the answer it reads (ADR 0301). Its own source so the account page's first paint does not carry the row's chunk.",
+    "placeholders": "`telegramPending` carries `{minutes}` and `telegramLinked` carries `{handle}`; the row fills them at draw time.",
+    "gate": "`npm run check:copy` fails a stale generated output, and `npm run check:copy-literals` refuses a backend literal restating one of these sentences."
+  },
+  "strings": {
+    "telegramTitle": "ربط تيليجرام",
+    "telegramOff": "غير مرتبط",
+    "telegramPending": "بانتظار التأكيد في تيليجرام — ينتهي الرابط بعد {minutes} دقيقة",
+    "telegramPendingExpired": "انتهت صلاحية الرابط. أعد المحاولة.",
+    "telegramOpen": "افتح تيليجرام",
+    "telegramRegenerate": "تجديد الرابط",
+    "telegramLinked": "مرتبط بـ {handle}",
+    "telegramLinkedNoHandle": "مرتبط بحساب تيليجرام",
+    "telegramDisconnect": "قطع الربط",
+    "telegramDisconnectTitle": "قطع ربط تيليجرام",
+    "telegramDisconnectMessage": "لن تصلك رسائل تيليجرام بعد الآن. هل تريد قطع الربط؟",
+    "telegramError": "تعذّر حفظ حالة الربط. حاول مرة أخرى.",
+    "telegramLoadError": "تعذّر تحميل حالة الربط.",
+    "telegramNotConfigured": "ربط تيليجرام غير متاح حالياً.",
+    "cancel": "إلغاء"
+  }
+}

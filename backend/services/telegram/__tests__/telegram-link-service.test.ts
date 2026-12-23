@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 
 import type { TelegramRepository } from '@/backend/repositories/telegram/telegram-repository';
-import { ACCOUNT_ROWS_SERVER_COPY } from '@/backend/services/users/account-rows-copy';
+import { TELEGRAM_LINK_SERVER_COPY } from '@/backend/services/telegram/telegram-link-copy';
 import {
   hashTelegramCode,
   TELEGRAM_LINK_TTL_MINUTES,
@@ -73,7 +73,7 @@ describe('TelegramLinkService', () => {
     await expect(service.start('user-1')).rejects.toMatchObject({
       status: 503,
       code: 'not_configured',
-      message: ACCOUNT_ROWS_SERVER_COPY.telegramNotConfigured,
+      message: TELEGRAM_LINK_SERVER_COPY.telegramNotConfigured,
     });
     expect(repo.replaceCode).not.toHaveBeenCalled();
   });

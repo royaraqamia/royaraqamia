@@ -1,6 +1,6 @@
 import { createTelegramLinkService } from '@/backend/config/telegram';
 import { TelegramLinkError } from '@/backend/services/telegram/telegram-link-service';
-import { ACCOUNT_ROWS_SERVER_COPY } from '@/backend/services/users/account-rows-copy';
+import { TELEGRAM_LINK_SERVER_COPY } from '@/backend/services/telegram/telegram-link-copy';
 import { NO_STORE } from '@/backend/transport/cache-policy';
 import { mapHandlerError, type SessionIdentity } from '@/backend/transport/authenticated-handler';
 import { isSameOrigin } from '@/backend/transport/http';
@@ -22,7 +22,7 @@ export async function getTelegramLink(identity: SessionIdentity): Promise<HttpRe
       mapError: () =>
         jsonResult(
           500,
-          { success: false, error: ACCOUNT_ROWS_SERVER_COPY.telegramLoadError },
+          { success: false, error: TELEGRAM_LINK_SERVER_COPY.telegramLoadError },
           {
             headers: NO_STORE,
           }
@@ -56,7 +56,7 @@ export async function startTelegramLink(
       mapError: () =>
         jsonResult(
           500,
-          { success: false, error: ACCOUNT_ROWS_SERVER_COPY.telegramError },
+          { success: false, error: TELEGRAM_LINK_SERVER_COPY.telegramError },
           {
             headers: NO_STORE,
           }
@@ -79,7 +79,7 @@ export async function unlinkTelegram(
       mapError: () =>
         jsonResult(
           500,
-          { success: false, error: ACCOUNT_ROWS_SERVER_COPY.telegramError },
+          { success: false, error: TELEGRAM_LINK_SERVER_COPY.telegramError },
           {
             headers: NO_STORE,
           }
