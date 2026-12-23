@@ -22,6 +22,7 @@ import {
   type OutboxPage,
 } from '@/frontend/shared/local-store/outbox';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
+import { withoutLivePhase } from '@/frontend/state/chats/live-phase';
 
 const PRODUCT = 'chats';
 const THREADS_STORE = 'threads';
@@ -312,7 +313,7 @@ export class ChatsLocalStore {
   /** The list's rows, newest activity first. */
   async getThreads(): Promise<StoredThread[]> {
     const rows = await this.records.readAll<StoredThread>(THREADS_STORE);
-    return rows.sort(byActivityDesc).slice(0, CHAT_THREAD_WINDOW);
+    return rows.sort(byActivityDesc).slice(0, CHAT_THREAD_WINDOW).map(withoutLivePhase);
   }
 
   /**
@@ -320,7 +321,8 @@ export class ChatsLocalStore {
    * a summary has no `participants`, and drawing it as a thread crashes.
    */
   async getThread(id: string): Promise<ChatThread | null> {
-    return this.records.getOne<ChatThread>(HEADERS_STORE, id);
+    const header = await this.records.getOne<ChatThread>(HEADERS_STORE, id);
+    return header ? withoutLivePhase(header) : null;
   }
 
   /** The newest `CHAT_MESSAGE_WINDOW` messages of a thread, oldest first. */
@@ -341,7 +343,9 @@ export class ChatsLocalStore {
   async saveThreads(threads: readonly StoredThread[]): Promise<void> {
     if (threads.length === 0) return;
 
-    await this.commit(threads.map((thread) => [THREADS_STORE, thread] as [string, unknown]));
+    await this.commit(
+      threads.map((thread) => [THREADS_STORE, withoutLivePhase(thread)] as [string, unknown])
+    );
 
     const kept = new Set(
       [...threads]
@@ -359,7 +363,7 @@ export class ChatsLocalStore {
 
   /** Records the open thread's header — the participant roster and its limits. */
   async saveThread(thread: ChatThread): Promise<void> {
-    await this.commit([[HEADERS_STORE, thread]]);
+    await this.commit([[HEADERS_STORE, withoutLivePhase(thread)]]);
   }
 
   /**

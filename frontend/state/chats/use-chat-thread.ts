@@ -30,6 +30,7 @@ import {
   requestChatThread,
   respondToChat,
   sendChatMessage,
+  subscribeToChatConversation,
   subscribeToChatRoster,
   subscribeToChatThread,
   unblockChatUser,
@@ -51,6 +52,7 @@ import {
 } from '@/frontend/api/chats/local-store';
 import { createChatHttpSyncTransport } from '@/frontend/api/chats/sync-transport';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
+import { withoutLivePhase } from './live-phase';
 import { chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import {
   attachmentMediaKey,
@@ -276,7 +278,13 @@ export function useChatThread(
   // the same conversation or it is nothing: a row from another thread is never
   // allowed to stand in for this one.
   const snapshot = useSnapshot<ChatThreadSnapshot>(identity, CHAT_THREAD_SNAPSHOT_ROUTE);
-  const restored = snapshot?.conversationId === conversationId ? snapshot : null;
+  const restored =
+    snapshot?.conversationId === conversationId
+      ? {
+          ...snapshot,
+          thread: snapshot.thread ? withoutLivePhase(snapshot.thread) : null,
+        }
+      : null;
   const storeRef = useRef<ChatsLocalStore | null>(null);
   const engineRef = useRef<SyncEngine | null>(null);
   const [pending, setPending] = useState<Record<string, ChatMessageState>>({});
@@ -727,17 +735,27 @@ export function useChatThread(
     if (typeof document === 'undefined') return;
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') markSeen();
+      if (document.visibilityState !== 'visible') return;
+      markSeen();
+      // Returning to the app is when the thread catches up on answers and
+      // phases that landed while its socket was asleep or the app was away.
+      queueRead('full');
+    };
+    const onOnline = () => {
+      markSeen();
+      queueRead('full');
     };
 
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onOnline);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onOnline);
     };
-  }, [markSeen, active]);
+  }, [markSeen, queueRead, active]);
 
   useEffect(() => {
     if (!active) return;
@@ -753,6 +771,14 @@ export function useChatThread(
   useEffect(() => {
     if (!active) return;
     return subscribeToChatRoster(conversationId, () => queueRead('header'));
+  }, [conversationId, queueRead, active]);
+
+  // The server's projected live phase is on the conversation row; a change
+  // re-reads the header so a reopened or other-device thread paints the same
+  // real phase as the one that started the turn.
+  useEffect(() => {
+    if (!active) return;
+    return subscribeToChatConversation(conversationId, () => queueRead('header'));
   }, [conversationId, queueRead, active]);
 
   const loadOlder = useCallback(async () => {
@@ -1203,7 +1229,7 @@ export function useChatThread(
   // never recorded from itself: only the reducer's own answer is durable.
   const recorded = useMemo(() => {
     if (isLoading || thread === null) return null;
-    return { conversationId, thread, messages, actions, cursor };
+    return { conversationId, thread: withoutLivePhase(thread), messages, actions, cursor };
   }, [conversationId, thread, messages, actions, cursor, isLoading]);
   useSnapshotRecorder(identity, CHAT_THREAD_SNAPSHOT_ROUTE, recorded, { trim: trimChatThread });
 

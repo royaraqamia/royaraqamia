@@ -9,6 +9,7 @@ import {
 
 const ALLOWANCE = { remaining: 3, limit: 10 } as unknown as ChatAgentAllowance;
 const PENDING = createPendingTurn('c-1', 'سؤال', []);
+const ACTIVITY = { feminine: 'تقرأ شهاداتك', masculine: 'يقرأ شهاداتك' };
 
 function stateOf(patch: Partial<ChatAssistantTurn> = {}): ChatAssistantTurn {
   return { ...chatAssistantInitialState(), ...patch };
@@ -21,8 +22,6 @@ describe('chatAssistantInitialState', () => {
       allowance: null,
       isStreaming: false,
       phase: null,
-      streamingText: '',
-      interrupted: '',
       toolsUsed: [],
       sources: [],
       media: [],
@@ -47,74 +46,46 @@ describe('reading the meters', () => {
 describe('a turn', () => {
   it('starts clean, whatever the previous one left behind', () => {
     const state = chatAssistantReducer(
-      stateOf({ streamingText: 'قديم', interrupted: 'قديم', toolsUsed: ['أداة'], error: 'خطأ' }),
+      stateOf({ phase: { kind: 'typing' }, toolsUsed: ['أداة'], error: 'خطأ' }),
       { type: 'turnStarted', pending: PENDING }
     );
 
     expect(state).toMatchObject({
       isStreaming: true,
-      streamingText: '',
-      interrupted: '',
+      phase: null,
       toolsUsed: [],
       error: null,
     });
   });
 
-  it('grows with the stream and records what the turn read', () => {
-    const streaming = chatAssistantReducer(stateOf({ isStreaming: true }), {
-      type: 'delta',
-      text: 'الجواب ',
+  it('records what the turn read', () => {
+    const withTool = chatAssistantReducer(stateOf({ isStreaming: true }), {
+      type: 'toolUsed',
+      label: 'قرأ التقرير',
     });
-    const more = chatAssistantReducer(streaming, { type: 'delta', text: 'يتشكّل' });
-    expect(more.streamingText).toBe('الجواب يتشكّل');
-
-    const withTool = chatAssistantReducer(more, { type: 'toolUsed', label: 'قرأ التقرير' });
     expect(withTool.toolsUsed).toEqual(['قرأ التقرير']);
   });
 
-  it('settles clean: the streaming text is handed to the stored message', () => {
-    const state = chatAssistantReducer(stateOf({ isStreaming: true, streamingText: 'جواب كامل' }), {
+  it('settles clean and clears the live phase', () => {
+    const state = chatAssistantReducer(stateOf({ isStreaming: true, phase: { kind: 'typing' } }), {
       type: 'turnSettled',
       failure: null,
     });
 
-    expect(state).toMatchObject({ isStreaming: false, streamingText: '', error: null });
-    expect(state.interrupted).toBe('');
+    expect(state).toMatchObject({ isStreaming: false, phase: null, error: null });
   });
 
-  it('keeps what the member already read when the turn fails mid-answer', () => {
-    const state = chatAssistantReducer(stateOf({ isStreaming: true, streamingText: 'جواب ناقص' }), {
+  it('keeps the failure sentence when a turn fails', () => {
+    const state = chatAssistantReducer(stateOf({ isStreaming: true, phase: { kind: 'typing' } }), {
       type: 'turnSettled',
       failure: 'انقطع الاتصال',
     });
 
     expect(state).toMatchObject({
       isStreaming: false,
-      streamingText: '',
-      interrupted: 'جواب ناقص',
+      phase: null,
       error: 'انقطع الاتصال',
     });
-  });
-
-  it('keeps nothing behind when the failure came before any text', () => {
-    const state = chatAssistantReducer(stateOf({ isStreaming: true, streamingText: '   ' }), {
-      type: 'turnSettled',
-      failure: 'تعذّر إرسال السؤال',
-    });
-
-    expect(state.interrupted).toBe('');
-    expect(state.error).toBe('تعذّر إرسال السؤال');
-  });
-
-  it('forgets the interrupted text when the next turn starts', () => {
-    const failed = chatAssistantReducer(stateOf({ isStreaming: true, streamingText: 'ناقص' }), {
-      type: 'turnSettled',
-      failure: 'انقطع',
-    });
-
-    expect(
-      chatAssistantReducer(failed, { type: 'turnStarted', pending: PENDING }).interrupted
-    ).toBe('');
   });
 });
 
@@ -159,51 +130,44 @@ describe('the question bubble', () => {
 });
 
 describe('the phase line', () => {
-  it('starts at thinking, then follows the frame that arrived', () => {
+  it('has no phase until the server asserts a genuine one', () => {
     const started = chatAssistantReducer(stateOf(), { type: 'turnStarted', pending: PENDING });
-    expect(started.phase).toEqual({ kind: 'thinking' });
+    expect(started.phase).toBeNull();
 
-    const writing = chatAssistantReducer(started, { type: 'delta', text: 'أهلاً' });
-    expect(writing.phase).toEqual({ kind: 'writing' });
-
-    const tool = chatAssistantReducer(writing, {
-      type: 'toolStarted',
-      activity: 'تقرأ شهاداتك',
+    const thinking = chatAssistantReducer(started, {
+      type: 'phaseSeen',
+      phase: { kind: 'thinking' },
     });
-    expect(tool.phase).toEqual({ kind: 'tool', label: 'تقرأ شهاداتك' });
+    expect(thinking.phase).toEqual({ kind: 'thinking' });
+
+    const typing = chatAssistantReducer(thinking, {
+      type: 'phaseSeen',
+      phase: { kind: 'typing' },
+    });
+    expect(typing.phase).toEqual({ kind: 'typing' });
+  });
+
+  it('follows the tool lifecycle and returns to thinking when it closes', () => {
+    const tool = chatAssistantReducer(stateOf({ phase: { kind: 'thinking' } }), {
+      type: 'toolStarted',
+      name: 'list_certificates',
+      activity: ACTIVITY,
+    });
+    expect(tool.phase).toEqual({
+      kind: 'tool',
+      name: 'list_certificates',
+      activity: ACTIVITY,
+    });
 
     const proposal = chatAssistantReducer(tool, { type: 'proposalSeen' });
     expect(proposal.phase).toEqual({ kind: 'proposal' });
-  });
 
-  it("draws the server's waiting band until the runner claims the turn", () => {
-    const started = chatAssistantReducer(stateOf(), { type: 'turnStarted', pending: PENDING });
-    const waiting = chatAssistantReducer(started, {
-      type: 'phaseSeen',
-      phase: { kind: 'waiting', band: 'long' },
-    });
-
-    expect(waiting.phase).toEqual({ kind: 'waiting', band: 'long' });
-    expect(
-      chatAssistantReducer(waiting, { type: 'phaseSeen', phase: { kind: 'thinking' } }).phase
-    ).toEqual({
-      kind: 'thinking',
-    });
-  });
-
-  it('goes back to thinking when a tool returns and the model decides again', () => {
-    const tool = chatAssistantReducer(stateOf({ phase: { kind: 'tool', label: 'تقرأ' } }), {
-      type: 'toolFinished',
-    });
-
-    expect(tool.phase).toEqual({ kind: 'thinking' });
-
-    const used = chatAssistantReducer(tool, { type: 'toolUsed', label: 'قراءة شهاداتك' });
-    expect(used.toolsUsed).toEqual(['قراءة شهاداتك']);
+    const closed = chatAssistantReducer(tool, { type: 'toolFinished' });
+    expect(closed.phase).toEqual({ kind: 'thinking' });
   });
 
   it('is cleared when the turn settles', () => {
-    const state = chatAssistantReducer(stateOf({ phase: { kind: 'writing' } }), {
+    const state = chatAssistantReducer(stateOf({ phase: { kind: 'typing' } }), {
       type: 'turnSettled',
       failure: null,
     });

@@ -8,6 +8,7 @@ import {
   CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
   CHAT_VOICE_NOTE_SAMPLE_RATE,
   ChatAgentTurnSchema,
+  parseChatAgentPhase,
   ChatAttachmentInputSchema,
   ChatMessageSendSchema,
   ChatReportSchema,
@@ -502,5 +503,26 @@ describe('chatVoiceNoteMaxMs', () => {
     expect(chatVoiceNoteMaxMs(1)).toBe(1_000);
     expect(chatVoiceNoteMaxMs(0)).toBe(1_000);
     expect(chatVoiceNoteMaxMs(Number.NaN)).toBe(1_000);
+  });
+});
+
+describe('parseChatAgentPhase', () => {
+  it('decodes the persisted JSON phase', () => {
+    const activity = { feminine: 'تبحث في الويب', masculine: 'يبحث في الويب' };
+    expect(
+      parseChatAgentPhase(JSON.stringify({ kind: 'tool', name: 'search_web', activity }))
+    ).toEqual({ kind: 'tool', name: 'search_web', activity });
+    expect(parseChatAgentPhase('{"kind":"typing"}')).toEqual({ kind: 'typing' });
+  });
+
+  it('hides the retired queue phase and degrades a legacy running row to thinking', () => {
+    expect(parseChatAgentPhase('waiting')).toBeNull();
+    expect(parseChatAgentPhase('running')).toEqual({ kind: 'thinking' });
+  });
+
+  it('refuses malformed or incomplete stored data instead of painting a broken line', () => {
+    expect(parseChatAgentPhase('{')).toBeNull();
+    expect(parseChatAgentPhase('{"kind":"tool","name":"search_web"}')).toBeNull();
+    expect(parseChatAgentPhase('null')).toBeNull();
   });
 });

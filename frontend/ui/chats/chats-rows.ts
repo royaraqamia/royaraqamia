@@ -1,4 +1,4 @@
-import type { ChatConversationSummary } from '@/shared/contracts/chat';
+import type { ChatAgentPhase, ChatConversationSummary } from '@/shared/contracts/chat';
 
 /**
  * The rows the Chats tab draws, as arithmetic both clients can run (#2013).
@@ -115,7 +115,7 @@ export interface ChatRowIdentity {
    * The server's phase, drawn only when this device has no fresher live turn.
    * Null on a person's row: their line is the presence stream's.
    */
-  serverPhase: 'waiting' | 'running' | null;
+  serverPhase: ChatAgentPhase | null;
 }
 
 /**

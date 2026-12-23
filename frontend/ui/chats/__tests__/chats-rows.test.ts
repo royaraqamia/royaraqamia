@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { ChatThreadsResponseSchema, type ChatConversationSummary } from '@/shared/contracts/chat';
+import {
+  ChatThreadsResponseSchema,
+  type ChatAgentPhase,
+  type ChatConversationSummary,
+} from '@/shared/contracts/chat';
 import { agentThreadGroups, chatRowIdentity, chatsSections } from '@/frontend/ui/chats/chats-rows';
 
 /**
@@ -30,7 +34,7 @@ const fixture = JSON.parse(
         markVariant: number | null;
         markName: string;
         scope: 'acts' | 'advises' | null;
-        serverPhase: 'waiting' | 'running' | null;
+        serverPhase: ChatAgentPhase | null;
       }
     >;
   };
@@ -43,7 +47,9 @@ describe('the chats rows both clients project', () => {
     expect(parsed.success, parsed.success ? '' : parsed.error.message).toBe(true);
   });
 
-  const threads: ChatConversationSummary[] = parsed.success ? (parsed.data.threads ?? []) : [];
+  const threads = (parsed.success
+    ? (parsed.data.threads ?? [])
+    : []) as unknown as ChatConversationSummary[];
 
   it('pins only the general assistant and keeps every other row in the server order', () => {
     const { assistant, open, count } = chatsSections(threads);

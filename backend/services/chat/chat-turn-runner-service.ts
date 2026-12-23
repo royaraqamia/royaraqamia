@@ -172,14 +172,6 @@ export class ChatTurnRunnerService {
     }
 
     try {
-      await this.deps.events
-        .append(turn.id, { type: 'phase', phase: 'running' })
-        .catch((error: unknown) => {
-          logger.warn('Assistant turn running phase could not be buffered', {
-            turn: turn.id,
-            error: String(error),
-          });
-        });
       return await this.runTurn(turn, session);
     } finally {
       await session.release().catch(() => undefined);

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { ChatLocationSchema, parseChatAgentPhase } from '@/shared/contracts/chat';
 import type { Database } from '@/backend/models/database.types';
 import {
   AgentThreadCapError,
@@ -26,7 +27,6 @@ import {
 import { readChatUnreadTotals } from '@/backend/repositories/chat/supabase-chat-unread';
 import { visualIntrinsicSize, VisualSpecSchema } from '@/shared/contracts/visual';
 import { decodeStoredChatMedia, encodeStoredChatMedia } from './chat-media-record';
-import { ChatLocationSchema } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 
 type ConversationRow = Database['public']['Tables']['chat_conversations']['Row'];
@@ -229,7 +229,7 @@ export function createSupabaseChatRepository(
        * row arrives complete. The list RPC does not, which is why
        * `attachThreadExtras` still fills them there.
        */
-      turnPhase: (row.turn_phase as ChatThreadRow['turnPhase']) ?? null,
+      turnPhase: parseChatAgentPhase(row.turn_phase as string | null),
       archivedAt: (row.archived_at as string | null) ?? null,
     }));
   }
@@ -256,7 +256,7 @@ export function createSupabaseChatRepository(
       (extras ?? []).map((row) => [
         row.id,
         {
-          turnPhase: (row.turn_phase as ChatThreadRow['turnPhase']) ?? null,
+          turnPhase: parseChatAgentPhase(row.turn_phase as string | null),
           archivedAt: row.archived_at ?? null,
         },
       ])

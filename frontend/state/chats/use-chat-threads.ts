@@ -7,6 +7,7 @@ import {
   getChatThreads,
   respondToChat,
   startDirectChat,
+  subscribeToChatConversationList,
   subscribeToChatList,
 } from '@/frontend/api/chats';
 import { CHAT_REALTIME_DEBOUNCE_MS, trailingDebounce } from '@/frontend/shared/trailing-debounce';
@@ -25,6 +26,7 @@ import {
 } from '@/frontend/shared/local-store/snapshot';
 import { logger } from '@/frontend/shared/logger';
 import type { ChatConversationSummary } from '@/shared/contracts/chat';
+import { withoutLivePhase } from './live-phase';
 import { chatThreadsInitialState, chatThreadsReducer } from './use-chat-threads.reducer';
 
 /**
@@ -249,7 +251,10 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
   // What the list paints with, and what it records (#495): the store's rows once
   // they have answered, the last painted screen before that.
   const rendered = useMemo(
-    () => (ready ? threads : ((snapshot?.threads ?? []) as ChatConversationSummary[])),
+    () =>
+      ready
+        ? threads
+        : ((snapshot?.threads ?? []) as ChatConversationSummary[]).map(withoutLivePhase),
     [ready, threads, snapshot]
   );
 
@@ -287,6 +292,16 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
     );
   }, [enabled, hasLiveSession, user, conversationKey, refreshSoon]);
 
+  // The projected live phase and archive stamp live on the conversation row.
+  // A phase change is a list refresh, so the row indicator moves in realtime
+  // without waiting for a message to arrive.
+  useEffect(() => {
+    if (!enabled || !hasLiveSession || !user) return;
+    return subscribeToChatConversationList(conversationKey ? conversationKey.split(',') : [], () =>
+      refreshSoon.schedule()
+    );
+  }, [enabled, hasLiveSession, user, conversationKey, refreshSoon]);
+
   /**
    * The binding names the threads the list holds, so a thread past the page it
    * stopped at is not heard. Coming back to the tab is what bounds that: the
@@ -299,13 +314,16 @@ export function useChatThreads(enabled: boolean, identity: LocalIdentity): ChatT
     const onVisible = () => {
       if (document.visibilityState === 'visible') refreshSoon.schedule();
     };
+    const onOnline = () => refreshSoon.schedule();
 
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onOnline);
 
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onOnline);
     };
   }, [enabled, refreshSoon]);
 

@@ -50,7 +50,16 @@ import { CHAT_FORWARD_MESSAGE_COPY as CHAT_FORWARD_COPY } from './chat-forward-m
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
 import { canEditChatMessage } from '@/shared/contracts/chat-constants';
-import type { ChatAttachment, ChatMessage, ChatThread } from '@/shared/contracts/chat';
+import type {
+  ChatAgentPhase,
+  ChatAttachment,
+  ChatMessage,
+  ChatThread,
+} from '@/shared/contracts/chat';
+import {
+  ASSISTANT_DEFAULT_VOICE,
+  type AssistantVoice,
+} from '@/shared/contracts/assistant-identity-constants';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { chatMediaList } from '@/shared/contracts/chat-media-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
@@ -105,8 +114,14 @@ export interface ChatMessageListProps {
   grantedTools?: ReadonlySet<string>;
   /** Grant one tool from its applied card: `null` when done, else the refusal. */
   onGrant?: (toolId: string) => Promise<string | null>;
-  /** The turn in flight: its phase, its streaming text and its pending question. */
+  /** The turn in flight: its phase and its pending question. */
   assistant: ChatAssistantState;
+  /** The assistant/specialist voice this row's wording must agree with. */
+  assistantVoice?: AssistantVoice;
+  /** The server's projected phase, used when this device holds no live frame. */
+  fallbackPhase?: ChatAgentPhase | null;
+  /** A cached phase is not a live fact while the device is offline. */
+  online?: boolean;
   /**
    * A direct thread's live peer state, drawn in the log above the composer. The
    * assistant's own turn already has its line here, so only a peer passes this.
@@ -180,6 +195,9 @@ export function ChatMessageList({
   grantedTools,
   onGrant,
   assistant,
+  assistantVoice = ASSISTANT_DEFAULT_VOICE,
+  fallbackPhase = null,
+  online = true,
   peerPresence,
   pending,
   hasOlder,
@@ -232,6 +250,8 @@ export function ChatMessageList({
   const pendingTurn =
     assistant.pending && !pendingIsStored(assistant.pending, messages) ? assistant.pending : null;
   const pendingId = pendingTurn?.message.id ?? null;
+  const effectivePhase = online ? (assistant.phase ?? fallbackPhase) : null;
+  const phaseLabel = assistantPhaseText(effectivePhase, assistantVoice);
   const { dismissPending, pendingUrl } = assistant;
   const storedMediaUrls = useMemo(
     () =>
@@ -273,7 +293,7 @@ export function ChatMessageList({
     firstIdRef.current = firstId;
     heightRef.current = element.scrollHeight;
     idsRef.current = new Set(messages.map((message) => message.id));
-  }, [firstId, messages, assistant.streamingText, liveMediaCount, pendingId, peerPresence]);
+  }, [firstId, messages, liveMediaCount, pendingId, peerPresence, assistant.isStreaming]);
 
   /**
    * Walk to a line the player names, without turning the list into a pinball:
@@ -334,7 +354,7 @@ export function ChatMessageList({
    * content, and the first screen gives way to it.
    */
   const showIntro =
-    messages.length === 0 && !pendingTurn && !assistant.isStreaming && !assistant.interrupted;
+    messages.length === 0 && !pendingTurn && !assistant.isStreaming && !effectivePhase;
 
   /**
    * The reader left the newest line. The floating button follows the same 96px
@@ -392,7 +412,7 @@ export function ChatMessageList({
         <div
           role={live ? 'log' : undefined}
           aria-live={live ? 'polite' : undefined}
-          aria-busy={live ? assistant.isStreaming : undefined}
+          aria-busy={live ? assistant.isStreaming || Boolean(effectivePhase) : undefined}
           className={cn('flex min-h-full shrink-0 flex-col justify-end gap-2', contentClassName)}
         >
           {hasOlder && (
@@ -482,15 +502,14 @@ export function ChatMessageList({
             </div>
           )}
 
-          {/* The turn's state lives in the list too, where the big assistants put
-            it: it appears on the first frame, before the answer has a word, and
-            follows each phase until the turn settles. The header keeps its own
-            line; this one belongs to the list's log, which already announces a
-            turn, so the indicator does not add a second live region (ADR-0173). */}
-          {assistant.isStreaming && (
+          {/* The turn's genuine state lives in the list too, where the big
+            assistants put it. A queued turn has no phase and draws nothing; the
+            server's projected phase carries a reload, and the live stream wins
+            while this device is connected. */}
+          {phaseLabel && (
             <div className="flex w-full justify-start">
               <PresenceIndicator
-                label={assistantPhaseText(assistant.phase) ?? ASSISTANT_PANEL_COPY.thinking}
+                label={phaseLabel}
                 className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm"
                 live={false}
               />
@@ -510,27 +529,7 @@ export function ChatMessageList({
             </div>
           )}
 
-          {assistant.isStreaming && assistant.streamingText && (
-            <div className="flex w-full flex-col items-start gap-1">
-              <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted px-3 py-2 text-sm leading-relaxed text-foreground shadow-xs dark:bg-muted/70">
-                <p className="whitespace-pre-wrap wrap-anywhere bidi-lines" dir="auto">
-                  <ChatBody
-                    text={assistant.streamingText}
-                    sources={assistant.sources}
-                    sourceAnchor="stream"
-                    dismissOnNavigate={dismissOnNavigate}
-                  />
-                </p>
-              </div>
-              <WebSources
-                sources={assistant.sources}
-                anchorPrefix="stream"
-                readNote={!/\[\d{1,2}\]/.test(assistant.streamingText)}
-              />
-            </div>
-          )}
-
-          {liveMedia.length > 0 ? (
+          {!assistant.isStreaming && liveMedia.length > 0 ? (
             <div className="max-w-[85%] self-start">
               <AssistantMedia
                 media={liveMedia}
@@ -545,24 +544,9 @@ export function ChatMessageList({
             </div>
           ) : null}
 
-          {/* A turn that failed after writing something leaves that text on the
-            screen, named as unfinished rather than presented as an answer. */}
-          {!assistant.isStreaming && assistant.interrupted && (
-            <div className="flex w-full flex-col items-start gap-1">
-              <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-muted/60 px-3 py-2 text-sm leading-relaxed text-foreground/80">
-                <p className="whitespace-pre-wrap wrap-anywhere bidi-lines" dir="auto">
-                  <ChatBody text={assistant.interrupted} dismissOnNavigate={dismissOnNavigate} />
-                </p>
-              </div>
-              <p className="text-[11px] italic text-muted-foreground">
-                {ASSISTANT_PANEL_COPY.interrupted}
-              </p>
-            </div>
-          )}
-
           {/* What this turn read, folded under the answer: provenance is what
             explains the answer, not a second live line (#818, ADR-0173). */}
-          {assistant.toolsUsed.length > 0 && (
+          {!assistant.isStreaming && assistant.toolsUsed.length > 0 && (
             <details className="text-[11px] text-muted-foreground">
               <summary className="cursor-pointer list-none font-medium">
                 {ASSISTANT_PANEL_COPY.provenance}

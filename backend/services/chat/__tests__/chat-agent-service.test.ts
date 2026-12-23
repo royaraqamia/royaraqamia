@@ -390,17 +390,33 @@ describe('the assistant turn', () => {
       type: 'question',
       message: { senderKind: 'user', body: 'سؤالي' },
     });
-    // The answer is buffered until the review clears it, then revealed once:
-    // a member must never see a version that is about to be replaced (ADR-0213).
-    expect(events[1]).toEqual({ type: 'delta', text: 'مرحبا بك' });
-    expect(events[2]).toMatchObject({
-      type: 'done',
-      message: { senderKind: 'agent', senderId: null },
-    });
+    // The model's genuine phases lead to the single final reveal: the answer
+    // is buffered until the review clears it (ADR-0213).
+    expect(events.slice(1, 5)).toEqual([
+      { type: 'phase', phase: 'thinking' },
+      { type: 'phase', phase: 'typing' },
+      { type: 'delta', text: 'مرحبا بك' },
+      {
+        type: 'done',
+        message: expect.objectContaining({ senderKind: 'agent', senderId: null }),
+      },
+    ]);
 
     expect(reserve).toHaveBeenCalledTimes(1);
     expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', { body: 'سؤالي' });
     expect(agent.insertAgentMessage).toHaveBeenCalledWith('conversation-1', 'مرحبا بك');
+  });
+
+  it('projects only the genuine phases onto the conversation while the turn runs', async () => {
+    const { service, agent } = makeService();
+
+    await collect(service.executeTurn(turnRow('سؤالي'), TURN_CONTEXT));
+
+    expect(agent.setConversationPhase.mock.calls).toEqual([
+      ['conversation-1', { kind: 'thinking' }],
+      ['conversation-1', { kind: 'typing' }],
+      ['conversation-1', null],
+    ]);
   });
 
   it('reveals the reviewed text once, never the draft the judge replaced', async () => {
@@ -1476,7 +1492,7 @@ describe('the assistant’s tools (#818)', () => {
       type: 'tool_start',
       id: 'call-1',
       name: 'list_certificates',
-      activity: 'تقرأ شهاداتك',
+      activity: { feminine: 'تقرأ شهاداتك', masculine: 'يقرأ شهاداتك' },
     });
     expect(events).toContainEqual({
       type: 'tool',
@@ -1484,6 +1500,11 @@ describe('the assistant’s tools (#818)', () => {
       name: 'list_certificates',
       label: 'قراءة شهاداتك',
       ok: true,
+    });
+    expect(agent.setConversationPhase).toHaveBeenCalledWith('conversation-1', {
+      kind: 'tool',
+      name: 'list_certificates',
+      activity: { feminine: 'تقرأ شهاداتك', masculine: 'يقرأ شهاداتك' },
     });
     expect(readTool.run).toHaveBeenCalledWith({}, expect.objectContaining({ userId: 'user-1' }));
 
@@ -1661,7 +1682,7 @@ describe('the assistant’s tools (#818)', () => {
       type: 'tool_start',
       id: 'call-1',
       name: 'list_certificates',
-      activity: 'تقرأ شهاداتك',
+      activity: { feminine: 'تقرأ شهاداتك', masculine: 'يقرأ شهاداتك' },
     });
     expect(events).toContainEqual({
       type: 'tool',
@@ -2037,7 +2058,7 @@ describe('the assistant turn, with a connected app', () => {
       type: 'tool_start',
       id: 'call-1',
       name: 'app_notion_search',
-      activity: 'تقرأ من Notion',
+      activity: { feminine: 'تقرأ من Notion', masculine: 'يقرأ من Notion' },
     });
     expect(events).toContainEqual({
       type: 'tool',

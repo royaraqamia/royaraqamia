@@ -677,7 +677,7 @@ export async function streamChatAgentTurn(
     location
   );
   if (message) onEvent({ type: 'question', message });
-  await subscribeChatAgentTurn(id, turnId, onEvent, { signal });
+  await tailUntilSettled(id, turnId, onEvent, signal);
 }
 
 /**
@@ -749,6 +749,73 @@ export async function subscribeChatAgentTurn(
   }
 }
 
+function streamRetryable(error: unknown): boolean {
+  if (error instanceof ApiError) {
+    if (error.status === undefined) return true;
+    return error.status === 408 || error.status === 429 || error.status >= 500;
+  }
+  return true;
+}
+
+function waitForRetry(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal?.aborted) {
+      resolve();
+      return;
+    }
+    let settled = false;
+    const timer = setTimeout(done, ms);
+    const win = typeof window !== 'undefined' ? window : null;
+    const doc = typeof document !== 'undefined' ? document : null;
+    function done() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      win?.removeEventListener('online', done);
+      doc?.removeEventListener('visibilitychange', onVisible);
+      signal?.removeEventListener('abort', done);
+      resolve();
+    }
+    function onVisible() {
+      if (doc?.visibilityState === 'visible') done();
+    }
+    win?.addEventListener('online', done);
+    doc?.addEventListener('visibilitychange', onVisible);
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
+
+/**
+ * Follow a turn's durable buffer until it settles, surviving a dropped socket
+ * or a backgrounded app. The cursor lives in localStorage, so a reconnect
+ * replays exactly what this reader missed — and a closed app never cancels the
+ * server-side turn.
+ */
+async function tailUntilSettled(
+  id: string,
+  turnId: string,
+  onEvent: (event: ChatAgentEvent) => void,
+  signal?: AbortSignal
+): Promise<void> {
+  let attempt = 0;
+  for (;;) {
+    if (signal?.aborted) return;
+    const stored = pendingTurnFor(id);
+    if (!stored || stored.turnId !== turnId) return;
+    try {
+      await subscribeChatAgentTurn(id, turnId, onEvent, { after: stored.after, signal });
+      attempt = 0;
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      if (!streamRetryable(error)) throw error;
+    }
+    if (signal?.aborted) return;
+    if (!pendingTurnFor(id)) return;
+    attempt += 1;
+    await waitForRetry(Math.min(1_000 * 2 ** Math.min(attempt - 1, 4), 15_000), signal);
+  }
+}
+
 /** Rejoin the turn a reopened thread was reading, if there is one. */
 export async function resumePendingChatAgentTurn(
   id: string,
@@ -757,10 +824,7 @@ export async function resumePendingChatAgentTurn(
 ): Promise<boolean> {
   const stored = pendingTurnFor(id);
   if (!stored) return false;
-  await subscribeChatAgentTurn(id, stored.turnId, onEvent, {
-    after: stored.after,
-    signal,
-  });
+  await tailUntilSettled(id, stored.turnId, onEvent, signal);
   return true;
 }
 
@@ -793,6 +857,47 @@ let chatListChannelSequence = 0;
  * falls back to the table-wide binding, which RLS still bounds to the member's
  * threads (#2262).
  */
+/**
+ * One conversation's own row (the server-projected live phase, archive state):
+ * a phase change is a hint to re-read the row, never a payload the client
+ * parses itself. RLS bounds the binding to threads the member can read.
+ */
+let chatConversationChannelSequence = 0;
+
+export function subscribeToChatConversation(
+  conversationId: string,
+  onChange: () => void
+): () => void {
+  const sequence = (chatConversationChannelSequence += 1);
+  return subscribeToPostgresChanges({
+    channel: `chat-conversation:${conversationId}:${sequence}`,
+    table: 'chat_conversations',
+    filter: `id=eq.${conversationId}`,
+    handlers: { onInsert: () => undefined, onUpdate: onChange, onDelete: () => undefined },
+  });
+}
+
+/** The list's rows: one binding for the conversations currently on screen. */
+export function subscribeToChatConversationList(
+  conversationIds: readonly string[],
+  onChange: () => void
+): () => void {
+  const ids = [...new Set(conversationIds)];
+  const sequence = (chatConversationChannelSequence += 1);
+  const filter: string | null | undefined =
+    ids.length === 0
+      ? undefined
+      : ids.length <= CHAT_LIST_FILTER_MAX
+        ? `id=in.(${ids.map((id) => `"${id}"`).join(',')})`
+        : null;
+  return subscribeToPostgresChanges({
+    channel: `chat-conversation-list:${sequence}`,
+    table: 'chat_conversations',
+    ...(filter ? { filter } : {}),
+    handlers: { onInsert: () => undefined, onUpdate: onChange, onDelete: () => undefined },
+  });
+}
+
 export function subscribeToChatList(
   userId: string,
   conversationIds: readonly string[],

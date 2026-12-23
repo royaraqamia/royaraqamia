@@ -1,13 +1,12 @@
 import type { ChatService } from '@/backend/services/chat/chat-service';
 import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import type { ChatAgentRepository } from '@/backend/repositories/chat/chat-agent-repository';
-import type { AgentTurnEventsRepository } from '@/backend/repositories/chat/agent-turn-events-repository';
 import { CHAT_THREAD_SERVER_COPY } from '@/backend/services/chat/chat-thread-copy';
 import type { Reservation } from '@/backend/services/plans/plan-gate';
 import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
 import { isTurnCapViolation, isUniqueViolation } from '@/backend/shared/repository-error';
 import { logger } from '@/backend/shared/logger';
-import { TURN_CONCURRENCY, waitingBand, type TurnQueueConfig } from '@/shared/contracts/turn-queue';
+import { TURN_CONCURRENCY, type TurnQueueConfig } from '@/shared/contracts/turn-queue';
 import type { TurnCeilingAlerter } from '@/backend/config/turn-queue-alert';
 import {
   allowanceSpentSentence,
@@ -41,14 +40,11 @@ export interface ChatTurnStartDeps {
     ChatAgentRepository,
     | 'allowance'
     | 'startTurn'
-    | 'setConversationPhase'
     | 'findTurnByClientId'
     | 'openTurnForThread'
     | 'openTurnCount'
     | 'queueStats'
   >;
-  /** The new turn's first frame: the queue's band, in ADR-0172's slot. */
-  events: Pick<AgentTurnEventsRepository, 'append'>;
   reserve(userId: string): Promise<Reservation>;
   /** A once-a-day warning when the project ceiling crosses its threshold. */
   alert?: TurnCeilingAlerter;
@@ -192,21 +188,6 @@ export class ChatTurnStartService {
         ...(input.clientId ? { clientId: input.clientId } : {}),
         usageEventId: reservation.eventId,
       });
-      await this.deps.agent.setConversationPhase(threadId, 'waiting');
-      // The column draws the phase on a reload; this frame changes it live in
-      // the thread that is already open. The band is deliberately coarse.
-      await this.deps.events
-        .append(turnId, {
-          type: 'phase',
-          phase: 'waiting',
-          band: waitingBand(stats.queued, queue.poolSize),
-        })
-        .catch((error: unknown) => {
-          logger.warn('Assistant turn waiting phase could not be buffered', {
-            turn: turnId,
-            error: String(error),
-          });
-        });
 
       return { turnId, threadId, message, state: 'queued' };
     } catch (error) {

@@ -84,8 +84,6 @@ const assistant: ChatAssistantState = {
   allowance: null,
   isStreaming: false,
   phase: null,
-  streamingText: '',
-  interrupted: '',
   toolsUsed: [],
   sources: [],
   media: [],
@@ -558,34 +556,45 @@ describe('ChatMessageList', () => {
     expect(log).not.toHaveAttribute('aria-live');
   });
 
-  it('shows the turn in the list from the first frame, before any answer text', () => {
+  it('shows only the genuine phase in the list while the answer is hidden', () => {
     render(
       list([], {
         assistant: { ...assistant, isStreaming: true, phase: { kind: 'thinking' } },
       })
     );
 
-    expect(screen.getByText(/جاري التفكير/)).toBeInTheDocument();
+    expect(screen.getByText(/تُفكِّر الآن/)).toBeInTheDocument();
     // The list is the log: a second live region here would announce the turn twice.
-    expect(screen.getByText(/جاري التفكير/).parentElement).not.toHaveAttribute('aria-live');
+    expect(screen.getByText(/تُفكِّر الآن/).parentElement).not.toHaveAttribute('aria-live');
     expect(screen.queryByText('ابدأ')).toBeNull();
   });
 
-  it('follows the phase while the answer streams and clears when the turn settles', () => {
+  it('follows the tool phase in the assistant voice and clears when the turn settles', () => {
+    const activity = { feminine: 'تبحث في الويب', masculine: 'يبحث في الويب' };
     const inFlight = {
       ...assistant,
       isStreaming: true,
-      phase: { kind: 'tool' as const, label: 'تبحث في الويب' },
-      streamingText: 'ويكي',
+      phase: { kind: 'tool' as const, name: 'search_web', activity },
     };
     const { rerender } = render(list([], { assistant: inFlight }));
 
-    expect(screen.getByText('تبحث في الويب')).toBeInTheDocument();
-    expect(screen.getByText('ويكي')).toBeInTheDocument();
+    expect(screen.getByText(/تبحث في الويب/)).toBeInTheDocument();
+    expect(screen.queryByText('ويكي')).toBeNull();
 
     rerender(list([], { assistant }));
-    expect(screen.queryByText('تبحث في الويب')).toBeNull();
+    expect(screen.queryByText(/تبحث في الويب/)).toBeNull();
     expect(screen.getByText('ابدأ')).toBeInTheDocument();
+  });
+
+  it('draws the assistant voice and the server fallback when no live phase is held', () => {
+    render(
+      list([], {
+        assistantVoice: 'masculine',
+        fallbackPhase: { kind: 'thinking' },
+      })
+    );
+
+    expect(screen.getByText(/يُفكِّر الآن/)).toBeInTheDocument();
   });
 });
 

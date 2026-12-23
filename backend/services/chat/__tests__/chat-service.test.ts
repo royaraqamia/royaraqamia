@@ -2233,7 +2233,7 @@ describe('ChatService.listThreads', () => {
             kind: 'agent',
             title: 'طبيب أسنان — 2',
             specialistKey: 'dentist',
-            turnPhase: 'running' as const,
+            turnPhase: { kind: 'thinking' } as const,
             status: 'active',
             createdAt: '2026-11-01T10:00:00.000Z',
             lastMessageAt: null,
@@ -2272,7 +2272,7 @@ describe('ChatService.listThreads', () => {
       specialistName: 'طبيب أسنان',
       specialistMarkVariant: 7,
       specialistScope: 'advises',
-      turnPhase: 'running',
+      turnPhase: { kind: 'thinking' },
     });
   });
 

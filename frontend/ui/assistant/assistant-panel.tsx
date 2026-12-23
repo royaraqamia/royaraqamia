@@ -950,22 +950,25 @@ export function AssistantPanel({
   const openAction = actions.some((action) => action.status === 'proposed');
   const pendingVisible = draftPending ?? assistant.pending;
   const pendingComposer = state === 'pre' || (state === 'loading' && Boolean(pendingVisible));
-  const phaseLine =
-    draftPending?.status === 'sending'
-      ? ASSISTANT_PANEL_COPY.thinking
-      : assistant.isStreaming
-        ? assistant.phase?.kind === 'tool'
-          ? assistant.phase.label
-          : assistant.phase?.kind === 'waiting'
-            ? ASSISTANT_PANEL_COPY.waiting
-            : assistant.phase?.kind === 'writing'
-              ? ASSISTANT_PANEL_COPY.writing
-              : assistant.phase?.kind === 'proposal'
-                ? ASSISTANT_PANEL_COPY.needsYou
-                : ASSISTANT_PANEL_COPY.thinking
-        : openAction
-          ? ASSISTANT_PANEL_COPY.needsYou
-          : null;
+  /** The server's own phase is the fallback after a reload; live frames win. */
+  const livePhase = online ? (assistant.phase ?? thread?.turnPhase ?? null) : null;
+  const phaseLine = livePhase
+    ? livePhase.kind === 'tool'
+      ? `${livePhase.activity[assistantVoice]}...`
+      : livePhase.kind === 'thinking'
+        ? assistantVoice === 'masculine'
+          ? ASSISTANT_PANEL_COPY.thinkingMasculine
+          : ASSISTANT_PANEL_COPY.thinkingFeminine
+        : livePhase.kind === 'typing'
+          ? assistantVoice === 'masculine'
+            ? ASSISTANT_PANEL_COPY.typingMasculine
+            : ASSISTANT_PANEL_COPY.typingFeminine
+          : livePhase.kind === 'proposal'
+            ? ASSISTANT_PANEL_COPY.needsYou
+            : null
+    : openAction
+      ? ASSISTANT_PANEL_COPY.needsYou
+      : null;
 
   /**
    * The name the member gave their copy, painted from the snapshot before the
@@ -1090,6 +1093,9 @@ export function AssistantPanel({
             attachmentOnlyLabel={ASSISTANT_PANEL_COPY.attachmentOnly}
             dismissOnNavigate={onDismiss}
             readOnly={offline}
+            assistantVoice={assistantVoice}
+            fallbackPhase={thread.turnPhase ?? null}
+            online={online}
           />
         ) : pendingComposer ? (
           <div className="dialog-scrollbar flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4 py-4">
@@ -1165,7 +1171,6 @@ export function AssistantPanel({
               error: assistant.error,
               isStreaming: assistant.isStreaming,
               stop: assistant.stop,
-              phase: assistant.phase,
             }}
             quota={FIRST_SCREEN_QUOTA}
             draft={draft}

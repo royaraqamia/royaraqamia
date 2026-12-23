@@ -55,23 +55,21 @@ function make(
     sendMessage: vi.fn(async () => MESSAGE),
     listMessages: vi.fn(async () => ({ messages: [MESSAGE], nextCursor: null })),
   };
-  const events = { append: vi.fn(async () => 1) };
   const release = vi.fn(async () => undefined);
   const alert = overrides.alert ?? vi.fn();
   const service = new ChatTurnStartService({
     agent: agent as never,
     chats: chats as never,
-    events: events as never,
     queue: { poolSize: 16, queueMax: 128, alertPct: 80, metricsMs: 60000 },
     reserve: vi.fn(async () => ({ eventId: 'event-1', release })) as never,
     alert: alert as never,
   });
-  return { service, agent, chats, events, release, alert };
+  return { service, agent, chats, release, alert };
 }
 
 describe('the POST half of a durable turn (ADR-0233)', () => {
-  it('writes the question, opens a queued row, projects waiting, and answers 202 data', async () => {
-    const { service, agent, chats, events } = make();
+  it('writes the question, opens a queued row, and answers 202 data without a waiting frame', async () => {
+    const { service, agent, chats } = make();
 
     const result = await service.start('user-1', 'conversation-1', INPUT);
 
@@ -84,12 +82,8 @@ describe('the POST half of a durable turn (ADR-0233)', () => {
       clientId: 'client-1',
       usageEventId: 'event-1',
     });
-    expect(agent.setConversationPhase).toHaveBeenCalledWith('conversation-1', 'waiting');
-    expect(events.append).toHaveBeenCalledWith('turn-1', {
-      type: 'phase',
-      phase: 'waiting',
-      band: 'soon',
-    });
+    // The queue is infrastructure, not a phase the member reads.
+    expect(agent.setConversationPhase).not.toHaveBeenCalled();
   });
 
   it('writes a shared point and gives it to the turn as context', async () => {
@@ -239,18 +233,15 @@ describe('admission (#2007)', () => {
     expect(release).not.toHaveBeenCalled();
   });
 
-  it('broadens the waiting band as the queue grows without drawing an exact position', async () => {
-    const { service, events } = make({
+  it('still accepts a queued turn without publishing a waiting phase', async () => {
+    const { service, agent } = make({
       stats: { queued: 100, running: 16, oldestWaitMs: 0, oldestRunMs: 0 },
     });
 
-    await service.start('user-1', 'conversation-1', INPUT);
+    const result = await service.start('user-1', 'conversation-1', INPUT);
 
-    expect(events.append).toHaveBeenCalledWith('turn-1', {
-      type: 'phase',
-      phase: 'waiting',
-      band: 'long',
-    });
+    expect(result.state).toBe('queued');
+    expect(agent.setConversationPhase).not.toHaveBeenCalled();
   });
 
   it('warns and alerts the operator once the turn crosses the ceiling threshold', async () => {

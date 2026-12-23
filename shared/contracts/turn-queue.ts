@@ -1,4 +1,4 @@
-import type { TurnWaitingBand } from '@/shared/contracts/chat';
+export type TurnWaitingBand = 'soon' | 'queued' | 'long';
 
 /**
  * Admission numbers shared by the configuration that reads them and the
