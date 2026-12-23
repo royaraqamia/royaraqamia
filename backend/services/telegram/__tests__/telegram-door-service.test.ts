@@ -13,6 +13,7 @@ import { ChatAgentError } from '@/backend/services/chat/chat-agent-service';
 import { TELEGRAM_DOOR_COPY } from '@/backend/services/telegram/telegram-door-copy';
 import {
   parseTelegramCommand,
+  telegramClientId,
   TelegramDoorService,
   type TelegramDoorDeps,
 } from '@/backend/services/telegram/telegram-door-service';
@@ -99,6 +100,15 @@ describe('parseTelegramCommand', () => {
   it('treats ordinary text as no command', () => {
     expect(parseTelegramCommand('مرحبا')).toBeNull();
     expect(parseTelegramCommand('/')).toBeNull();
+  });
+});
+
+describe('telegramClientId', () => {
+  it('turns an update id into a stable UUID', () => {
+    const id = telegramClientId(229439765);
+    expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(telegramClientId(229439765)).toBe(id);
+    expect(telegramClientId(229439766)).not.toBe(id);
   });
 });
 
@@ -204,7 +214,7 @@ describe('TelegramDoorService updates', () => {
       'user-1',
       'thread-1',
       'مرحبا',
-      'telegram:100'
+      telegramClientId(100)
     );
     expect(repo.setUpdateTurn).toHaveBeenCalledWith(100, 'turn-9');
     expect(repo.markUpdateProcessed).toHaveBeenCalledWith(100);
