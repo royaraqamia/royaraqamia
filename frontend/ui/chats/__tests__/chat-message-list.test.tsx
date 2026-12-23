@@ -734,10 +734,10 @@ describe('the floating player’s way back (ADR-0254)', () => {
     const album = container.querySelector('[data-chat-album]');
     expect(album).not.toBeNull();
     expect(
-      within(album as HTMLElement).getByRole('button', { name: 'فتح one.png' })
+      await within(album as HTMLElement).findByRole('button', { name: 'فتح one.png' })
     ).toBeInTheDocument();
     expect(
-      within(album as HTMLElement).getByRole('button', { name: 'فتح three.png' })
+      await within(album as HTMLElement).findByRole('button', { name: 'فتح three.png' })
     ).toBeInTheDocument();
     expect(within(album as HTMLElement).queryByText('note.pdf')).toBeNull();
     expect(await screen.findByRole('button', { name: 'فتح note.pdf' })).toBeInTheDocument();

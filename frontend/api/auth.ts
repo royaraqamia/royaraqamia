@@ -132,6 +132,21 @@ function revokeKeyboardCredential(): void {
   }
 }
 
+/**
+ * The chat attachment media session holds object URLs, not credentials, but a
+ * shared device must not keep the leaving account's bytes in memory. Loaded on
+ * demand so the auth chunk does not carry the chat media graph.
+ */
+async function clearChatAttachmentMediaSessions(): Promise<void> {
+  try {
+    const { clearAttachmentMediaSessions } =
+      await import('@/frontend/api/chats/attachment-media-session');
+    clearAttachmentMediaSessions();
+  } catch {
+    // A build without the chat surface has no in-memory media to clear.
+  }
+}
+
 export async function signOutSession(): Promise<void> {
   // The identity leaving comes from the pointer before anything clears it, so
   // the native sensitive partition is addressed for the right account.
@@ -183,6 +198,7 @@ export async function signOutSession(): Promise<void> {
   // The last screens go with the pointer (#495): a snapshot is rows a list
   // rendered, so it would paint the account that just left on the next boot.
   clearSnapshots();
+  await clearChatAttachmentMediaSessions();
   publishReadCache({ type: 'purge', identity });
   // Cache Storage is the one shared surface that could still answer with the
   // previous account's render. IndexedDB is not touched: the Local Store and
@@ -236,6 +252,7 @@ export async function logout(): Promise<void> {
   }
   clearPersistedIdentity();
   clearSnapshots();
+  await clearChatAttachmentMediaSessions();
   publishReadCache({ type: 'purge', identity });
   // The session is gone server-side: drop account-bearing Cache Storage entries
   // before the redirect, while this document still controls the worker.

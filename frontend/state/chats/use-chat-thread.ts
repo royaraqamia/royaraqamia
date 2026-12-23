@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  CHAT_MESSAGE_PAGE_SIZE,
-  CHAT_ATTACHMENT_BATCH_LIMIT,
-} from '@/shared/contracts/chat-constants';
+import { CHAT_MESSAGE_PAGE_SIZE } from '@/shared/contracts/chat-constants';
 import {
   useCallback,
   useEffect,
@@ -20,7 +17,6 @@ import {
   editChatMessage,
   getChatAttachmentQuota,
   getChatAttachmentUrl,
-  getChatAttachmentUrls,
   getChatMediaDownloadUrl,
   getChatMessages,
   getChatThread,
@@ -56,11 +52,14 @@ import { withoutLivePhase } from './live-phase';
 import { chatMediaLocation } from '@/shared/contracts/chat-media-constants';
 import {
   attachmentMediaKey,
-  cacheChatAttachment,
   cacheGeneratedMedia,
   generatedMediaKey,
   prefetchChatAttachments,
 } from '@/frontend/api/chats/media-cache';
+import {
+  attachmentMediaSession,
+  clearAttachmentMediaSession,
+} from '@/frontend/api/chats/attachment-media-session';
 import { ChatsSyncEngine } from '@/frontend/api/chats/sync-engine';
 import { flushOutbox } from '@/frontend/shared/local-store/background-sync';
 import { identityUserId } from '@/frontend/shared/local-store/identity';
@@ -104,13 +103,6 @@ function scheduleIdle(run: () => void): void {
   }
   setTimeout(run, 1_500);
 }
-
-/**
- * How long a URL from the page's batch read is trusted (#2302). The server signs
- * for a minute; the rest of that minute is the fetch's, so a picture that mounts
- * late asks for its own URL instead of drawing an expired one.
- */
-const CHAT_ATTACHMENT_URL_FRESH_MS = 40_000;
 
 /** The newest line as the Chats list row draws it. */
 function summaryLastMessageOf(
@@ -287,6 +279,40 @@ export function useChatThread(
       : null;
   const storeRef = useRef<ChatsLocalStore | null>(null);
   const engineRef = useRef<SyncEngine | null>(null);
+  /** One media session per identity, shared with the rows through their provider. */
+  const mediaSession = useMemo(() => attachmentMediaSession(identity), [identity]);
+  /**
+   * A store open is a gate the rows wait on before asking for a URL: a row
+   * painted from the snapshot mounts while the Local Store is still opening,
+   * and resolving it early would miss the device's cached bytes and mint a
+   * request instead.
+   */
+  const storeGateRef = useRef<{
+    key: string;
+    promise: Promise<ChatsLocalStore | null>;
+    settle: (store: ChatsLocalStore | null) => void;
+    settled: boolean;
+  } | null>(null);
+  const storeGateFor = useCallback((key: string) => {
+    if (storeGateRef.current?.key === key) return storeGateRef.current;
+    let resolve!: (store: ChatsLocalStore | null) => void;
+    const promise = new Promise<ChatsLocalStore | null>((settle) => {
+      resolve = settle;
+    });
+    const gate = {
+      key,
+      promise,
+      settled: false,
+      settle: (store: ChatsLocalStore | null) => {
+        if (gate.settled) return;
+        gate.settled = true;
+        resolve(store);
+      },
+    };
+    storeGateRef.current = gate;
+    return gate;
+  }, []);
+  const storeGateKey = `${identity}\u0000${conversationId}`;
   const [pending, setPending] = useState<Record<string, ChatMessageState>>({});
   /**
    * The composer's meters, read on demand (#2325). The header no longer carries
@@ -309,12 +335,6 @@ export function useChatThread(
   const markedRef = useRef<string | null>(null);
   /** One Wi-Fi prefetch per open, not one per revalidation. */
   const prefetchedRef = useRef(false);
-  /**
-   * The page's signed URLs, keyed by attachment (#2302). The server signs for a
-   * minute, so an entry is trusted for less than that: a picture scrolled to
-   * later asks again rather than drawing a stale URL.
-   */
-  const pageUrlsRef = useRef(new Map<string, { url: string; at: number }>());
   /** A press is in flight before React has re-rendered the disabled composer. */
   const sendingRef = useRef(false);
   /** A shared point painted before the server answers; its retry keeps the same line. */
@@ -323,12 +343,17 @@ export function useChatThread(
   );
   const locationInFlightRef = useRef(new Set<string>());
 
-  /** This attachment's URL from the page's own read, when it is still fresh. */
-  const pageUrl = useCallback((attachmentId: string): string | null => {
-    const entry = pageUrlsRef.current.get(attachmentId);
-    if (!entry) return null;
-    return Date.now() - entry.at < CHAT_ATTACHMENT_URL_FRESH_MS ? entry.url : null;
-  }, []);
+  /**
+   * A different identity gets a different media session: the previous account's
+   * object URLs are revoked as soon as the local identity moves.
+   */
+  const previousIdentityRef = useRef(identity);
+  useEffect(() => {
+    const previous = previousIdentityRef.current;
+    if (previous === identity) return;
+    previousIdentityRef.current = identity;
+    clearAttachmentMediaSession(previous);
+  }, [identity]);
 
   /**
    * A different conversation is a different set of meters, so the previous
@@ -373,23 +398,12 @@ export function useChatThread(
    */
   const warmAttachmentUrls = useCallback(
     async (rows: readonly ChatMessage[]) => {
-      const wanted = [
-        ...new Set(rows.flatMap((row) => (row.attachments ?? []).map((a) => a.id))),
-      ].filter((id) => pageUrl(id) === null);
-      if (wanted.length === 0) return;
-
-      try {
-        const files = await getChatAttachmentUrls(
-          conversationId,
-          wanted.slice(0, CHAT_ATTACHMENT_BATCH_LIMIT)
-        );
-        const at = Date.now();
-        for (const file of files) pageUrlsRef.current.set(file.id, { url: file.url, at });
-      } catch {
-        // The rows ask for themselves; this was only the cheaper way to ask.
-      }
+      await mediaSession.warm(
+        conversationId,
+        rows.flatMap((row) => row.attachments ?? [])
+      );
     },
-    [conversationId, pageUrl]
+    [conversationId, mediaSession]
   );
 
   /**
@@ -444,7 +458,7 @@ export function useChatThread(
             conversationId,
             page.messages,
             async (attachmentId) =>
-              pageUrl(attachmentId) ??
+              mediaSession.peek(attachmentId) ??
               (await getChatAttachmentUrl(conversationId, attachmentId))?.url ??
               null
           ).catch(() => undefined);
@@ -468,7 +482,7 @@ export function useChatThread(
       // (ADR-0031's face belongs to a thread there is nothing to draw).
       dispatch({ type: 'readFailed' });
     }
-  }, [conversationId, markSeen, pageUrl, warmAttachmentUrls]);
+  }, [conversationId, markSeen, mediaSession, warmAttachmentUrls]);
 
   /**
    * The rows as drawn, so a live delta reads from what the member holds rather
@@ -632,11 +646,15 @@ export function useChatThread(
     let cancelled = false;
     let opened: ChatsLocalStore | null = null;
     prefetchedRef.current = false;
+    const gate = storeGateFor(storeGateKey);
 
     ChatsLocalStore.open(identity)
       .then(async (store) => {
         opened = store;
-        if (cancelled) return store.close();
+        if (cancelled) {
+          gate.settle(null);
+          return store.close();
+        }
 
         // The read is the paint; the thirty-day sweep is housekeeping. Running
         // the sweep first put a delete pass between the member and the lines
@@ -646,12 +664,19 @@ export function useChatThread(
           store.getThread(conversationId),
           store.getMessages(conversationId),
         ]);
-        if (cancelled) return store.close();
+        if (cancelled) {
+          gate.settle(null);
+          return store.close();
+        }
 
         storeRef.current = store;
         void store.prune().catch((cause) => {
           logger.warn('Chat thread prune failed', { error: String(cause) });
         });
+        // The cached rows are about to paint, so their files are signed before
+        // any row resolves: one batch for this page, not one request per
+        // picture racing the store open (#2302).
+        if (cachedMessages.length > 0) void warmAttachmentUrls(cachedMessages);
         if (cachedThread || cachedMessages.length > 0) {
           dispatch({
             type: 'readSucceeded',
@@ -662,6 +687,7 @@ export function useChatThread(
             cursor: null,
           });
         }
+        gate.settle(store);
 
         /**
          * The queue's view of this thread: the store's newest window (a landed
@@ -711,6 +737,7 @@ export function useChatThread(
         await refresh();
       })
       .catch((cause) => {
+        gate.settle(null);
         logger.error('Failed to open the Chats Local Store for a thread', {
           error: String(cause),
         });
@@ -719,12 +746,23 @@ export function useChatThread(
 
     return () => {
       cancelled = true;
+      gate.settle(null);
+      if (storeGateRef.current === gate) storeGateRef.current = null;
       engineRef.current?.dispose();
       engineRef.current = null;
       opened?.close();
       storeRef.current = null;
     };
-  }, [conversationId, identity, loadQuota, refresh, active]);
+  }, [
+    conversationId,
+    identity,
+    storeGateFor,
+    storeGateKey,
+    loadQuota,
+    refresh,
+    active,
+    warmAttachmentUrls,
+  ]);
 
   /**
    * Coming back to the tab is what stamps what arrived while it was in the
@@ -1104,48 +1142,32 @@ export function useChatThread(
   }, [deliverLocation]);
 
   /**
-   * A chip opens the bytes on the device when they are there — a queued line's
-   * file, or one this device has already read (#1033) — and otherwise asks the
-   * server for its minute-long URL, keeping the copy it downloads: a file read
-   * once is readable offline after that.
+   * A row opens an attachment through the shared media session: the device's
+   * copy when it has one — a queued line's file, or a file read before (#1033)
+   * — otherwise the server's signed URL, cached after it lands. An explicit
+   * download always asks for the attachment disposition, because a cached page
+   * URL must never leak into a save action.
    */
   const attachmentUrl = useCallback(
     async (
       attachment: ChatAttachment,
       options: { download?: boolean } = {}
     ): Promise<string | null> => {
-      const store = storeRef.current;
-      const localKey = localAttachmentMediaKey(attachment.id);
-      const cacheKey = attachmentMediaKey(attachment.id);
-
-      if (store) {
-        const blob = await store.getMedia(localKey ?? cacheKey);
-        if (blob) return URL.createObjectURL(blob);
-      }
-
-      // A download always asks for the attachment disposition, even for an
-      // image that is inline for drawing; the cached page URL must not leak
-      // into a save action.
+      const store = await storeGateFor(storeGateKey).promise;
       if (options.download) {
+        if (store) {
+          const localKey = localAttachmentMediaKey(attachment.id);
+          const blob = await store.getMedia(localKey ?? attachmentMediaKey(attachment.id));
+          if (blob) return URL.createObjectURL(blob);
+        }
         const file = await getChatAttachmentUrl(conversationId, attachment.id, {
           download: true,
         });
         return file?.url ?? null;
       }
-
-      // The page's own read already signed this file (#2302); a fresh entry
-      // costs no request at all, and the single route covers the rest.
-      const signed = pageUrl(attachment.id);
-      const file = signed
-        ? { url: signed, fileName: attachment.fileName, inline: false }
-        : await getChatAttachmentUrl(conversationId, attachment.id);
-      if (!file?.url) return null;
-      if (!store) return file.url;
-
-      const blob = await cacheChatAttachment(store, conversationId, attachment, file.url);
-      return blob ? URL.createObjectURL(blob) : file.url;
+      return mediaSession.resolve(store, conversationId, attachment);
     },
-    [conversationId, pageUrl]
+    [conversationId, mediaSession, storeGateFor, storeGateKey]
   );
 
   /**
