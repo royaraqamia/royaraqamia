@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { TelegramBotClient } from '@/backend/clients/telegram/telegram-bot-client';
@@ -41,6 +42,23 @@ export interface TelegramDoorDrainResult {
 
 const MAX_OUTBOX_ATTEMPTS = 5;
 const OUTBOX_RETRY_BASE_MS = 30_000;
+
+/**
+ * A stable UUID for an update's question. `chat_messages.client_id` is a UUID
+ * column, so the Telegram update id is hashed into one instead of passing a
+ * `telegram:<id>` string; the same update always yields the same UUID, which
+ * keeps the send idempotent across a retry.
+ */
+export function telegramClientId(updateId: number): string {
+  const hex = createHash('sha256').update(`telegram:${updateId}`).digest('hex');
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `5${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+    hex.slice(20, 32),
+  ].join('-');
+}
 
 interface ParsedCommand {
   command: string;
@@ -179,7 +197,7 @@ export class TelegramDoorService {
         userId,
         conversationId,
         body,
-        `telegram:${update.updateId}`
+        telegramClientId(update.updateId)
       );
       await this.deps.repo.setUpdateTurn(update.updateId, turnId);
       await this.deps.repo.markUpdateProcessed(update.updateId);
