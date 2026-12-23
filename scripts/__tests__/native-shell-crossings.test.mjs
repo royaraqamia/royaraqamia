@@ -21,7 +21,7 @@ describe('the bundled shell crossings (#2508)', () => {
   it('splits an owned deep link to its bundled document and keeps remote links live', () => {
     expect(activity).toContain('BundledRoutes.load(this)');
     expect(activity).toContain('bundledRoutes().bundleUrlFor(path, search, BUNDLED_ORIGIN)');
-    expect(activity).toContain('return uri.toString();');
+    expect(activity).toContain('return WEB_ORIGIN + path + search + hash;');
     // The same split maps a clean local route back to its document on reload
     // and Back, and crosses an unowned local route to the live origin.
     expect(activity).toContain('installBundledNavigationClient(getBridge())');

@@ -9,11 +9,11 @@ import android.util.Log
 /**
  * The system browser as one screen (#661).
  *
- * The escape hatch opens a surface outside the app process: the system browser
- * draws the live page, the app stays underneath, and closing the tab returns the
- * member to it. It is a Custom Tab rather than a plain tab so the browser keeps
- * the site's own colour and the app's chrome is not hidden behind a second
- * application frame.
+ * Off-site links and the escape hatch open a surface outside the app process:
+ * the system browser draws the page, the app stays underneath, and closing the
+ * tab returns the member to it. It is a Custom Tab rather than a plain tab so
+ * the browser keeps the site's own colour and the app's chrome is not hidden
+ * behind a second application frame.
  *
  * The extras are spelled here rather than through `androidx.browser`: the app
  * declares no dependency it does not draw with, and the two keys below are the

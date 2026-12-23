@@ -59,13 +59,16 @@
               Deep links. A link to our own origin should open the app rather than
               a browser tab: autoVerify makes Android confirm us against
               https://royaraqamia.com/.well-known/assetlinks.json, which lists
-              both the release and the debug signing certificate.
+              both the release and the debug signing certificate. The canonical
+              apex and the live `www` alias (Caddy serves both) are the only
+              hosts claimed; subdomains such as the audio host are not pages.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="https" android:host="royaraqamia.com" />
+                <data android:scheme="https" android:host="www.royaraqamia.com" />
             </intent-filter>
 
             <!--

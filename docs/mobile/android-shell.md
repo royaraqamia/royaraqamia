@@ -815,10 +815,11 @@ spacer that keeps a page's first row out from under the bar
 
 Two filters are registered on `MainActivity`:
 
-- `https://royaraqamia.com/**`, `autoVerify="true"` — verified against
-  `public/.well-known/assetlinks.json`, which lists the release **and** debug
-  certificate fingerprints so links resolve on a debug build too. Adding a keystore means
-  adding its SHA-256 there.
+- `https://royaraqamia.com/**` and `https://www.royaraqamia.com/**`, `autoVerify="true"`
+  — verified against `public/.well-known/assetlinks.json`, which lists the release
+  **and** debug certificate fingerprints so links resolve on a debug build too. Adding a
+  keystore means adding its SHA-256 there. The `www` alias is claimed because Caddy
+  serves both hosts; the audio subdomain is not a page and is not claimed.
 - `royar://auth/*` — the return trip for a flow that had to leave the WebView.
 
 Capacitor loads `server.url` and ignores the launch URL, so `MainActivity` turns an
@@ -847,7 +848,16 @@ plausible and was wrong; nothing but an installed build would have said so.
 
 App Links _verification_ (`autoVerify`) cannot be confirmed until
 `public/.well-known/assetlinks.json` is deployed to production — the mechanism above was
-exercised by targeting the activity explicitly, which bypasses that check.
+exercised by targeting the activity explicitly, which bypasses that check. Both
+`royaraqamia.com` and `www.royaraqamia.com` are claimed; the `www` host is rewritten to
+the apex origin before it reaches the WebView, so cookies, session and bridges stay on
+one origin.
+
+Off-site http(s) links are handed to the system browser as a Custom Tab by the WebView
+client (`shell/ExternalLinks.kt`, `CustomTab.kt`), including plain anchors and Markdown
+links that do not go through the page's `@capacitor/browser` helper. Our own hosts and
+the bundled document stay in the WebView; non-web schemes (`mailto:`, `tel:`, `geo:`)
+still go to the app that answers them.
 
 ### The camera is a web API behind a manifest permission
 

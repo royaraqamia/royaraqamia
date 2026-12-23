@@ -18,6 +18,7 @@ import java.net.URI
 object DeepLink {
     const val SCHEME = "royar"
     const val HOST = "royaraqamia.com"
+    const val WWW_HOST = "www.$HOST"
 
     /**
      * The only first segment our own scheme carries. `royar://auth/callback` is the
@@ -60,7 +61,8 @@ object DeepLink {
                     "/$authority${uri.path.orEmpty()}"
                 }
                 "https" -> {
-                    if (!HOST.equals(uri.host, ignoreCase = true)) return null
+                    val host = uri.host
+                    if (!HOST.equals(host, ignoreCase = true) && !WWW_HOST.equals(host, ignoreCase = true)) return null
                     uri.path.orEmpty().ifEmpty { Routes.HOME }
                 }
                 else -> return null
