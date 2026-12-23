@@ -11,7 +11,7 @@ begin;
 
 create extension if not exists pgtap;
 
-select plan(9);
+select plan(11);
 
 set local session_replication_role = replica;
 insert into public.users (id, email, username)
@@ -200,6 +200,47 @@ select is(
   1,
   'the specialist thread is removed after its draft expires too'
 );
+
+-- ---------------------------------------------------------------------------
+-- The RPC returns the columns its OUT parameters share a name with
+-- ---------------------------------------------------------------------------
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', '00000000-0000-0000-0000-0000000f0a01')::text,
+  true
+);
+set local role authenticated;
+
+select is(
+  (
+    select body
+      from public.save_chat_draft(
+        'chat:00000000-0000-0000-0000-0000000f0b02',
+        '00000000-0000-0000-0000-0000000f0b02',
+        'مسودة',
+        null
+      )
+  ),
+  'مسودة',
+  'save_chat_draft returns the words it saved without an ambiguous column'
+);
+
+select is(
+  (
+    select body
+      from public.save_chat_draft(
+        'chat:00000000-0000-0000-0000-0000000f0b02',
+        '00000000-0000-0000-0000-0000000f0b02',
+        'مسودة معدلة',
+        '[]'::jsonb
+      )
+  ),
+  'مسودة معدلة',
+  'a second save updates the stored row and returns it'
+);
+
+reset role;
 
 select * from finish();
 

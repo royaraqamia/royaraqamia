@@ -14,6 +14,7 @@ import {
   userIdentity,
   type LocalIdentity,
 } from '@/frontend/shared/local-store/identity';
+import type { ChatAttachmentInput } from '@/shared/contracts/chat';
 
 const session = vi.hoisted(() => ({
   user: { id: 'u-1' } as { id: string } | null,
@@ -321,6 +322,55 @@ describe('useComposerDraft remote', () => {
     expect(save).toHaveBeenCalledWith(KEY, undefined, files, 'c-minted');
     // The first thread wins; a second id never moves the draft.
     expect(hook.result.current.conversationId).toBe('c-hidden');
+  });
+
+  it('rolls back staged attachments when the server refuses the draft save', async () => {
+    const previous: ChatAttachmentInput[] = [
+      {
+        storagePath: 'c-1/u-1/old.png',
+        fileName: 'قديمة.png',
+        mimeType: 'image/png',
+        byteSize: 3,
+      },
+    ];
+    const staged: ChatAttachmentInput[] = [
+      ...previous,
+      {
+        storagePath: 'c-1/u-1/new.pdf',
+        fileName: 'جديد.pdf',
+        mimeType: 'application/pdf',
+        byteSize: 4,
+      },
+    ];
+    const save = vi.fn(async (): Promise<never> => {
+      throw new Error('refused');
+    });
+    const remote = {
+      read: vi.fn(async () => ({
+        body: 'سطر',
+        updatedAt: '2026-12-12T10:00:00.000Z',
+        attachments: previous,
+      })),
+      save,
+      clear: vi.fn(async () => undefined),
+    };
+
+    const hook = renderHook(() => useComposerDraft(KEY, { remote }));
+    await ready(hook.result);
+    await waitFor(() => expect(hook.result.current.attachments).toEqual(previous));
+
+    let failure: unknown;
+    await act(async () => {
+      try {
+        await hook.result.current.setAttachments(staged);
+      } catch (error) {
+        failure = error;
+      }
+    });
+
+    expect(failure).toBeInstanceOf(Error);
+    expect(save).toHaveBeenCalledWith(KEY, undefined, staged);
+    expect(hook.result.current.attachments).toEqual(previous);
   });
 
   it('clears the server row when the words are sent or wiped', async () => {
