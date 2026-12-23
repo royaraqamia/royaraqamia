@@ -239,7 +239,7 @@ describe('useChatAssistant', () => {
     expect(result.current.error).toBe('ثلاث صور في السؤال الواحد');
   });
 
-  it('stops a running answer without losing the question or the text already written', async () => {
+  it('stops a running answer without losing the question', async () => {
     let rejectStream: ((error: Error) => void) | null = null;
     let seenSignal: AbortSignal | undefined;
     api.streamChatAgentTurn.mockImplementation(
@@ -272,7 +272,6 @@ describe('useChatAssistant', () => {
     expect(seenSignal?.aborted).toBe(true);
     expect(result.current.isStreaming).toBe(false);
     expect(result.current.error).toBeNull();
-    expect(result.current.interrupted).toBe('جزء من الرد');
   });
 
   it('a follow-up stops the running answer and starts its own turn', async () => {
@@ -351,9 +350,10 @@ describe('useChatAssistant', () => {
     expect(result.current.pending?.stored).toBe(true);
   });
 
-  it('keeps the text that arrived before a turn failed', async () => {
+  it('never paints partial delta text and records the terminal error', async () => {
     api.streamChatAgentTurn.mockImplementation(
       async (_id: string, _body: string, onEvent: (event: unknown) => void) => {
+        onEvent({ type: 'phase', phase: 'typing' });
         onEvent({ type: 'delta', text: 'بدأت أشرح' });
         onEvent({ type: 'error', error: 'المساعد مشغول الآن، حاول بعد قليل.' });
       }
@@ -365,15 +365,13 @@ describe('useChatAssistant', () => {
       await result.current.ask('سؤال', []);
     });
 
-    expect(result.current.interrupted).toBe('بدأت أشرح');
-    expect(result.current.streamingText).toBe('');
     expect(result.current.error).toBe('المساعد مشغول الآن، حاول بعد قليل.');
+    expect(result.current.phase).toBeNull();
   });
 
-  it('drops it when the next turn starts', async () => {
+  it('clears the error when the next turn starts', async () => {
     api.streamChatAgentTurn.mockImplementation(
       async (_id: string, _body: string, onEvent: (event: unknown) => void) => {
-        onEvent({ type: 'delta', text: 'نصف رد' });
         onEvent({ type: 'error', error: 'انقطع' });
       }
     );
@@ -382,14 +380,13 @@ describe('useChatAssistant', () => {
     await act(async () => {
       await result.current.ask('سؤال', []);
     });
-    expect(result.current.interrupted).toBe('نصف رد');
+    expect(result.current.error).toBe('انقطع');
 
     api.streamChatAgentTurn.mockImplementation(async () => undefined);
     await act(async () => {
       await result.current.ask('سؤال آخر', []);
     });
 
-    expect(result.current.interrupted).toBe('');
     expect(result.current.error).toBeNull();
   });
 
@@ -491,13 +488,14 @@ describe('useChatAssistant', () => {
     expect(result.current.pending?.message.id).toBe('message-2');
   });
 
-  it('a resumed turn marks the composer streaming and paints its deltas', async () => {
+  it('a resumed turn marks the composer streaming and follows its genuine phase', async () => {
     api.pendingTurnFor.mockReturnValue({ turnId: 'turn-1', after: 2 });
     let release!: () => void;
     const onAnswered = vi.fn();
     api.resumePendingChatAgentTurn.mockImplementation(
       async (_id: string, onEvent: (event: unknown) => void) => {
-        onEvent({ type: 'phase', phase: 'running' });
+        onEvent({ type: 'phase', phase: 'thinking' });
+        onEvent({ type: 'phase', phase: 'typing' });
         onEvent({ type: 'delta', text: 'نصف الرد' });
         await new Promise<void>((resolve) => {
           release = resolve;
@@ -511,8 +509,7 @@ describe('useChatAssistant', () => {
     await act(flush);
 
     expect(result.current.isStreaming).toBe(true);
-    expect(result.current.streamingText).toBe('نصف الرد');
-    expect(result.current.phase).toEqual({ kind: 'writing' });
+    expect(result.current.phase).toEqual({ kind: 'typing' });
 
     await act(async () => {
       release();
@@ -520,7 +517,7 @@ describe('useChatAssistant', () => {
     });
 
     expect(result.current.isStreaming).toBe(false);
-    expect(result.current.streamingText).toBe('');
+    expect(result.current.phase).toBeNull();
     expect(onAnswered).toHaveBeenCalledTimes(1);
     expect(api.getChatAssistant).toHaveBeenCalledTimes(2);
   });
@@ -582,9 +579,14 @@ describe('useChatAssistant', () => {
       });
     api.resumePendingChatAgentTurn.mockImplementation(
       async (_id: string, onEvent: (event: unknown) => void) => {
-        onEvent({ type: 'tool_start', id: 'tool-1', name: 'search', activity: 'يقرأ' });
+        onEvent({
+          type: 'tool_start',
+          id: 'tool-1',
+          name: 'search_web',
+          activity: { feminine: 'تبحث في الويب', masculine: 'يبحث في الويب' },
+        });
         await gate();
-        onEvent({ type: 'tool', id: 'tool-1', name: 'search', label: 'البحث', ok: true });
+        onEvent({ type: 'tool', id: 'tool-1', name: 'search_web', label: 'البحث', ok: true });
         await gate();
         onEvent({ type: 'done', message: STORED_MESSAGE });
         return true;
@@ -594,7 +596,11 @@ describe('useChatAssistant', () => {
     const { result } = renderHook(() => useChatAssistant('c-1', true, () => undefined));
     await act(flush);
 
-    expect(result.current.phase).toEqual({ kind: 'tool', label: 'يقرأ' });
+    expect(result.current.phase).toEqual({
+      kind: 'tool',
+      name: 'search_web',
+      activity: { feminine: 'تبحث في الويب', masculine: 'يبحث في الويب' },
+    });
 
     await act(async () => {
       advance();
@@ -627,6 +633,5 @@ describe('useChatAssistant', () => {
 
     expect(result.current.isStreaming).toBe(false);
     expect(result.current.error).toBe('انقطع');
-    expect(result.current.interrupted).toBe('بدأت');
   });
 });

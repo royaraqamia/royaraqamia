@@ -97,6 +97,7 @@ vi.mock('@/frontend/state/session-provider', () => ({
     user: session.user,
     isLoading: session.isLoading,
     assistantName: 'نور',
+    assistantVoice: 'feminine',
     assistantAvatarUrl: null,
   }),
 }));
@@ -381,16 +382,20 @@ describe('ChatsPanel', () => {
     expect(screen.queryByText('آخر سطر')).toBeNull();
   });
 
-  it('says what نور is doing while its turn is still running', () => {
+  it('says what نور is genuinely doing while its turn is still running', () => {
     hooks.threads = [ASSISTANT];
-    live.assistantPhase = { kind: 'writing' };
+    live.assistantPhase = { kind: 'typing' };
     const view = render(<ChatsPanel />);
 
-    expect(screen.getByText(/جاري الكتابة/)).toBeInTheDocument();
+    expect(screen.getByText(/تكتب الآن/)).toBeInTheDocument();
 
-    live.assistantPhase = { kind: 'tool', label: 'تقرأ شهاداتك' };
+    live.assistantPhase = {
+      kind: 'tool',
+      name: 'list_certificates',
+      activity: { feminine: 'تقرأ شهاداتك', masculine: 'يقرأ شهاداتك' },
+    };
     view.rerender(<ChatsPanel />);
-    expect(screen.getByText('تقرأ شهاداتك')).toBeInTheDocument();
+    expect(screen.getByText(/تقرأ شهاداتك/)).toBeInTheDocument();
   });
 
   it('says a proposal is waiting, from the server’s own count', () => {
@@ -484,15 +489,15 @@ describe('ChatsPanel', () => {
    * #2011: the server projects the turn's phase onto the conversation, so a
    * thread reopened (or opened on another device) still says it is working.
    */
-  it('draws the server’s turn phase when this device has no live one', () => {
-    hooks.threads = [{ ...SPECIALIST, turnPhase: 'running' }];
+  it('draws the server’s genuine turn phase when this device has no live one', () => {
+    hooks.threads = [{ ...SPECIALIST, turnPhase: { kind: 'thinking' } }];
     const view = render(<ChatsPanel />);
 
-    expect(screen.getByText(/جاري الرد/)).toBeInTheDocument();
+    expect(screen.getByText(/تُفكِّر الآن/)).toBeInTheDocument();
 
-    hooks.threads = [{ ...SPECIALIST, turnPhase: 'waiting' }];
+    hooks.threads = [{ ...SPECIALIST, turnPhase: { kind: 'typing' } }];
     view.rerender(<ChatsPanel />);
-    expect(screen.getByText(/في الانتظار/)).toBeInTheDocument();
+    expect(screen.getByText(/تكتب الآن/)).toBeInTheDocument();
   });
 
   it('opens a draft from the assistant row instead of creating a chat on open', async () => {

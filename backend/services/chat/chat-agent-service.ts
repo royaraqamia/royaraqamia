@@ -100,6 +100,7 @@ import {
   type ChatAgentAllowance,
   type ChatAgentAppMeter,
   type ChatAgentEvent,
+  type ChatAgentPhase,
   type ChatAttachmentInput,
   type ChatMessage,
 } from '@/shared/contracts/chat';
@@ -1690,6 +1691,24 @@ export class ChatAgentService {
     const client = this.deps.client;
     if (!client) throw new ChatAgentError(503, UNAVAILABLE);
 
+    /**
+     * The conversation's projected live phase, read by the list and the thread
+     * after a reload or on another device. A scheduled run is nobody's open
+     * chat, so only a member's durable turn projects it; a failure here is a
+     * warning because the stream frame still tells the open client.
+     */
+    const projectPhase = async (phase: ChatAgentPhase | null): Promise<void> => {
+      if (!durable || run) return;
+      try {
+        await this.deps.agent.setConversationPhase?.(conversationId, phase);
+      } catch (error) {
+        logger.warn('Assistant turn phase could not be projected', {
+          turn: turnId,
+          error: String(error),
+        });
+      }
+    };
+
     /*
       The apps the member connected, decided once for this turn.
 
@@ -1831,6 +1850,7 @@ export class ChatAgentService {
         const calls: AiChatToolCall[] = [];
         let roundText = '';
         let streamed = false;
+        let typing = false;
 
         // Rebuilt each round: a `find_app_tools` answer adds declarations the
         // next provider call must see.
@@ -1850,9 +1870,17 @@ export class ChatAgentService {
         // asks for: a stranger's server is bounded by the same clock.
         const signal = AbortSignal.timeout(Math.max(1_000, deadline - Date.now()));
 
+        // The provider call is where the model actually starts deciding.
+        await projectPhase({ kind: 'thinking' });
+        yield { type: 'phase', phase: 'thinking' };
         try {
           for await (const event of client.streamWithTools(messages, tools, signal)) {
             if (event.type === 'text') {
+              if (event.text && !typing) {
+                typing = true;
+                await projectPhase({ kind: 'typing' });
+                yield { type: 'phase', phase: 'typing' };
+              }
               roundText += event.text;
               streamed = true;
               answerText += event.text;
@@ -1964,6 +1992,7 @@ export class ChatAgentService {
               });
               const proposedApp = traceByCall.get(call.id);
               if (proposedApp) proposedApp.proposed = true;
+              await projectPhase(null);
               yield { type: 'proposal', message: proposal.message, action: proposal.action };
               messages.push(
                 toolAnswer(call.id, {
@@ -2005,13 +2034,25 @@ export class ChatAgentService {
             appCalls += 1;
 
             try {
+              const appActivity = declaration.readOnly
+                ? {
+                    feminine: `تقرأ من ${declaration.appName}`,
+                    masculine: `يقرأ من ${declaration.appName}`,
+                  }
+                : {
+                    feminine: `تنفّذ في ${declaration.appName}`,
+                    masculine: `ينفّذ في ${declaration.appName}`,
+                  };
+              await projectPhase({
+                kind: 'tool',
+                name: declaration.name,
+                activity: appActivity,
+              });
               yield {
                 type: 'tool_start',
                 id: call.id,
                 name: declaration.name,
-                activity: declaration.readOnly
-                  ? `تقرأ من ${declaration.appName}`
-                  : `تنفّذ في ${declaration.appName}`,
+                activity: appActivity,
               };
               const result = await apps.call({
                 userId,
@@ -2210,6 +2251,11 @@ export class ChatAgentService {
               });
 
             if (grant) {
+              await projectPhase({
+                kind: 'tool',
+                name: tool.name,
+                activity: CHAT_AGENT_TOOLS[tool.name].activity,
+              });
               yield {
                 type: 'tool_start',
                 id: call.id,
@@ -2284,6 +2330,7 @@ export class ChatAgentService {
             });
             const proposed = traceByCall.get(call.id);
             if (proposed) proposed.proposed = true;
+            await projectPhase(null);
             yield { type: 'proposal', message: proposal.message, action: proposal.action };
             messages.push(
               toolAnswer(call.id, {
@@ -2305,6 +2352,11 @@ export class ChatAgentService {
           }
 
           try {
+            await projectPhase({
+              kind: 'tool',
+              name: tool.name,
+              activity: CHAT_AGENT_TOOLS[tool.name].activity,
+            });
             yield {
               type: 'tool_start',
               id: call.id,
@@ -2473,6 +2525,7 @@ export class ChatAgentService {
       // whose turns fail is the one the operator most needs to see, and the
       // turn row this points at already says it failed.
       await this.recordSkills(turnId, skills, loadedSkill);
+      await projectPhase(null);
       throw failure;
     }
 
@@ -2527,6 +2580,9 @@ export class ChatAgentService {
     // The judge is a second model call no run has budgeted, and a digest has no
     // member waiting to be persuaded. A scheduled run skips it.
     if (draft && this.deps.judge && !run) {
+      // Judging is the model deciding on the draft, so it is the thinking phase.
+      await projectPhase({ kind: 'thinking' });
+      yield { type: 'phase', phase: 'thinking' };
       // The whole draft exists here, before any of it has been shown. The judge
       // may ask for one rewrite; only the winning text reaches the member.
       const review = await this.deps.judge.review({
@@ -2612,6 +2668,7 @@ export class ChatAgentService {
     }
 
     if (turnId) await this.deps.agent.settleTurn(turnId);
+    await projectPhase(null);
     await this.recordSkills(turnId, skills, loadedSkill);
 
     // Behind the answer, never in front of it (ADR-0182 decision 2, #1511):

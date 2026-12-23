@@ -140,6 +140,20 @@ describe('ChatsLocalStore', () => {
     expect(header?.canWrite).toBe(true);
   });
 
+  it('strips the ephemeral live phase from cached rows and headers', async () => {
+    const store = await open();
+    const live = {
+      ...thread('c-1', '2026-11-01T10:00:00.000Z'),
+      turnPhase: { kind: 'typing' as const },
+    };
+
+    await store.saveThreads([live]);
+    await store.saveThread(live);
+
+    expect((await store.getThreads())[0]?.turnPhase).toBeUndefined();
+    expect((await store.getThread('c-1'))?.turnPhase).toBeUndefined();
+  });
+
   it('keeps one thread out of another', async () => {
     const store = await open();
     await store.saveMessages('c-1', messages('c-1', 2));

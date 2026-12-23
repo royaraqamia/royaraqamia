@@ -21,6 +21,8 @@ import { useAssistantPhase } from '@/frontend/state/chats/assistant-turn';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { accountGate, accountScreen } from '@/frontend/state/account-screen';
 import { useSession } from '@/frontend/state/session-provider';
+import { useOnlineStatus } from '@/frontend/state/use-online-status';
+import { ASSISTANT_DEFAULT_VOICE } from '@/shared/contracts/assistant-identity-constants';
 import {
   useAssistantIdentities,
   useAssistantIdentity,
@@ -134,6 +136,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
   // open and once per page step, never on a timer (#1803). Only the rows in or
   // near the viewport join one (#2262).
   const { presence, observe } = useChatPresenceList(threads, identityUserId(identity));
+  const online = useOnlineStatus();
   const [loadingMore, setLoadingMore] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [answering, setAnswering] = useState<{
@@ -301,6 +304,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                       key={thread.id}
                       thread={thread}
                       presence={presence[thread.id] ?? null}
+                      online={online}
                       rowRef={thread.kind === 'direct' ? observe(thread.id) : undefined}
                     />
                   ))}
@@ -315,6 +319,7 @@ function ChatsPanelView({ chats }: { chats: ChatThreadsState }) {
                   key={thread.id}
                   thread={thread}
                   presence={presence[thread.id] ?? null}
+                  online={online}
                   rowRef={thread.kind === 'direct' ? observe(thread.id) : undefined}
                 />
               ))}
@@ -406,6 +411,8 @@ interface ThreadRowProps {
   thread: ChatConversationSummary;
   /** What the peer is doing, or null when the row shows its last line. */
   presence: ChatPresenceState | null;
+  /** A cached phase is not a live fact while the device is offline. */
+  online: boolean;
   pinned?: boolean;
   /** The element the list watches to decide whether this row joins its topic (#2262). */
   rowRef?: (node: HTMLElement | null) => void;
@@ -425,6 +432,7 @@ function sameRow(prev: ThreadRowProps, next: ThreadRowProps): boolean {
   return (
     prev.thread === next.thread &&
     prev.presence === next.presence &&
+    prev.online === next.online &&
     prev.pinned === next.pinned &&
     prev.rowRef === next.rowRef
   );
@@ -441,6 +449,7 @@ function sameRow(prev: ThreadRowProps, next: ThreadRowProps): boolean {
 const ThreadRow = memo(function ThreadRow({
   thread,
   presence,
+  online,
   pinned = false,
   rowRef,
 }: ThreadRowProps) {
@@ -465,7 +474,7 @@ const ThreadRow = memo(function ThreadRow({
         onFocus={() => setPrefetch(true)}
         className="flex items-start gap-3.5 px-4 py-3.5 focus-visible:bg-accent/80 focus-visible:outline-none"
       >
-        <ThreadIdentity thread={thread} presence={presence} />
+        <ThreadIdentity thread={thread} presence={presence} online={online} />
         <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
           {thread.lastMessageAt ? (
             <span data-visual="chat-row-time" className="text-fluid-xs font-medium text-metadata">
@@ -486,9 +495,11 @@ const ThreadRow = memo(function ThreadRow({
 function ThreadIdentity({
   thread,
   presence,
+  online = true,
 }: {
   thread: ChatConversationSummary;
   presence: ChatPresenceState | null;
+  online?: boolean;
 }) {
   const { assistantName, assistantAvatarUrl, assistantVoice } = useSession();
   const specialistIdentity = useAssistantIdentity(thread.specialistKey);
@@ -513,16 +524,15 @@ function ThreadIdentity({
    * shows it. A real member's state arrives on the presence stream. One slot, so
    * a row never grows a second line while it happens.
    */
-  const phase = useAssistantPhase(isAgent ? thread.id : null);
-  const serverLabel =
-    serverPhase === 'running'
-      ? CHATS_LIST_COPY.runningReply
-      : serverPhase === 'waiting'
-        ? CHATS_LIST_COPY.waitingReply
-        : null;
+  const livePhase = useAssistantPhase(isAgent ? thread.id : null);
+  const agentVoice = thread.specialistKey
+    ? (specialistIdentity?.voice ?? ASSISTANT_DEFAULT_VOICE)
+    : assistantVoice;
+  // A cached phase is not a live fact while offline; once the connection is
+  // back the list refresh and the live registry paint the truth again.
+  const phase = online ? (livePhase ?? serverPhase) : null;
   const indicator = isAgent
-    ? (assistantPhaseText(phase) ??
-      serverLabel ??
+    ? (assistantPhaseText(phase, agentVoice) ??
       ((thread.openActions ?? 0) > 0 ? ASSISTANT_PANEL_COPY.needsYou : null))
     : presenceText(presence);
 

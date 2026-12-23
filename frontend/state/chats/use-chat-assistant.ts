@@ -20,7 +20,12 @@ import type {
 import type { WebSource } from '@/shared/contracts/web-search';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { publishedScreen } from '@/frontend/state/screen-context';
-import { beginAssistantTurn, endAssistantTurn, setAssistantPhase } from './assistant-turn';
+import {
+  beginAssistantTurn,
+  clearAssistantTurn,
+  endAssistantTurn,
+  setAssistantPhase,
+} from './assistant-turn';
 import { createPendingTurn, type PendingTurn } from './pending-turn';
 import {
   chatAssistantInitialState,
@@ -47,10 +52,12 @@ interface AssistantFrameSink {
 function applyAssistantFrame(sink: AssistantFrameSink, event: ChatAgentEvent): void {
   switch (event.type) {
     case 'phase': {
-      // A queued turn is «في الانتظار...», not a spinner that looks broken; a
-      // claimed turn goes back to thinking until a token.
-      const phase: ChatAgentPhase =
-        event.phase === 'waiting' ? { kind: 'waiting', band: event.band } : { kind: 'thinking' };
+      // The server asserts only genuine model states: thinking or typing. An
+      // older buffered frame may still carry the retired queue tokens; waiting
+      // draws nothing, and running degrades to thinking across a deploy.
+      const wire = String(event.phase);
+      if (wire === 'waiting') return;
+      const phase: ChatAgentPhase = { kind: wire === 'typing' ? 'typing' : 'thinking' };
       sink.dispatch({ type: 'phaseSeen', phase });
       setAssistantPhase(sink.conversationId, phase);
       return;
@@ -60,8 +67,8 @@ function applyAssistantFrame(sink: AssistantFrameSink, event: ChatAgentEvent): v
       sink.dispatch({ type: 'questionStored', message: event.message });
       return;
     case 'delta':
-      sink.dispatch({ type: 'delta', text: event.text });
-      if (event.text) setAssistantPhase(sink.conversationId, { kind: 'writing' });
+      // The web client never renders streamed fragments: the stored answer is
+      // revealed once the turn settles, the way member messages arrive whole.
       return;
     case 'sources':
       sink.dispatch({ type: 'sourcesSeen', sources: event.sources });
@@ -69,12 +76,29 @@ function applyAssistantFrame(sink: AssistantFrameSink, event: ChatAgentEvent): v
     case 'media':
       sink.dispatch({ type: 'mediaSeen', media: event.media });
       return;
-    case 'tool_start':
-      sink.dispatch({ type: 'toolStarted', activity: event.activity });
-      setAssistantPhase(sink.conversationId, { kind: 'tool', label: event.activity });
+    case 'tool_start': {
+      // An older buffered frame carries one (feminine) string; mirror it for
+      // both voices so a deploy never renders an undefined activity.
+      const raw = event.activity as unknown;
+      const activity =
+        typeof raw === 'string'
+          ? { feminine: raw, masculine: raw }
+          : (raw as { feminine: string; masculine: string });
+      sink.dispatch({
+        type: 'toolStarted',
+        name: event.name,
+        activity,
+      });
+      setAssistantPhase(sink.conversationId, {
+        kind: 'tool',
+        name: event.name,
+        activity,
+      });
       return;
+    }
     case 'tool':
       sink.dispatch({ type: 'toolFinished' });
+      setAssistantPhase(sink.conversationId, { kind: 'thinking' });
       // The row's provenance is what the answer used; a failed read produced
       // nothing to cite.
       if (event.ok) sink.dispatch({ type: 'toolUsed', label: event.label });
@@ -104,18 +128,10 @@ export interface ChatAssistantState {
   available: boolean;
   /** The two meters, or `null` until the first read answers. */
   allowance: ChatAgentAllowance | null;
-  /** True while the answer arrives, which is when the composer is a stop button. */
+  /** True while the answer runs, which is when the composer is a stop button. */
   isStreaming: boolean;
-  /** What the assistant is doing now, or null when no turn is running. */
+  /** What the assistant is genuinely doing now, or null when none is asserted. */
   phase: ChatAgentPhase | null;
-  /** The answer as it is written, then dropped once the stored message arrives. */
-  streamingText: string;
-  /**
-   * What had already arrived when a turn failed. It stays on screen, because the
-   * text the member read is theirs even when the answer did not finish — the
-   * server keeps the same thing on the turn row.
-   */
-  interrupted: string;
   /**
    * What this turn read, in the member's words: provenance under the answer,
    * folded away. A proposal is its own card, not a read (#818, ADR-0173).
@@ -182,19 +198,8 @@ export function useChatAssistant(
   onAnswered: () => void
 ): ChatAssistantState {
   const [state, dispatch] = useReducer(chatAssistantReducer, undefined, chatAssistantInitialState);
-  const {
-    available,
-    allowance,
-    isStreaming,
-    phase,
-    streamingText,
-    interrupted,
-    toolsUsed,
-    sources,
-    media,
-    pending,
-    error,
-  } = state;
+  const { available, allowance, isStreaming, phase, toolsUsed, sources, media, pending, error } =
+    state;
 
   /**
    * What a retry needs, and what the local bubble's previews read from.
@@ -253,6 +258,19 @@ export function useChatAssistant(
   useEffect(() => {
     if (enabled) void refresh();
   }, [enabled, refresh]);
+
+  // Losing connectivity makes the last painted phase stale: the turn continues
+  // on the server, and the buffered replay or the projected row repaints the
+  // truth when the connection returns.
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined') return;
+    const onOffline = () => {
+      dispatch({ type: 'phaseCleared' });
+      clearAssistantTurn(conversationId);
+    };
+    window.addEventListener('offline', onOffline);
+    return () => window.removeEventListener('offline', onOffline);
+  }, [enabled, conversationId]);
 
   // A reopened thread rejoins the turn it was reading. The browser's bookmark
   // names the turn and the cursor; the buffer replays what it missed. No second
@@ -424,8 +442,6 @@ export function useChatAssistant(
     allowance,
     isStreaming,
     phase,
-    streamingText,
-    interrupted,
     toolsUsed,
     sources,
     media,

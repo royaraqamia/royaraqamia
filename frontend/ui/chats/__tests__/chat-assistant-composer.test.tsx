@@ -30,8 +30,6 @@ const ASSISTANT = {
   },
   isStreaming: false,
   phase: null,
-  streamingText: '',
-  interrupted: '',
   toolsUsed: [],
   sources: [],
   pending: null,

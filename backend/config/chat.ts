@@ -536,7 +536,6 @@ export function createChatTurnStartService(
   return new ChatTurnStartService({
     chats: createSupabaseChatService(supabase),
     agent: createSupabaseChatAgentRepository(getAdminSupabase()),
-    events: createSupabaseAgentTurnEventsRepository(getAdminSupabase()),
     reserve: (userId) => gate.reserve({ userId }, USAGE_COUNTERS.chatAgentTurns),
     queue: turnQueueConfig(),
     alert: createTurnCeilingAlerter(),

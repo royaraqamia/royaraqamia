@@ -135,10 +135,25 @@ enum class ChatThreadsResponseThreadsItemSpecialistScope {
 }
 
 @Serializable
-enum class ChatThreadsResponseThreadsItemTurnPhase {
-    @SerialName("waiting") WAITING,
-    @SerialName("running") RUNNING,
+data class ChatThreadsResponseThreadsItemTurnPhase(
+    val kind: ChatThreadsResponseThreadsItemTurnPhaseKind,
+    val name: String? = null,
+    val activity: ChatThreadsResponseThreadsItemTurnPhaseActivity? = null,
+)
+
+@Serializable
+enum class ChatThreadsResponseThreadsItemTurnPhaseKind {
+    @SerialName("thinking") THINKING,
+    @SerialName("typing") TYPING,
+    @SerialName("tool") TOOL,
+    @SerialName("proposal") PROPOSAL,
 }
+
+@Serializable
+data class ChatThreadsResponseThreadsItemTurnPhaseActivity(
+    val feminine: String,
+    val masculine: String,
+)
 
 @Serializable
 data class ChatThreadsResponseThreadsItemCounterpart(
@@ -239,10 +254,25 @@ enum class ChatThreadResponseThreadSpecialistScope {
 }
 
 @Serializable
-enum class ChatThreadResponseThreadTurnPhase {
-    @SerialName("waiting") WAITING,
-    @SerialName("running") RUNNING,
+data class ChatThreadResponseThreadTurnPhase(
+    val kind: ChatThreadResponseThreadTurnPhaseKind,
+    val name: String? = null,
+    val activity: ChatThreadResponseThreadTurnPhaseActivity? = null,
+)
+
+@Serializable
+enum class ChatThreadResponseThreadTurnPhaseKind {
+    @SerialName("thinking") THINKING,
+    @SerialName("typing") TYPING,
+    @SerialName("tool") TOOL,
+    @SerialName("proposal") PROPOSAL,
 }
+
+@Serializable
+data class ChatThreadResponseThreadTurnPhaseActivity(
+    val feminine: String,
+    val masculine: String,
+)
 
 @Serializable
 data class ChatThreadResponseThreadCounterpart(

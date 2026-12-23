@@ -1263,10 +1263,13 @@ describe('ChatThreadView assistant', () => {
 
   it('says what نور is doing in the header for the whole turn', async () => {
     let release: () => void = () => {};
-    api.streamChatAgentTurn.mockReturnValue(
-      new Promise<void>((resolve) => {
-        release = resolve;
-      })
+    api.streamChatAgentTurn.mockImplementation(
+      async (_id: string, _body: string, onEvent: (event: unknown) => void) => {
+        onEvent({ type: 'phase', phase: 'thinking' });
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+      }
     );
 
     render(<ChatThreadView conversationId="c-1" />);
@@ -1278,7 +1281,7 @@ describe('ChatThreadView assistant', () => {
     // The phase is in the header and in the list, where the answer will land:
     // a turn with no text yet still has a line in both places. Only the list's
     // log speaks, so the turn is announced once rather than twice.
-    const lines = await screen.findAllByText(/جاري التفكير/);
+    const lines = await screen.findAllByText(/تُفكِّر الآن/);
     expect(lines).toHaveLength(2);
     expect(lines[0]?.closest('[aria-live]')).toBeNull();
     expect(
@@ -1288,7 +1291,7 @@ describe('ChatThreadView assistant', () => {
     await act(async () => {
       release();
     });
-    await waitFor(() => expect(screen.queryAllByText('جاري التفكير')).toHaveLength(0));
+    await waitFor(() => expect(screen.queryAllByText(/تُفكِّر الآن/)).toHaveLength(0));
   });
 });
 

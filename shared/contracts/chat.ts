@@ -10,6 +10,7 @@ import { ScreenContextInputSchema } from '@/shared/contracts/screen-context-sche
 import { IMAGE_SIDE_MAX } from '@/shared/image-limits';
 import type { CodingTaskMeter } from '@/shared/contracts/coding-agent';
 import type { MemberGender } from '@/shared/contracts/users';
+import type { VoiceText } from '@/shared/contracts/assistant-identity-constants';
 
 import {
   CHAT_AGENT_DOCUMENTS_PER_TURN_MAX,
@@ -290,11 +291,11 @@ export interface ChatConversationSummary {
   /** Whether this specialist acts or only advises; the row's badge (#2013). */
   specialistScope?: 'acts' | 'advises' | null;
   /**
-   * The server's live turn phase for this thread (#2011): `waiting` while the
-   * turn is queued, `running` while it is answered, absent or null when idle.
-   * The row draws it when this device has no fresher live phase of its own.
+   * The server's projected live phase for this thread: what the runner is
+   * genuinely doing, absent/null when idle. The row draws it when this device
+   * has no fresher live phase of its own, so a reload never forgets an answer.
    */
-  turnPhase?: 'waiting' | 'running' | null;
+  turnPhase?: ChatAgentPhase | null;
   /** Null while the thread is live; set when it was put away (#2008). */
   archivedAt?: string | null;
   counterpart: ChatPeer | null;
@@ -458,24 +459,15 @@ export interface ChatAssistantState {
  * `activity` is present tense (what the header says now); `label` is the gerund
  * the provenance line keeps afterwards.
  */
-/**
- * A queued turn's position is a band, never an exact number: a runner may
- * claim it while the digit is being drawn (#2007, ADR-0172's slot).
- */
-export type TurnWaitingBand = 'soon' | 'queued' | 'long';
-
 export type ChatAgentEvent =
+  /** Kept for replay compatibility; the web client renders the stored answer only. */
   | { type: 'delta'; text: string }
   /**
-   * The turn's phase as the server asserts it: `waiting` when it is queued,
-   * `running` when a worker holds it. The composer, thread and list draw the
-   * conversation's projected phase on reload; this frame is what changes it
-   * live in an open thread (ADR-0233 decision 6).
+   * The model's genuine live state: `thinking` while it decides or is being
+   * reviewed, `typing` while answer text is actually being generated. Queue
+   * waiting is internal and never reaches the reader.
    */
-  | (
-      | { type: 'phase'; phase: 'waiting'; band: TurnWaitingBand }
-      | { type: 'phase'; phase: 'running' }
-    )
+  | { type: 'phase'; phase: 'thinking' | 'typing' }
   /**
    * What the search read, before the answer is written (ADR-0206). The card
    * under the reply is drawn from this array, and the stored row carries the
@@ -490,7 +482,7 @@ export type ChatAgentEvent =
    * bytes stay in our bucket.
    */
   | { type: 'media'; media: ChatMedia[] }
-  | { type: 'tool_start'; id: string; name: string; activity: string }
+  | { type: 'tool_start'; id: string; name: string; activity: VoiceText }
   | { type: 'tool'; id: string; name: string; label: string; ok: boolean }
   /**
    * The question was written to the thread, before the answer starts. The
@@ -511,12 +503,52 @@ export type ChatAgentEvent =
  * A phase is never stored: the turn is the only thing that can assert it.
  */
 export type ChatAgentPhase =
-  /** The turn is in the queue; ADR-0172's slot shows «في الانتظار...». */
-  | { kind: 'waiting'; band: TurnWaitingBand }
+  /** The model is deciding, or the draft is being judged. */
   | { kind: 'thinking' }
-  | { kind: 'writing' }
-  | { kind: 'tool'; label: string }
+  /** The model is genuinely producing answer text; the client keeps it hidden until done. */
+  | { kind: 'typing' }
+  /** One tool call is in flight; the label agrees with the assistant's voice. */
+  | { kind: 'tool'; name: string; activity: VoiceText }
+  /** A write is waiting on the member's decision. */
   | { kind: 'proposal' };
+
+/**
+ * The persisted phase on `chat_conversations.turn_phase`, decoded defensively.
+ * Older rows may still hold the retired queue tokens; `running` degrades to
+ * thinking and `waiting` is hidden, so a deploy never paints a stale label.
+ */
+export function parseChatAgentPhase(raw: string | null | undefined): ChatAgentPhase | null {
+  if (!raw) return null;
+  if (raw === 'thinking' || raw === 'typing') return { kind: raw };
+  if (raw === 'running') return { kind: 'thinking' };
+  if (raw === 'waiting') return null;
+  try {
+    const value = JSON.parse(raw) as unknown;
+    if (!value || typeof value !== 'object') return null;
+    const record = value as Record<string, unknown>;
+    if (record.kind === 'thinking' || record.kind === 'typing' || record.kind === 'proposal') {
+      return { kind: record.kind };
+    }
+    if (record.kind === 'tool') {
+      const activity = record.activity as Record<string, unknown> | undefined;
+      if (
+        typeof record.name === 'string' &&
+        activity &&
+        typeof activity.feminine === 'string' &&
+        typeof activity.masculine === 'string'
+      ) {
+        return {
+          kind: 'tool',
+          name: record.name,
+          activity: { feminine: activity.feminine, masculine: activity.masculine },
+        };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 /** A direct thread starts as a request; acceptance happens in the list. */
 export const StartDirectChatSchema = z.object({
@@ -841,6 +873,17 @@ export const ChatMessageSchema = z.object({
   forwarded: ChatMessageForwardSchema.nullable().optional(),
 });
 
+/**
+ * The wire shape of the projected live phase. A flat object rather than a
+ * discriminated union because the generated Kotlin contract reads one data
+ * class; only `kind` is required, and the tool fields exist when it is `tool`.
+ */
+export const ChatAgentPhaseSchema = z.object({
+  kind: z.enum(['thinking', 'typing', 'tool', 'proposal']),
+  name: z.string().optional(),
+  activity: z.object({ feminine: z.string(), masculine: z.string() }).optional(),
+});
+
 export const ChatConversationSummarySchema = z.object({
   id: z.string(),
   kind: z.enum(['direct', 'group', 'agent']),
@@ -850,7 +893,7 @@ export const ChatConversationSummarySchema = z.object({
   specialistName: z.string().nullable().optional(),
   specialistMarkVariant: z.number().int().min(1).max(12).nullable().optional(),
   specialistScope: z.enum(['acts', 'advises']).nullable().optional(),
-  turnPhase: z.enum(['waiting', 'running']).nullable().optional(),
+  turnPhase: ChatAgentPhaseSchema.nullable().optional(),
   archivedAt: z.string().nullable().optional(),
   counterpart: ChatPeerSchema.nullable(),
   myStatus: z.enum(['requested', 'invited', 'active', 'declined', 'left']),

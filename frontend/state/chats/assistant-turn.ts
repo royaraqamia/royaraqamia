@@ -30,7 +30,9 @@ function subscribe(listener: () => void): () => void {
 }
 
 export function beginAssistantTurn(conversationId: string): void {
-  setAssistantPhase(conversationId, { kind: 'thinking' });
+  // A queued turn is not thinking yet. The first server phase frame sets the
+  // real line; until then the row keeps its last message and never guesses.
+  clearAssistantTurn(conversationId);
 }
 
 /** The frame that just arrived, as the one line the row draws. */

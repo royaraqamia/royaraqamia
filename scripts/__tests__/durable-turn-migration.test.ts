@@ -66,3 +66,29 @@ describe('the durable turn schema (ADR-0233)', () => {
     );
   });
 });
+
+describe('the real-phase projection migration', () => {
+  const realPhase = withoutComments(
+    readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20270342000000_chat_turn_phase_json.sql'),
+      'utf8'
+    )
+  )
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+
+  it('drops the queue-era constraint and clears the legacy waiting phase', () => {
+    expect(realPhase).toContain('drop constraint if exists chat_conversations_turn_phase');
+    expect(realPhase).toContain("where turn_phase = 'waiting'");
+    // The old constraint would refuse the JSON value, so it is dropped first.
+    expect(
+      realPhase.indexOf('drop constraint if exists chat_conversations_turn_phase')
+    ).toBeLessThan(realPhase.indexOf("where turn_phase = 'running'"));
+  });
+
+  it('clears the projected phase on a terminal state and never sets running on claim', () => {
+    expect(realPhase).toContain("new.state in ('settled', 'failed', 'cancelled')");
+    expect(realPhase).toContain('set turn_phase = null');
+    expect(realPhase).not.toContain("set turn_phase = 'running'");
+  });
+});

@@ -8,6 +8,7 @@ const api = vi.hoisted(() => ({
   getChatThreads: vi.fn(),
   respondToChat: vi.fn(),
   startDirectChat: vi.fn(),
+  subscribeToChatConversationList: vi.fn(() => () => {}),
   subscribeToChatList: vi.fn(
     (_userId: string, _ids: readonly string[], _onChange: () => void) => () => {}
   ),
@@ -17,6 +18,7 @@ vi.mock('@/frontend/api/chats', () => ({
   getChatThreads: api.getChatThreads,
   respondToChat: api.respondToChat,
   startDirectChat: api.startDirectChat,
+  subscribeToChatConversationList: api.subscribeToChatConversationList,
   subscribeToChatList: api.subscribeToChatList,
 }));
 

@@ -22,6 +22,7 @@ import {
 import { useChatPresence } from '@/frontend/state/chats/use-chat-presence';
 import { usePeerLastSeen } from '@/frontend/state/chats/use-peer-last-seen';
 import { useSession } from '@/frontend/state/session-provider';
+import { useOnlineStatus } from '@/frontend/state/use-online-status';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
 import { useAssistantIdentity } from '@/frontend/state/assistant-identity-cache';
 import { previewOutgoingMessage } from '@/frontend/api/chats/optimistic-preview';
@@ -211,7 +212,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
   const searchParams = useSearchParams();
   /** The floating player's "take me back" names the line in the address. */
   const focusMessageId = searchParams.get('message');
-  const { user, assistantName } = useSession();
+  const { user, assistantName, assistantVoice } = useSession();
+  const online = useOnlineStatus();
+  const threadSpecialistIdentity = useAssistantIdentity(thread?.specialistKey ?? null);
   const { identity } = useLocalIdentity();
   /** A specialist's member-chosen name, shared by every thread of its type. */
   const [specialistName, setSpecialistName] = useState<string | null>(null);
@@ -516,13 +519,15 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
    * copy source, where the app reads the same two strings.
    */
   const openAction = actions.some((action) => action.status === 'proposed');
+  const agentVoice = thread.specialistKey
+    ? (threadSpecialistIdentity?.voice ?? ASSISTANT_DEFAULT_VOICE)
+    : assistantVoice;
+  /** The server's projected phase fills the gap after a reload; live frames win. */
+  const effectivePhase = online ? (assistant.phase ?? thread.turnPhase ?? null) : null;
   const presence =
     thread.kind === 'agent'
-      ? assistant.isStreaming
-        ? (assistantPhaseText(assistant.phase) ?? ASSISTANT_PANEL_COPY.thinking)
-        : openAction
-          ? ASSISTANT_PANEL_COPY.needsYou
-          : null
+      ? (assistantPhaseText(effectivePhase, agentVoice) ??
+        (openAction ? ASSISTANT_PANEL_COPY.needsYou : null))
       : presenceText(peer);
 
   async function sendWith(staged: File[]) {
@@ -1036,6 +1041,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         className="dialog-scrollbar-touch-none"
         atBottom={atBottomRef}
         focusMessageId={focusMessageId}
+        assistantVoice={agentVoice}
+        fallbackPhase={thread.kind === 'agent' ? (thread.turnPhase ?? null) : null}
+        online={online}
       />
 
       {confirm && (

@@ -93,14 +93,13 @@ describe('the durable turn runner (ADR-0233)', () => {
     expect(outcome).toBe('ran');
     expect(executeTurn).toHaveBeenCalledTimes(1);
     expect(executeTurn.mock.calls[0]?.[0]).toBe(TURN);
-    // The claim's phase frame, one coalesced delta row and the ending.
-    expect(events.append).toHaveBeenCalledTimes(3);
-    expect(events.append).toHaveBeenNthCalledWith(1, TURN.id, { type: 'phase', phase: 'running' });
-    expect(events.append).toHaveBeenNthCalledWith(2, TURN.id, {
+    // One coalesced delta row and the ending; the service itself emits phases.
+    expect(events.append).toHaveBeenCalledTimes(2);
+    expect(events.append).toHaveBeenNthCalledWith(1, TURN.id, {
       type: 'delta',
       text: 'مرحبا بالعالم',
     });
-    expect(events.append).toHaveBeenNthCalledWith(3, TURN.id, DONE);
+    expect(events.append).toHaveBeenNthCalledWith(2, TURN.id, DONE);
     expect(session.release).toHaveBeenCalledTimes(1);
   });
 
@@ -178,8 +177,8 @@ describe('the fair bounded pool (#2007)', () => {
     expect(claims[0]).toEqual([]);
     expect(claims[1]).toEqual(['user-1']);
     expect(executeTurn).toHaveBeenCalledTimes(2);
-    expect(events.append).toHaveBeenCalledWith(TURN.id, { type: 'phase', phase: 'running' });
-    expect(events.append).toHaveBeenCalledWith(SECOND.id, { type: 'phase', phase: 'running' });
+    expect(events.append).toHaveBeenCalledWith(TURN.id, DONE);
+    expect(events.append).toHaveBeenCalledWith(SECOND.id, DONE);
   });
 
   it('backs the idle poll off to the cap and resets it when a turn arrives', async () => {

@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@/backend/models/database.types';
 import type { ChatMessageRecord } from '@/backend/repositories/chat/chat-repository';
 import { repositoryFailure } from '@/backend/shared/repository-error';
-import type { ChatAgentMeters, ChatAttachmentInput } from '@/shared/contracts/chat';
+import type { ChatAgentMeters, ChatAgentPhase, ChatAttachmentInput } from '@/shared/contracts/chat';
 import type { ScreenContextInput } from '@/shared/contracts/screen-context';
 import type { WebSource } from '@/shared/contracts/web-search';
 import {
@@ -191,7 +191,7 @@ export interface ChatAgentRepository {
   /** The member's in-flight turns, counted at enqueue against the 2 / 4 cap. */
   openTurnCount(memberId: string): Promise<number>;
   /** The phase the list and the thread draw, projected on the conversation. */
-  setConversationPhase(conversationId: string, phase: 'waiting' | 'running' | null): Promise<void>;
+  setConversationPhase(conversationId: string, phase: ChatAgentPhase | null): Promise<void>;
   /** The member's stop: a running turn ends without an answer and is never restarted. */
   cancelTurn(turnId: string, memberId: string): Promise<boolean>;
 }
@@ -405,7 +405,7 @@ export function createSupabaseChatAgentRepository(
       const { error } = await supabase
         .from('chat_conversations')
         .update({
-          turn_phase: phase,
+          turn_phase: phase ? JSON.stringify(phase) : null,
           turn_phase_since: phase ? new Date().toISOString() : null,
         })
         .eq('id', conversationId);

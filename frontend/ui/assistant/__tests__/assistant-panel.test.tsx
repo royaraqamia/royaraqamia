@@ -51,8 +51,6 @@ vi.mock('@/frontend/state/chats/use-chat-assistant', () => ({
     allowance: assistant.allowance,
     isStreaming: false,
     phase: null,
-    streamingText: '',
-    interrupted: '',
     toolsUsed: [],
     pending: null,
     pendingUrl: vi.fn().mockResolvedValue(null),

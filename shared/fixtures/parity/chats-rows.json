@@ -13,7 +13,9 @@
         "specialistName": "طبيب أسنان",
         "specialistMarkVariant": 7,
         "specialistScope": "advises",
-        "turnPhase": "running",
+        "turnPhase": {
+          "kind": "thinking"
+        },
         "counterpart": null,
         "myStatus": "active",
         "lastMessage": null,
@@ -45,7 +47,14 @@
         "specialistName": "مطوّر",
         "specialistMarkVariant": 3,
         "specialistScope": "acts",
-        "turnPhase": "waiting",
+        "turnPhase": {
+          "kind": "tool",
+          "name": "search_web",
+          "activity": {
+            "feminine": "تبحث في الويب",
+            "masculine": "يبحث في الويب"
+          }
+        },
         "counterpart": null,
         "myStatus": "active",
         "lastMessage": null,
@@ -128,14 +137,23 @@
         "markVariant": 7,
         "markName": "طبيب أسنان",
         "scope": "advises",
-        "serverPhase": "running"
+        "serverPhase": {
+          "kind": "thinking"
+        }
       },
       "a-developer": {
         "label": "مطوّر — 2",
         "markVariant": 3,
         "markName": "مطوّر",
         "scope": "acts",
-        "serverPhase": "waiting"
+        "serverPhase": {
+          "kind": "tool",
+          "name": "search_web",
+          "activity": {
+            "feminine": "تبحث في الويب",
+            "masculine": "يبحث في الويب"
+          }
+        }
       },
       "c-direct": {
         "label": "سارة",

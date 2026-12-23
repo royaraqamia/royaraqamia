@@ -1,4 +1,4 @@
-import type { ChatLocation, ChatSenderKind } from '@/shared/contracts/chat';
+import type { ChatAgentPhase, ChatLocation, ChatSenderKind } from '@/shared/contracts/chat';
 import type { WebSource } from '@/shared/contracts/web-search';
 import type { VisualSpec } from '@/shared/contracts/visual';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
@@ -16,11 +16,11 @@ export interface ChatThreadRow {
    * fixture row; the repository always projects it (#2008). */
   specialistKey?: string | null;
   /**
-   * The server's own turn phase for this thread (#2011), from the conversation
-   * row the durable turn projects. `waiting` is queued, `running` is being
-   * answered, null is idle. Optional for a fixture row that predates it.
+   * The server's own live turn phase for this thread (#2011), from the
+   * conversation row the turn projects. Null is idle. Optional for a fixture
+   * row that predates it.
    */
-  turnPhase?: 'waiting' | 'running' | null;
+  turnPhase?: ChatAgentPhase | null;
   /** Null while the thread is live; set when it was put away (#2008). */
   archivedAt?: string | null;
   status: string;

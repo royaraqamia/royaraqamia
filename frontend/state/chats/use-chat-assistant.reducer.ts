@@ -1,4 +1,5 @@
 import type { ChatAgentAllowance, ChatAgentPhase, ChatMessage } from '@/shared/contracts/chat';
+import type { VoiceText } from '@/shared/contracts/assistant-identity-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import type { WebSource } from '@/shared/contracts/web-search';
 import { withStoredMessage, type PendingTurn } from './pending-turn';
@@ -7,13 +8,14 @@ import { withStoredMessage, type PendingTurn } from './pending-turn';
  * The assistant's composer during one turn (ADR-0113, #817).
  *
  * A turn is a lifecycle, not a set of flags: it starts by clearing what the
- * previous one said, grows as the stream arrives, and settles into either a
- * failure (keeping whatever the member had already read) or a clean answer. The
- * hook used to write five of these at once at the start and three at the end.
+ * previous one said, follows the server's genuine phase frames, and settles
+ * into either a failure (keeping the question for retry) or a clean answer.
+ * The client never renders partial text: `delta` frames are server-side replay
+ * detail, and the stored message is what appears in the thread.
  *
- * `phase` is the one line a header draws (ADR-0173). It is derived here, from
- * the frames themselves, so neither client has to guess "is it typing?" from an
- * empty string — a turn that has not spoken yet is thinking, not idle.
+ * `phase` is the one line a header draws (ADR-0173). It starts null because a
+ * queued turn is not thinking yet; the first server `phase` frame says whether
+ * the model is actually thinking, typing or running a named tool.
  */
 export interface ChatAssistantTurn {
   /** False when the deployment has no provider key: the thread reads, nothing sends. */
@@ -21,17 +23,13 @@ export interface ChatAssistantTurn {
   /** The two meters, or `null` until the first read answers. */
   allowance: ChatAgentAllowance | null;
   isStreaming: boolean;
-  /** What the assistant is doing now, or null when no turn is running. */
+  /** What the assistant is genuinely doing now, or null when nothing is asserted. */
   phase: ChatAgentPhase | null;
-  /** The answer as it is written, then dropped once the stored message arrives. */
-  streamingText: string;
-  /** What had already arrived when a turn failed — the member read it, so it stays. */
-  interrupted: string;
   /** This turn's own record of what it read or proposed, in the member's words. */
   toolsUsed: string[];
   /**
-   * What the web search read for this answer (ADR-0206). The card draws it
-   * while the answer streams, and the stored row carries the same array.
+   * What the web search read for this answer (ADR-0206). Kept for the turn's
+   * final refresh; the stored row carries the same array.
    */
   sources: WebSource[];
   /** Generated files the turn produced so far, painted before the stored row. */
@@ -50,14 +48,15 @@ export type ChatAssistantAction =
   | { type: 'turnStarted'; pending: PendingTurn }
   /**
    * Rejoining a turn the server already owns (#2743): the local turn state
-   * clears and streams, but there is no local question bubble to paint.
+   * clears and follows the replay, but there is no local question bubble to paint.
    */
   | { type: 'turnResumed' }
-  /** The server's own phase frame (waiting with a band, or running). */
+  /** The server's own phase frame (thinking or typing), or a tool lifecycle. */
   | { type: 'phaseSeen'; phase: ChatAgentPhase }
+  /** Offline: a cached live phase is not a fact from the server any more. */
+  | { type: 'phaseCleared' }
   | { type: 'questionStored'; message: ChatMessage }
-  | { type: 'delta'; text: string }
-  | { type: 'toolStarted'; activity: string }
+  | { type: 'toolStarted'; name: string; activity: VoiceText }
   | { type: 'toolFinished' }
   | { type: 'toolUsed'; label: string }
   | { type: 'sourcesSeen'; sources: WebSource[] }
@@ -72,8 +71,6 @@ export function chatAssistantInitialState(): ChatAssistantTurn {
     allowance: null,
     isStreaming: false,
     phase: null,
-    streamingText: '',
-    interrupted: '',
     toolsUsed: [],
     sources: [],
     media: [],
@@ -94,9 +91,7 @@ export function chatAssistantReducer(
       return {
         ...state,
         isStreaming: true,
-        phase: { kind: 'thinking' },
-        streamingText: '',
-        interrupted: '',
+        phase: null,
         toolsUsed: [],
         sources: [],
         media: [],
@@ -106,13 +101,11 @@ export function chatAssistantReducer(
 
     case 'turnResumed':
       // The stored question is already the thread's line, so the composer only
-      // rejoins the answer: clear the previous turn and show it streaming.
+      // rejoins the answer and follows its real phase frames.
       return {
         ...state,
         isStreaming: true,
-        phase: { kind: 'thinking' },
-        streamingText: '',
-        interrupted: '',
+        phase: null,
         toolsUsed: [],
         sources: [],
         media: [],
@@ -123,27 +116,23 @@ export function chatAssistantReducer(
     case 'phaseSeen':
       return { ...state, phase: action.phase };
 
+    case 'phaseCleared':
+      return { ...state, phase: null };
+
     case 'questionStored':
       return {
         ...state,
         pending: state.pending ? withStoredMessage(state.pending, action.message) : state.pending,
       };
 
-    case 'delta':
-      // The first token turns "thinking" into "writing"; a later token after a
-      // tool returns does the same, because the model is speaking again.
+    case 'toolStarted':
       return {
         ...state,
-        phase: action.text ? { kind: 'writing' } : state.phase,
-        streamingText: state.streamingText + action.text,
+        phase: { kind: 'tool', name: action.name, activity: action.activity },
       };
 
-    case 'toolStarted':
-      return { ...state, phase: { kind: 'tool', label: action.activity } };
-
     case 'toolFinished':
-      // The model is deciding again once the tool returns; the next token turns
-      // this to writing, and a proposal turns it to its own phase.
+      // The tool returned and the model is deciding its next move.
       return { ...state, phase: { kind: 'thinking' } };
 
     case 'toolUsed':
@@ -166,19 +155,12 @@ export function chatAssistantReducer(
       return { ...state, pending: null };
 
     case 'turnSettled':
-      // A turn that failed after writing something keeps that text: dropping it
-      // made the error read as if the whole answer never existed. A question the
-      // server never stored stays as the member's line, with a retry; one it did
-      // store is the thread's, and the next read replaces it.
+      // A question the server never stored stays as the member's line, with a
+      // retry; one it did store is the thread's, and the next read replaces it.
       return {
         ...state,
         isStreaming: false,
         phase: null,
-        streamingText: '',
-        interrupted:
-          (action.failure || action.stopped) && state.streamingText.trim()
-            ? state.streamingText
-            : state.interrupted,
         pending:
           action.failure && state.pending && !state.pending.stored
             ? { ...state.pending, status: 'failed' }

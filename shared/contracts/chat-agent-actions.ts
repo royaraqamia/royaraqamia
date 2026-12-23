@@ -9,6 +9,7 @@ export * from './chat-agent-actions-constants';
  */
 
 import { z } from 'zod';
+import type { VoiceText } from './assistant-identity-constants';
 
 export type ChatAgentActionStatus = (typeof CHAT_AGENT_ACTION_STATUSES)[number];
 
@@ -95,5 +96,5 @@ export interface ChatAgentToolInfo {
    * a phase line describes now. Arabic does not conjugate a gerund mechanically,
    * so the two forms are two strings, not one derived from the other.
    */
-  activity: string;
+  activity: VoiceText;
 }

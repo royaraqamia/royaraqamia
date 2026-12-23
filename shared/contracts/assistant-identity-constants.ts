@@ -24,5 +24,12 @@ export const ASSISTANT_KEY_DEFAULT = 'default';
 export const ASSISTANT_VOICES = ['feminine', 'masculine'] as const;
 export type AssistantVoice = (typeof ASSISTANT_VOICES)[number];
 
+/**
+ * One sentence in both assistant voices (ADR-0229): a status line or tool
+ * activity is about the assistant, so its verb follows the voice the member
+ * chose. The two forms are authored strings, never conjugated at runtime.
+ */
+export type VoiceText = Record<AssistantVoice, string>;
+
 /** The shipped wording («نور») is feminine, so that is the default. */
 export const ASSISTANT_DEFAULT_VOICE: AssistantVoice = 'feminine';
