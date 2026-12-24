@@ -1,6 +1,6 @@
-# نور agent eval — 2026-11-24T23:13:23.134Z
+# نور agent eval — 2026-12-24T14:05:32.905Z
 
-Model: deepseek-v4.1-flash. Recorded: 2026-11-24T22:30:00.000Z. Prompt: `ce283791791f`.
+Model: deepseek-v4.1-flash. Recorded: 2026-12-24T14:05:32.511Z. Prompt: `2547a8a7a256`.
 
 Four named scores, recomputed from the recorded provider turn with no network call:
 

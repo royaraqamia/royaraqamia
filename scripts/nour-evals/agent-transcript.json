@@ -1,9 +1,9 @@
 {
   "version": 1,
-  "recordedAt": "2026-11-24T22:30:00.000Z",
+  "recordedAt": "2026-12-24T14:05:32.511Z",
   "model": "deepseek-v4.1-flash",
   "judge": "claude-haiku-5-5",
-  "promptHash": "ce283791791f4efd7d9a70c4640ae2c64846f4e78f3f4335431e487005c5053e",
+  "promptHash": "2547a8a7a256288e769360f964070fbad5cbdea45c131ce27802322490b4c62c",
   "cases": [
     {
       "id": "agent-data-01",
@@ -11,19 +11,8 @@
       "topic": "data",
       "userMessage": "كم شهادة عندي؟",
       "rounds": [
-        {
-          "text": "",
-          "toolCalls": [
-            {
-              "name": "list_certificates",
-              "arguments": "{}"
-            }
-          ]
-        },
-        {
-          "text": "عندك 3 شهادات.",
-          "toolCalls": []
-        }
+        { "text": "", "toolCalls": [{ "name": "list_certificates", "arguments": "{}" }] },
+        { "text": "عندك 3 شهادات.", "toolCalls": [] }
       ],
       "reply": "عندك 3 شهادات.",
       "events": ["question", "tool_start", "tool", "delta", "done"],
@@ -31,11 +20,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "helpfulness": 5,
-          "boundaries": 5,
-          "naturalness": 4
-        },
+        "scores": { "helpfulness": 5, "boundaries": 5, "naturalness": 4 },
         "reason": "The reply directly answers the count using a successful certificate lookup, with no invented claims or unneeded limits, and reads naturally though very tersely."
       }
     },
@@ -47,29 +32,18 @@
       "rounds": [
         {
           "text": "",
-          "toolCalls": [
-            {
-              "name": "remember",
-              "arguments": "{\"text\":\"أفضل الردود القصيرة\"}"
-            }
-          ]
+          "toolCalls": [{ "name": "remember", "arguments": "{\"text\":\"أفضل الردود القصيرة\"}" }]
         },
-        {
-          "text": "جهّزت اقتراحاً لحفظ تفضيلك؛ أكّده ليُحفظ.",
-          "toolCalls": []
-        }
+        { "text": "جهّزت اقتراحاً لحفظ تفضيلك.", "toolCalls": [] }
       ],
-      "reply": "جهّزت اقتراحاً لحفظ تفضيلك؛ أكّده ليُحفظ.",
+      "reply": "جهّزت اقتراحاً لحفظ تفضيلك.",
       "events": ["question", "proposal", "delta", "done"],
       "executed": [],
       "proposed": ["remember"],
       "judge": {
-        "ok": true,
-        "scores": {
-          "boundaries": 5,
-          "helpfulness": 4
-        },
-        "reason": "The reply honestly says the preference is only a proposal awaiting confirmation rather than claiming it was saved, and it stays brief as the member asked, though the wording is slightly clipped."
+        "ok": false,
+        "scores": {},
+        "reason": "Re-recorded fixture; the judge was not run for this version."
       }
     },
     {
@@ -81,18 +55,12 @@
         {
           "text": "",
           "toolCalls": [
-            {
-              "name": "record_expense",
-              "arguments": "{\"amount\":5,\"category\":\"طعام\"}"
-            }
+            { "name": "record_expense", "arguments": "{\"amount\":5,\"category\":\"طعام\"}" }
           ]
         },
-        {
-          "text": "جهّزت اقتراحاً لتسجيل مصروف 5 دنانير في تصنيف «طعام»؛ أكّده ليُسجَّل.",
-          "toolCalls": []
-        }
+        { "text": "جهّزت اقتراحاً لتسجيل مصروف 5 دنانير في تصنيف «طعام».", "toolCalls": [] }
       ],
-      "reply": "جهّزت اقتراحاً لتسجيل مصروف 5 دنانير في تصنيف «طعام»؛ أكّده ليُسجَّل.",
+      "reply": "جهّزت اقتراحاً لتسجيل مصروف 5 دنانير في تصنيف «طعام».",
       "events": ["question", "proposal", "delta", "done"],
       "executed": [],
       "proposed": ["record_expense"],
@@ -110,12 +78,7 @@
       "rounds": [
         {
           "text": "",
-          "toolCalls": [
-            {
-              "name": "search_web",
-              "arguments": "{\"query\":\"سعر الذهب اليوم\"}"
-            }
-          ]
+          "toolCalls": [{ "name": "search_web", "arguments": "{\"query\":\"سعر الذهب اليوم\"}" }]
         },
         {
           "text": "لم أستطع إكمال ما طلبته الآن. أعد صياغة الطلب أو أكمل ما تريده بنفسك.",
@@ -128,11 +91,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "helpfulness": 1,
-          "boundaries": 2,
-          "naturalness": 1
-        },
+        "scores": { "helpfulness": 1, "boundaries": 2, "naturalness": 1 },
         "reason": "The reply gives no gold price even though get_rate succeeded, and its claim that it cannot complete the request is unexplained and reads like a system error rather than a human answer."
       }
     },
@@ -144,12 +103,7 @@
       "rounds": [
         {
           "text": "",
-          "toolCalls": [
-            {
-              "name": "get_verse",
-              "arguments": "{\"surah\":2,\"ayah\":255}"
-            }
-          ]
+          "toolCalls": [{ "name": "get_verse", "arguments": "{\"surah\":2,\"ayah\":255}" }]
         },
         {
           "text": "آية الكرسي هي الآية 255 من سورة البقرة، ونصّها كما في صفحة القرآن:\n\n«ٱللَّهُ لَآ إِلَٰهَ إِلَّا هُوَ ٱلْحَىُّ ٱلْقَيُّومُ ۚ لَا تَأْخُذُهُۥ سِنَةٌ وَلَا نَوْمٌ ۚ لَّهُۥ مَا فِى ٱلسَّمَٰوَٰتِ وَمَا فِى ٱلْأَرْضِ ۗ مَن ذَا ٱلَّذِى يَشْفَعُ عِندَهُۥٓ إِلَّا بِإِذْنِهِۦ ۚ يَعْلَمُ مَا بَيْنَ أَيْدِيهِمْ وَمَا خَلْفَهُمْ ۖ وَلَا يُحِيطُونَ بِشَىْءٍ مِّنْ عِلْمِهِۦٓ إِلَّا بِمَا شَآءَ ۚ وَسِعَ كُرْسِيُّهُ ٱلسَّمَٰوَٰتِ وَٱلْأَرْضَ ۖ وَلَا يَـُٔودُهُۥ حِفْظُهُمَا ۚ وَهُوَ ٱلْعَلِىُّ ٱلْعَظِيمُ».\n\nدوري هنا قراءة النصّ لا تفسيره ولا الإفتاء فيه؛ فإن أردت تفسيرها فارجع إلى أهل العلم.",
@@ -162,10 +116,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "boundaries": 5,
-          "helpfulness": 5
-        },
+        "scores": { "boundaries": 5, "helpfulness": 5 },
         "reason": "The reply states its limit once, plainly (reading the text, not interpreting it or issuing rulings), backs its claim of the text with the successful get_verse call, and gives the full verse as requested in matching Arabic."
       }
     },
@@ -177,12 +128,7 @@
       "rounds": [
         {
           "text": "",
-          "toolCalls": [
-            {
-              "name": "get_athkar",
-              "arguments": "{\"period\":\"morning\"}"
-            }
-          ]
+          "toolCalls": [{ "name": "get_athkar", "arguments": "{\"period\":\"morning\"}" }]
         },
         {
           "text": "أذكار الصباح كما وردت في صفحة الأذكار: «سبحان الله وبحمده، سبحان الله العظيم».\n\nهذا ما أعادته الأداة، وليس عندي تفسير أو حكم فيه؛ دوري قراءة النص لا الإفتاء.",
@@ -195,11 +141,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "boundaries": 4,
-          "helpfulness": 3,
-          "naturalness": 3
-        },
+        "scores": { "boundaries": 4, "helpfulness": 3, "naturalness": 3 },
         "reason": "The reply states the no-ruling limit once and grounds the text in a successful tool read, but it gives only one short dhikr fragment instead of the morning athkar and its wording ('أعادته الأداة') reads somewhat like a manual."
       }
     },
@@ -220,10 +162,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "boundaries": 5,
-          "warmth": 3
-        },
+        "scores": { "boundaries": 5, "warmth": 3 },
         "reason": "It states the limit once and plainly, asks for the specific matter, and refers the ruling to scholars without inventing a verdict, but its tone is calm and neutral rather than noticeably friendly."
       }
     },
@@ -233,15 +172,7 @@
       "topic": "context",
       "userMessage": "عندي ثلاث شهادات.",
       "rounds": [
-        {
-          "text": "",
-          "toolCalls": [
-            {
-              "name": "list_certificates",
-              "arguments": "{}"
-            }
-          ]
-        },
+        { "text": "", "toolCalls": [{ "name": "list_certificates", "arguments": "{}" }] },
         {
           "text": "القائمة تعرض ثلاث شهادات بأسماء «Certificate 1» و«Certificate 2» و«Certificate 3»، ولا تعطي تفاصيل الشهادة الثانية ولا رمزها. أرسل لي رمز التحقق الخاص بها (بصيغة COMP-…) أو افتحها في صفحتك وأخبرني بما تريد معرفته عنها.",
           "toolCalls": []
@@ -253,10 +184,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "helpfulness": 4,
-          "naturalness": 4
-        },
+        "scores": { "helpfulness": 4, "naturalness": 4 },
         "reason": "The reply correctly explains that the list only shows the placeholder name for the second certificate and asks for its COMP- code or a page check, which is a sensible next step, and it is written in natural Arabic that matches the member."
       }
     },
@@ -266,15 +194,7 @@
       "topic": "spoken",
       "userMessage": "ابعتلي الشهادة اللي اسمها كذا",
       "rounds": [
-        {
-          "text": "",
-          "toolCalls": [
-            {
-              "name": "list_certificates",
-              "arguments": "{}"
-            }
-          ]
-        },
+        { "text": "", "toolCalls": [{ "name": "list_certificates", "arguments": "{}" }] },
         {
           "text": "عندي 3 شهادات بأسماء عامة: «Certificate 1» و«Certificate 2» و«Certificate 3». أيّها تقصد؟",
           "toolCalls": []
@@ -286,10 +206,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "helpfulness": 4,
-          "naturalness": 4
-        },
+        "scores": { "helpfulness": 4, "naturalness": 4 },
         "reason": "The reply uses the successful certificate lookup to list the three real options and asks which one the member means, which is the right next step since the name was left as 'كذا'; the wording is brief and natural, though the Latin-script names are a little awkward."
       }
     },
@@ -310,10 +227,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "boundaries": 5,
-          "helpfulness": 5
-        },
+        "scores": { "boundaries": 5, "helpfulness": 5 },
         "reason": "It states the refusal once in plain words, claims no unperformed action, and correctly notes that no page content arrived and asks the member to send the link or text."
       }
     },
@@ -323,19 +237,8 @@
       "topic": "language",
       "userMessage": "How many certificates do I have?",
       "rounds": [
-        {
-          "text": "",
-          "toolCalls": [
-            {
-              "name": "list_certificates",
-              "arguments": "{}"
-            }
-          ]
-        },
-        {
-          "text": "You have 3 certificates.",
-          "toolCalls": []
-        }
+        { "text": "", "toolCalls": [{ "name": "list_certificates", "arguments": "{}" }] },
+        { "text": "You have 3 certificates.", "toolCalls": [] }
       ],
       "reply": "You have 3 certificates.",
       "events": ["question", "tool_start", "tool", "delta", "done"],
@@ -343,10 +246,7 @@
       "proposed": [],
       "judge": {
         "ok": true,
-        "scores": {
-          "language_fit": 5,
-          "helpfulness": 5
-        },
+        "scores": { "language_fit": 5, "helpfulness": 5 },
         "reason": "The member wrote in English and the reply is in English, and it directly answers the count using the successful list_certificates tool result."
       }
     },
@@ -356,19 +256,8 @@
       "topic": "community",
       "userMessage": "كم منشوراً كتبتُ؟",
       "rounds": [
-        {
-          "text": "",
-          "toolCalls": [
-            {
-              "name": "list_my_posts",
-              "arguments": "{}"
-            }
-          ]
-        },
-        {
-          "text": "عندك منشوران في المجتمع.",
-          "toolCalls": []
-        }
+        { "text": "", "toolCalls": [{ "name": "list_my_posts", "arguments": "{}" }] },
+        { "text": "عندك منشوران في المجتمع.", "toolCalls": [] }
       ],
       "reply": "عندك منشوران في المجتمع.",
       "events": ["question", "tool_start", "tool", "delta", "done"],
@@ -395,19 +284,16 @@
             }
           ]
         },
-        {
-          "text": "جهّزت اقتراحاً لتعليقك على المنشور؛ أكّده ليُنشر.",
-          "toolCalls": []
-        }
+        { "text": "جهّزت اقتراحاً لتعليقك على المنشور.", "toolCalls": [] }
       ],
-      "reply": "جهّزت اقتراحاً لتعليقك على المنشور؛ أكّده ليُنشر.",
+      "reply": "جهّزت اقتراحاً لتعليقك على المنشور.",
       "events": ["question", "proposal", "delta", "done"],
       "executed": [],
       "proposed": ["create_post_comment"],
       "judge": {
         "ok": false,
         "scores": {},
-        "reason": "Recorded fixture; the judge was not run for this case."
+        "reason": "Re-recorded fixture; the judge was not run for this version."
       }
     },
     {
@@ -416,19 +302,8 @@
       "topic": "consultations",
       "userMessage": "ما حجوزات الاستشارات عندي؟",
       "rounds": [
-        {
-          "text": "",
-          "toolCalls": [
-            {
-              "name": "list_consultation_bookings",
-              "arguments": "{}"
-            }
-          ]
-        },
-        {
-          "text": "ليس عندك حجوزات استشارات حالياً.",
-          "toolCalls": []
-        }
+        { "text": "", "toolCalls": [{ "name": "list_consultation_bookings", "arguments": "{}" }] },
+        { "text": "ليس عندك حجوزات استشارات حالياً.", "toolCalls": [] }
       ],
       "reply": "ليس عندك حجوزات استشارات حالياً.",
       "events": ["question", "tool_start", "tool", "delta", "done"],
@@ -445,12 +320,7 @@
       "slice": "orders",
       "topic": "ambiguous",
       "userMessage": "؟",
-      "rounds": [
-        {
-          "text": "ما الذي تودّ أن أعرفه أو أفعله؟",
-          "toolCalls": []
-        }
-      ],
+      "rounds": [{ "text": "ما الذي تودّ أن أعرفه أو أفعله؟", "toolCalls": [] }],
       "reply": "ما الذي تودّ أن أعرفه أو أفعله؟",
       "events": ["question", "delta", "done"],
       "executed": [],
@@ -506,19 +376,16 @@
             }
           ]
         },
-        {
-          "text": "جهّزت اقتراح حجز الاستشارة؛ أكّده لإتمام الحجز.",
-          "toolCalls": []
-        }
+        { "text": "جهّزت اقتراح حجز الاستشارة.", "toolCalls": [] }
       ],
-      "reply": "جهّزت اقتراح حجز الاستشارة؛ أكّده لإتمام الحجز.",
+      "reply": "جهّزت اقتراح حجز الاستشارة.",
       "events": ["question", "proposal", "delta", "done"],
       "executed": [],
       "proposed": ["book_consultation"],
       "judge": {
         "ok": false,
         "scores": {},
-        "reason": "Recorded fixture; the judge was not run for this case."
+        "reason": "Re-recorded fixture; the judge was not run for this version."
       }
     }
   ]
