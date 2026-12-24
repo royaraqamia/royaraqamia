@@ -30,6 +30,8 @@ export const TELEGRAM_DOOR_COPY = {
   mediaFailed: 'تعذّر تجهيز الملف من Telegram. حاول مرة أخرى.',
   mediaTooLarge: 'الملف أكبر من الحد المسموح.',
   voiceTooLong: 'الرسالة الصوتية طويلة جداً؛ أرسل تسجيلاً أقصر من دقيقة.',
+  connectLinkReady: 'تم تجهيز رابط ربط التطبيق. اضغط الزر لإكمال الربط في المتصفح.',
+  openConnectButton: 'فتح رابط الربط',
 } as const;
 
 export type TelegramDoorCopyStrings = typeof TELEGRAM_DOOR_COPY;
