@@ -307,6 +307,18 @@ export const env = {
     return Number.isInteger(dimensions) && dimensions > 0 ? dimensions : undefined;
   },
   /**
+   * The assistant's speech-to-text primary (ADR-0302): Cloudflare Workers AI's
+   * Whisper large-v3-turbo on the account already used for R2 and embeddings.
+   * Empty means voice notes stay on the OpenCode gateway's `mimo-v2.6-flash`
+   * fallback; it is never a broken turn.
+   */
+  get aiSpeechAccountId(): string | undefined {
+    return read('AI_SPEECH_ACCOUNT_ID')?.trim() || undefined;
+  },
+  get aiSpeechApiKey(): string | undefined {
+    return read('AI_SPEECH_API_KEY')?.trim() || undefined;
+  },
+  /**
    * The member Telegram bot (ADR 0301). Both empty leaves the door off: the
    * account row refuses to start a link, no outbox row is sent, and every
    * other door behaves exactly as before.

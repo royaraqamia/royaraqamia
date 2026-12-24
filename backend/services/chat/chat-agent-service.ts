@@ -74,6 +74,7 @@ import {
   type AiChatToolCall,
   type AiChatWireMessage,
 } from '@/backend/clients/ai-chat';
+import type { AiSpeechClient } from '@/backend/clients/ai-speech';
 import { AiChatProviderError } from '@/backend/shared/domain/ai-chat';
 import type {
   ChatAgentJudge,
@@ -455,6 +456,12 @@ export interface ChatAgentServiceDeps {
   defer?: DeferredWork;
   /** The configured provider, or null when no key is set. */
   client: AiChatClient | null;
+  /**
+   * The speech provider (ADR-0302), when the composition root configures one.
+   * Absent keeps the gateway's own transcriber, which is what every existing
+   * test and a deployment without Cloudflare credentials expects.
+   */
+  speech?: Pick<AiSpeechClient, 'transcribe'> | null;
   /**
    * The second model, which scores a finished draft before it is revealed
    * (ADR-0213). Absent in a test and when `AI_CHAT_JUDGE_MODEL=off`, and the turn
@@ -1158,10 +1165,10 @@ export class ChatAgentService {
     const audio = await this.deps.attachments.download(attachment.storagePath);
     if (!audio) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
 
-    const client = this.deps.client;
-    if (!client) throw new ChatAgentError(503, UNAVAILABLE);
+    const speech = this.deps.speech ?? this.deps.client;
+    if (!speech) throw new ChatAgentError(503, UNAVAILABLE);
 
-    const transcript = await client.transcribe(audio, attachment.mimeType);
+    const transcript = await speech.transcribe(audio, attachment.mimeType);
     const words = transcript ? normalizeChatBody(transcript) : '';
     if (!words) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
     return words;

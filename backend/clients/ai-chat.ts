@@ -39,7 +39,9 @@ export const AI_CHAT_JUDGE_DEFAULT_MODEL = 'claude-haiku-5-5';
  * One model, deliberately: `gemini-4-argon` was the second candidate and was
  * removed for cost. A single candidate makes the failure path honest - the
  * assistant says the note could not be transcribed instead of quietly paying a
- * second, dearer model for the same seconds of audio.
+ * second, dearer model for the same seconds of audio. Since ADR-0302 this is
+ * the fallback behind Cloudflare Workers AI's Whisper, wired as a separate
+ * `AiSpeechClient`; it still runs when that provider is unconfigured or capped.
  */
 export const AI_CHAT_TRANSCRIBE_MODELS = ['mimo-v2.6-flash'];
 
