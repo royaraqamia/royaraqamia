@@ -34,6 +34,7 @@ export const metadata: Metadata = {
 };
 
 export default async function CommunityPage() {
+  const initialNow = Date.now();
   const [{ posts, nextCursor }, membersPage] = await Promise.all([
     loadCommunityIndex(null, '', COMMUNITY_PAGE_SIZE),
     loadCommunityMembers(),
@@ -62,6 +63,7 @@ export default async function CommunityPage() {
         nextCursor={nextCursor}
         members={membersPage.members}
         membersNextCursor={membersPage.nextCursor}
+        initialNow={initialNow}
       />
     </>
   );

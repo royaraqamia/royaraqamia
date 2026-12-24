@@ -83,6 +83,13 @@ interface PostTimeProps {
   /** The instant to describe. A string that is not one draws nothing, as on the page. */
   iso: string | null;
   className?: string;
+  /**
+   * The clock the first render reads. A server-rendered feed passes the time
+   * its document was rendered so hydration computes the same sentence; once
+   * mounted the caller replaces it with the live clock. Omitted (a client-only
+   * draw), the component reads the current time.
+   */
+  now?: number;
 }
 
 /**
@@ -92,8 +99,8 @@ interface PostTimeProps {
  * so the footer's meta line and a comment's meta line stay their own rows while
  * agreeing on the words.
  */
-export function PostTime({ iso, className }: PostTimeProps) {
-  const label = postTimeLabel(iso);
+export function PostTime({ iso, className, now }: PostTimeProps) {
+  const label = postTimeLabel(iso, now);
   if (!iso || !label) return null;
   return (
     <time dateTime={iso} className={className}>

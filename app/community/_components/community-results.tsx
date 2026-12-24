@@ -45,6 +45,8 @@ interface CommunityResultsProps {
    * one of the three has nothing to do.
    */
   emptyKind?: 'none' | 'no-follows' | 'guest';
+  /** The hydration clock shared with the server render that produced the feed. */
+  now?: number;
 }
 
 /**
@@ -69,6 +71,7 @@ export function CommunityResults({
   onRetryPage,
   stale = false,
   emptyKind = 'none',
+  now,
 }: CommunityResultsProps) {
   const pageFailure =
     pageError == null ? null : toReadFailure(pageError, COMMUNITY_FEED_COPY.pageError);
@@ -149,7 +152,7 @@ export function CommunityResults({
         <>
           <div className="mx-auto flex w-full max-w-xl flex-col gap-6">
             {posts.map((post, index) => (
-              <PostCard key={post.id} post={post} index={index} />
+              <PostCard key={post.id} post={post} index={index} now={now} />
             ))}
           </div>
 

@@ -30,6 +30,8 @@ export interface CommunityFollowingPageViewProps {
   states?: Record<string, FollowState>;
   query: string;
   cursor: string | null;
+  /** The server render's clock, so the feed hydrates on the same age sentence. */
+  initialNow?: number;
   /** A read that never reached the server with no copy to paint (see the hub view). */
   feedFailure?: React.ReactNode;
 }
@@ -53,6 +55,7 @@ export function CommunityFollowingPageView({
   states,
   query,
   cursor,
+  initialNow,
   feedFailure,
 }: CommunityFollowingPageViewProps) {
   const { signedIn } = feed;
@@ -122,6 +125,7 @@ export function CommunityFollowingPageView({
                     initialCursor={cursor}
                     source="following"
                     emptyKind={emptyKind}
+                    initialNow={initialNow}
                   />
                 </Suspense>
               )}

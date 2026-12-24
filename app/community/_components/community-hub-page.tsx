@@ -13,6 +13,8 @@ export interface CommunityHubPageViewProps {
   /** Every visible, verified member — the supply filter is the sitemap's now. */
   members: PublicUser[];
   membersNextCursor: string | null;
+  /** The server render's clock, so the feed hydrates on the same age sentence. */
+  initialNow?: number;
   /**
    * A read that never reached the server with no device copy to paint. The app
    * target has no server render to fall back to, so it says so with the site's
@@ -36,6 +38,7 @@ export function CommunityHubPageView({
   nextCursor,
   members,
   membersNextCursor,
+  initialNow,
   feedFailure,
 }: CommunityHubPageViewProps) {
   return (
@@ -54,6 +57,7 @@ export function CommunityHubPageView({
             nextCursor={nextCursor}
             members={members}
             membersNextCursor={membersNextCursor}
+            initialNow={initialNow}
           />
         )}
       </div>

@@ -42,6 +42,12 @@ interface CommunityIndexResultsProps {
   source?: 'following' | 'index';
   /** Why the list is empty when it is not a search that emptied it. */
   emptyKind?: 'none' | 'no-follows' | 'guest';
+  /**
+   * The clock the server rendered the initial rows with. Hydration reads the
+   * same value so a minute boundary between render and hydration cannot move
+   * the age sentence, then the live clock takes over after mount.
+   */
+  initialNow?: number;
 }
 
 /**
@@ -115,7 +121,13 @@ export function CommunityIndexResults({
   initialCursor = null,
   source = 'index',
   emptyKind = 'none',
+  initialNow,
 }: CommunityIndexResultsProps) {
+  const [now, setNow] = useState<number | undefined>(initialNow);
+  useEffect(() => {
+    if (initialNow === undefined) return;
+    setNow(Date.now());
+  }, [initialNow]);
   const searchParams = useSearchParams();
   const pathname = usePathname();
   const path = source === 'following' ? '/api/community/following' : '/api/community/index';
@@ -237,6 +249,7 @@ export function CommunityIndexResults({
         onRetryPage={handleRetryPage}
         stale={Boolean(snapshot)}
         emptyKind={emptyKind}
+        now={now}
       />
     );
   }
@@ -255,6 +268,7 @@ export function CommunityIndexResults({
         loadMoreError={loadMoreError}
         onRetryLoadMore={handleLoadMore}
         emptyKind={emptyKind}
+        now={now}
       />
     </>
   );

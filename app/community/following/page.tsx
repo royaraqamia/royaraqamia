@@ -34,6 +34,7 @@ export default async function CommunityFollowingPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const initialNow = Date.now();
   // One session resolution: the feed, the roster's states and the following
   // count all need this member, and each resolution is an auth round trip.
   const [session, params] = await Promise.all([resolveFollowingSession(), searchParams]);
@@ -75,6 +76,7 @@ export default async function CommunityFollowingPage({
       states={rosterStates}
       query={query}
       cursor={cursor}
+      initialNow={initialNow}
     />
   );
 }
