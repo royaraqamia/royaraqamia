@@ -600,6 +600,28 @@ describe('ChatThreadView voice notes', () => {
     expect(screen.getByRole('button', { name: 'فتح تقرير.pdf' })).toBeInTheDocument();
   });
 
+  it('keeps a voice note’s transcript stored but out of its bubble', () => {
+    hook.messages.current = [
+      {
+        ...mineMessage(),
+        body: 'نص التفريغ الآلي',
+        attachments: [
+          {
+            id: 'a-1',
+            fileName: 'voice-note.wav',
+            mimeType: 'audio/wav',
+            byteSize: 48_000,
+          },
+        ],
+      },
+    ];
+
+    render(<ChatThreadView conversationId="c-1" />);
+
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toBeInTheDocument();
+    expect(screen.queryByText('نص التفريغ الآلي')).toBeNull();
+  });
+
   it('saves a legacy placeholder voice note under a dated WAV name and confirms it', async () => {
     hook.messages.current = [
       {
@@ -1365,7 +1387,7 @@ describe('ChatThreadView proposals', () => {
 
     render(<ChatThreadView conversationId="c-1" />);
 
-    expect(screen.getByText('نُفِّذ')).toBeInTheDocument();
+    expect(screen.getByText('تمَّ التَّنفيذ')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'تأكيد' })).toBeNull();
   });
 

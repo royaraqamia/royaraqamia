@@ -13,12 +13,7 @@ import type { ChatAttachment } from '@/shared/contracts/chat';
 import { ChatAudioCard } from './chat-audio-card';
 import { ChatFormatCard } from './chat-format-card';
 import { ChatImage } from './chat-image';
-import {
-  ChatInlineMenu,
-  MediaImageFallback,
-  MediaTransferOverlay,
-  type InlineTransferState,
-} from './chat-inline-actions';
+import { ChatInlineMenu, MediaImageFallback } from './chat-inline-actions';
 import { ChatVideoPreview } from './chat-video-preview';
 
 function attachmentFor(media: ChatMedia): ChatAttachment {
@@ -105,8 +100,6 @@ export function AssistantMedia({
   onDownloadMedia,
   onForward,
   onJump,
-  transferState,
-  onRetryTransfer,
 }: {
   /** A list, or one legacy descriptor from an older cached row. */
   media: ChatMedia | readonly ChatMedia[] | null | undefined;
@@ -121,8 +114,6 @@ export function AssistantMedia({
   onDownloadMedia?: (media: ChatMedia) => void;
   onForward?: (media: ChatMedia) => void;
   onJump?: () => void;
-  transferState?: InlineTransferState;
-  onRetryTransfer?: () => void;
 }) {
   const items = chatMediaList(media);
   if (items.length === 0) return null;
@@ -172,8 +163,6 @@ export function AssistantMedia({
                   onOpen={onOpen ? () => onOpen(item) : undefined}
                   onForward={onForward ? () => onForward(item) : undefined}
                   onJump={onJump}
-                  transferState={transferState}
-                  onRetryTransfer={onRetryTransfer}
                 />
               </div>
             );
@@ -192,8 +181,6 @@ export function AssistantMedia({
                 }}
                 onOpen={shown}
                 menu={menu}
-                transferState={transferState}
-                onRetryTransfer={onRetryTransfer}
               />
             );
           }
@@ -212,11 +199,6 @@ export function AssistantMedia({
                 ) : (
                   <BareGeneratedImage media={item} alt={alt} resolveMedia={resolveMedia} />
                 )}
-                {transferState ? (
-                  <span className="absolute start-1.5 top-1.5 z-10">
-                    <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
-                  </span>
-                ) : null}
                 {menu ? <span className="absolute end-1.5 top-1.5 z-10">{menu}</span> : null}
               </figure>
             );
@@ -233,8 +215,6 @@ export function AssistantMedia({
                 onOpen={shown}
                 resolveUrl={resolveUrl}
                 menu={menu}
-                transferState={transferState}
-                onRetryTransfer={onRetryTransfer}
               />
             );
           }
@@ -249,8 +229,6 @@ export function AssistantMedia({
               onOpen={shown}
               resolveUrl={resolveUrl}
               menu={menu}
-              transferState={transferState}
-              onRetryTransfer={onRetryTransfer}
             />
           );
         })}

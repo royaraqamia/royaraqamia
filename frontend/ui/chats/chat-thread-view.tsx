@@ -82,7 +82,7 @@ import { ATTACHMENT_REFUSALS, heldFiles, stageFiles } from './attachment-quota';
 import { FIRST_SCREEN_QUOTA } from './first-screen-quota';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 import { CHATS_LIST_COPY } from './chats-panel-copy';
-import { chatAttachmentIsVoiceNote, chatVoiceNoteMaxMs } from '@/shared/contracts/chat-constants';
+import { chatVoiceNoteMaxMs } from '@/shared/contracts/chat-constants';
 import type {
   ChatAttachment,
   ChatAttachmentInput,
@@ -205,9 +205,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     request,
     unblock,
     resolveAction,
-    grantableTools,
-    grantedTools,
-    grantTool,
     quota,
     loadQuota,
     refresh,
@@ -335,9 +332,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
               : message.senderId === user?.id
                 ? FILE_VIEWER_INLINE_COPY.selfSender
                 : peerName,
-          transcript: chatAttachmentIsVoiceNote(attachment.mimeType, attachment.fileName)
-            ? message.body
-            : null,
         }))
       ),
     [messages, assistantSenderName, peerName, user?.id]
@@ -352,7 +346,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
       messageId,
       createdAt,
       senderName,
-      transcript,
     } of threadAttachments) {
       items.set(attachment.id, {
         id: attachment.id,
@@ -365,7 +358,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         ...(senderName ? { senderName } : {}),
         ...(attachment.width ? { width: attachment.width } : {}),
         ...(attachment.height ? { height: attachment.height } : {}),
-        ...(transcript ? { transcript } : {}),
         resolveUrl: () => attachmentUrl(attachment),
         ...(fileViewerKind(attachment.mimeType, attachment.fileName) === 'pdf'
           ? {
@@ -407,7 +399,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
                     : peerName,
             }
           : {}),
-        ...(item.transcript ? { transcript: item.transcript } : {}),
         resolveUrl: () => mediaUrl(item),
         ...(fileViewerKind(item.mimeType, chatMediaFileName(item)) === 'pdf' &&
         location.conversationId &&
@@ -1071,9 +1062,6 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         onLoadOlder={loadOlder}
         onRetry={retrySend}
         onResolve={resolveAction}
-        grantableTools={grantableTools}
-        grantedTools={grantedTools}
-        onGrant={grantTool}
         onEditStart={startEdit}
         onDelete={(id) => setConfirm({ kind: 'deleteMessage', messageId: id })}
         onDownload={(attachment) => void handleDownload(attachment).catch(() => undefined)}

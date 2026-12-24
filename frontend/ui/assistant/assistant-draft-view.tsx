@@ -612,9 +612,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
           {draftPending ? (
             <PendingMessageRow
               message={draftPending.message}
-              status={{
-                status: draftPending.status === 'failed' ? 'failed' : 'queued',
-              }}
+              status={draftPending.status === 'failed' ? { status: 'failed' } : { status: 'queued' }}
               error={failure}
               onRetry={retryDraft}
               previewUrls={draftPreviewsRef.current}

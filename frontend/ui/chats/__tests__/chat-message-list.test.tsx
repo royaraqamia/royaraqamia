@@ -19,6 +19,7 @@ import { ChatMessageList } from '@/frontend/ui/chats/chat-message-list';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { formatDaySeparator } from '@/frontend/ui/chats/thread-days';
 import type { ChatAssistantState } from '@/frontend/state/chats/use-chat-assistant';
+import type { PendingTurn } from '@/frontend/state/chats/pending-turn';
 import type { ChatMessage, ChatThread } from '@/shared/contracts/chat';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 
@@ -240,69 +241,6 @@ describe('ChatMessageList', () => {
     expect(screen.getByText('سأذكّرك الساعة 6:00 م بتوقيتك المحلي.')).toBeInTheDocument();
   });
 
-  it('offers «اسمح دائماً» on an applied tier-1 card and grants it in one tap', async () => {
-    const line = message({ id: 'm-1', senderKind: 'agent', body: 'تسجيل مصروف' });
-    const action = appliedAction('record_expense');
-    const onGrant = vi.fn(async () => null);
-
-    render(
-      list([line], {
-        actions: [action],
-        grantableTools: new Set(['record_expense']),
-        onGrant,
-      })
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'اسمح دائماً' }));
-
-    await waitFor(() => expect(onGrant).toHaveBeenCalledWith('record_expense'));
-    expect(
-      await screen.findByText('تمّ منح الإذن: ستعمل هذه الأداة دون تأكيد في كل مرة.')
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'اسمح دائماً' })).toBeNull();
-  });
-
-  it('draws no allow control for a tier-2 card the server never offers', () => {
-    const line = message({ id: 'm-1', senderKind: 'agent', body: 'نشر مسودة' });
-    const action = appliedAction('publish_post_draft');
-
-    render(list([line], { actions: [action], grantableTools: new Set(), onGrant: vi.fn() }));
-
-    expect(screen.queryByRole('button', { name: 'اسمح دائماً' })).toBeNull();
-  });
-
-  it('says the grant exists on a card whose tool is already granted', () => {
-    const line = message({ id: 'm-1', senderKind: 'agent', body: 'تسجيل مصروف' });
-    const action = appliedAction('record_expense');
-
-    render(list([line], { actions: [action], grantedTools: new Set(['record_expense']) }));
-
-    expect(
-      screen.getByText('تمّ منح الإذن: ستعمل هذه الأداة دون تأكيد في كل مرة.')
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'اسمح دائماً' })).toBeNull();
-  });
-
-  it('keeps the control and names the refusal when a grant is refused', async () => {
-    const line = message({ id: 'm-1', senderKind: 'agent', body: 'تسجيل مصروف' });
-    const action = appliedAction('record_expense');
-
-    render(
-      list([line], {
-        actions: [action],
-        grantableTools: new Set(['record_expense']),
-        onGrant: vi.fn(async () => 'هذه الأداة لا يمكن منحها: لا بدّ من تأكيدها في كل مرة.'),
-      })
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'اسمح دائماً' }));
-
-    expect(
-      await screen.findByText('هذه الأداة لا يمكن منحها: لا بدّ من تأكيدها في كل مرة.')
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'اسمح دائماً' })).toBeInTheDocument();
-  });
-
   it('offers the community door on نور’s answer, never on a member line', () => {
     render(
       list([
@@ -402,30 +340,118 @@ describe('ChatMessageList', () => {
     expect(screen.queryByRole('button', { name: 'نسخ الرسالة' })).toBeNull();
   });
 
-  it('says nothing about a queued line but keeps the failure and its retry', () => {
+  it('puts a corner clock on a queued own line and a tappable alert when it fails', () => {
     const queued = message({ id: 'm-1', body: 'مرحباً', clientId: 'client-1' });
-    const { rerender } = render(list([queued], { pending: { 'client-1': { status: 'queued' } } }));
-    expect(screen.queryByText('قيد الإرسال')).toBeNull();
+    const onRetry = vi.fn();
+    const { rerender, container } = render(
+      list([queued], { pending: { 'client-1': { status: 'queued' } }, onRetry })
+    );
+    expect(screen.getByRole('status')).toHaveAttribute('aria-label', 'جاري الإرسال');
+    expect(screen.queryByText('جاري الإرسال')).toBeNull();
+    expect(
+      container.querySelector('[data-chat-message="m-1"] [data-message-status="sending"]')
+    ).not.toBeNull();
 
-    rerender(list([queued], { pending: { 'client-1': { status: 'failed' } } }));
-    expect(screen.getByText('تعذّر إرسال الرسالة')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
+    rerender(list([queued], { pending: { 'client-1': { status: 'failed' } }, onRetry }));
+    expect(screen.queryByRole('status')).toBeNull();
+    const alert = screen.getByRole('button', {
+      name: 'تعذّر إرسال الرسالة · إعادة المحاولة',
+    });
+    expect(
+      container.querySelector('[data-chat-message="m-1"] [data-message-status="failed"]')
+    ).toBe(alert);
+    fireEvent.click(alert);
+    expect(onRetry).toHaveBeenCalled();
   });
 
-  it('shows the refusal the outbox recorded instead of the generic sentence', () => {
+  it('shows the refusal the outbox recorded as the alert’s label and title', () => {
     const queued = message({ id: 'm-1', body: 'مرحباً', clientId: 'client-1' });
+    const onRetry = vi.fn();
 
     render(
       list([queued], {
         pending: {
           'client-1': { status: 'failed', error: 'الرسالة الصوتية تتجاوز 60 ثانية' },
         },
+        onRetry,
       })
     );
 
-    expect(screen.getByText('الرسالة الصوتية تتجاوز 60 ثانية')).toBeInTheDocument();
-    expect(screen.queryByText('تعذّر إرسال الرسالة')).toBeNull();
-    expect(screen.getByRole('button', { name: 'إعادة المحاولة' })).toBeInTheDocument();
+    const alert = screen.getByRole('button', {
+      name: 'الرسالة الصوتية تتجاوز 60 ثانية · إعادة المحاولة',
+    });
+    expect(alert).toHaveAttribute('title', 'الرسالة الصوتية تتجاوز 60 ثانية');
+    expect(screen.queryByText('الرسالة الصوتية تتجاوز 60 ثانية')).toBeNull();
+    fireEvent.click(alert);
+    expect(onRetry).toHaveBeenCalled();
+  });
+
+  it('switches the pending question from clock to check as soon as the server stores it', () => {
+    const local = message({ id: 'pending-1', clientId: 'client-1', body: 'سؤال' });
+    const pendingTurn: PendingTurn = {
+      body: 'سؤال',
+      message: local,
+      stored: false,
+      status: 'sending',
+    };
+    const { rerender, container } = render(
+      list([], {
+        assistant: { ...assistant, isStreaming: true, pending: pendingTurn },
+      })
+    );
+    expect(container.querySelector('[data-message-status="sending"]')).not.toBeNull();
+
+    rerender(
+      list([], {
+        assistant: {
+          ...assistant,
+          isStreaming: true,
+          pending: {
+            ...pendingTurn,
+            stored: true,
+            message: message({ id: 'server-1', clientId: 'client-1', body: 'سؤال' }),
+          },
+        },
+      })
+    );
+    expect(container.querySelector('[data-message-status="sent"]')).not.toBeNull();
+    expect(container.querySelector('[data-message-status="sending"]')).toBeNull();
+    expect(container.querySelector('[data-message-status="failed"]')).toBeNull();
+  });
+
+  it('keeps only the delivery icon in an own settled bubble’s corner', () => {
+    const { container } = render(
+      list([
+        message({ id: 'm-1', body: 'سؤال العضو' }),
+        message({ id: 'm-2', senderKind: 'agent', senderId: null, body: 'جواب نور' }),
+      ])
+    );
+
+    const own = container.querySelector('[data-chat-message="m-1"]')!;
+    const sent = own.querySelector('[data-message-status="sent"]');
+    expect(sent).not.toBeNull();
+    expect(
+      own.querySelector('[data-chat-message] button[aria-label*="إعادة المحاولة"]')
+    ).toBeNull();
+    const assistantRow = container.querySelector('[data-chat-message="m-2"]')!;
+    expect(assistantRow.querySelector('[data-message-status]')).toBeNull();
+  });
+
+  it('keeps a voice note’s stored transcript out of its bubble', () => {
+    render(
+      list([
+        message({
+          id: 'm-1',
+          body: 'نص التفريغ الآلي',
+          attachments: [
+            { id: 'att-1', fileName: 'voice.wav', mimeType: 'audio/wav', byteSize: 48_000 },
+          ],
+        }),
+      ])
+    );
+
+    expect(screen.queryByText('نص التفريغ الآلي')).toBeNull();
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toBeInTheDocument();
   });
 
   it('separates the days a conversation crosses', () => {
@@ -775,7 +801,7 @@ describe('the floating player’s way back (ADR-0254)', () => {
     expect(onJumpToMessage).toHaveBeenCalledWith('m-1');
   });
 
-  it('shows upload progress and a per-row retry on a queued or failed attachment', () => {
+  it('marks a queued or failed attachment with the corner badge instead of a pill', () => {
     const onRetry = vi.fn();
     const queued = message({
       id: 'm-q',
@@ -788,7 +814,8 @@ describe('the floating player’s way back (ADR-0254)', () => {
     const { rerender } = render(
       list([queued], { pending: { 'client-1': { status: 'queued' } }, onRetry })
     );
-    expect(screen.getByRole('status')).toHaveTextContent('جاري الإرسال');
+    expect(screen.getByRole('status')).toHaveAttribute('aria-label', 'جاري الإرسال');
+    expect(screen.queryByText('جاري الإرسال')).toBeNull();
 
     rerender(
       list([queued], {
@@ -796,9 +823,10 @@ describe('the floating player’s way back (ADR-0254)', () => {
         onRetry,
       })
     );
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('تعذّر الإرسال');
-    fireEvent.click(within(alert).getByRole('button', { name: 'إعادة المحاولة' }));
+    expect(screen.queryByRole('status')).toBeNull();
+    const alert = screen.getByRole('button', { name: 'تعذّر الإرسال · إعادة المحاولة' });
+    expect(alert).toHaveAttribute('title', 'تعذّر الإرسال');
+    fireEvent.click(alert);
     expect(onRetry).toHaveBeenCalled();
   });
 });

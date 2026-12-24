@@ -1,7 +1,5 @@
-import { VOICE_LEVEL_BARS } from '@/frontend/state/chats/use-voice-recorder.reducer';
-
-/** The bars the recording bar draws, so a minute and a second read alike. */
-export const WAVE_BARS = VOICE_LEVEL_BARS;
+/** The bars every recording and every player draws, so no two clips disagree. */
+export const WAVE_BARS = 40;
 
 /**
  * A capture's readings, as the fixed number of bars the bar has room for.

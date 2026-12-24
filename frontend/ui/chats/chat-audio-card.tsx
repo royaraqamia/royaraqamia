@@ -20,12 +20,7 @@ import {
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
-import {
-  ChatInlineMenu,
-  MediaTransferOverlay,
-  type ChatMenuAction,
-  type InlineTransferState,
-} from './chat-inline-actions';
+import { ChatInlineMenu, type ChatMenuAction } from './chat-inline-actions';
 import { CHAT_FILE_PREVIEWS_COPY } from './chat-file-previews-copy';
 import { VOICE_COPY } from './voice-copy';
 
@@ -49,8 +44,6 @@ export function ChatAudioCard({
   onOpen,
   onForward,
   onJump,
-  transferState,
-  onRetryTransfer,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -62,8 +55,6 @@ export function ChatAudioCard({
   onOpen?: () => void;
   onForward?: () => void;
   onJump?: () => void;
-  transferState?: InlineTransferState;
-  onRetryTransfer?: () => void;
 }) {
   const { track, status, positionMs, durationMs, speed, peaks, play, toggle, seek, setSpeed } =
     useChatAudio();
@@ -238,7 +229,6 @@ export function ChatAudioCard({
         <span className="min-w-0 flex-1 truncate text-[11px] leading-4" dir="auto">
           {attachment.fileName}
         </span>
-        <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
       </span>
 
       <div className="flex min-w-0 items-center gap-2">

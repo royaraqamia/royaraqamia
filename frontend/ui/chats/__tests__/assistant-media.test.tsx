@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { AssistantMedia } from '../assistant-media';
@@ -82,7 +82,7 @@ describe('AssistantMedia', () => {
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ fileName: 'two.png' }));
   });
 
-  it('gives generated cards the shared menu and retry overlay', async () => {
+  it('gives generated cards the shared menu without a transfer pill', async () => {
     const onDownloadMedia = vi.fn();
     const onForward = vi.fn();
     const onJump = vi.fn();
@@ -93,7 +93,6 @@ describe('AssistantMedia', () => {
       fileName: 'تقرير.pdf',
       byteSize: 2048,
     };
-    const onRetryTransfer = vi.fn();
     render(
       <AssistantMedia
         media={[item]}
@@ -101,15 +100,10 @@ describe('AssistantMedia', () => {
         onDownloadMedia={onDownloadMedia}
         onForward={onForward}
         onJump={onJump}
-        transferState="failed"
-        onRetryTransfer={onRetryTransfer}
       />
     );
 
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('تعذّر الإرسال');
-    fireEvent.click(within(alert).getByRole('button', { name: 'إعادة المحاولة' }));
-    expect(onRetryTransfer).toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).toBeNull();
 
     const trigger = screen.getByRole('button', { name: 'إجراءات الملف تقرير.pdf' });
     fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false });

@@ -269,37 +269,20 @@ describe('ChatImage', () => {
     expect(resolveUrl).toHaveBeenCalledTimes(2);
   });
 
-  it('shows upload progress and a failed-row retry alongside the action menu', () => {
+  it('keeps the action menu on the picture without drawing a transfer pill', () => {
     vi.stubGlobal('IntersectionObserver', FakeObserver);
-    const onRetryTransfer = vi.fn();
-    const { rerender } = render(
+    render(
       <ChatImage
         conversationId="c-1"
         attachment={ATTACHMENT}
         label="تنزيل photo.png"
         onDownload={() => {}}
         resolveUrl={async () => 'blob:photo'}
-        transferState="uploading"
         menu={<span>menu</span>}
       />
     );
-    expect(screen.getByRole('status')).toHaveTextContent('جاري الإرسال');
     expect(screen.getByText('menu')).toBeInTheDocument();
-
-    rerender(
-      <ChatImage
-        conversationId="c-1"
-        attachment={ATTACHMENT}
-        label="تنزيل photo.png"
-        onDownload={() => {}}
-        resolveUrl={async () => 'blob:photo'}
-        transferState="failed"
-        onRetryTransfer={onRetryTransfer}
-      />
-    );
-    const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('تعذّر الإرسال');
-    fireEvent.click(screen.getAllByRole('button', { name: 'إعادة المحاولة' })[0]!);
-    expect(onRetryTransfer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

@@ -258,7 +258,10 @@ describe('AssistantDraftView composer', () => {
     );
 
     render(<AssistantDraftView specialistKey={null} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
+    await waitFor(() =>
+      expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toHaveTextContent('كيف حالك؟')
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
 
     expect(await screen.findByText('كيف حالك؟')).toBeInTheDocument();
     expect(api.startChatAgentTurn).not.toHaveBeenCalled();

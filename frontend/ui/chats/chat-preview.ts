@@ -106,11 +106,14 @@ function attachmentsPreview(mimeTypes: readonly string[]): ChatPreview {
 export function lastLinePreview(line: ChatConversationSummary['lastMessage']): ChatPreview {
   if (!line) return { kind: null, text: CHATS_LIST_COPY.noMessages };
 
-  const body = line.body?.trim();
+  const mimeTypes = line.attachmentMimeTypes ?? [];
+  /** A recording's stored body is its automatic transcript, not a caption. */
+  const hasAudio = mimeTypes.some((mimeType) => mimeType.trim().toLowerCase().startsWith('audio/'));
+  const body = hasAudio ? undefined : line.body?.trim();
   if (body) return { kind: null, text: body };
   if (line.hasLocation) return { kind: 'location', text: CHATS_LIST_COPY.location };
-  if (line.attachmentMimeTypes && line.attachmentMimeTypes.length > 0) {
-    return attachmentsPreview(line.attachmentMimeTypes);
+  if (mimeTypes.length > 0) {
+    return attachmentsPreview(mimeTypes);
   }
   // A row cached before the MIME list existed still has the old flag.
   if (line.hasAttachments) return { kind: 'file', text: CHATS_LIST_COPY.fileOne };

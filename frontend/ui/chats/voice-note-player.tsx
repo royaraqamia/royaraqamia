@@ -13,12 +13,7 @@ import {
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { AudioScrubber } from '@/frontend/ui/chat-audio/audio-scrubber';
 import { AUDIO_CONTROLS_COPY } from '@/frontend/ui/chat-audio/audio-controls-copy';
-import {
-  ChatInlineMenu,
-  MediaTransferOverlay,
-  type ChatMenuAction,
-  type InlineTransferState,
-} from './chat-inline-actions';
+import { ChatInlineMenu, type ChatMenuAction } from './chat-inline-actions';
 import { VOICE_COPY } from './voice-copy';
 
 const NO_PEAKS: readonly number[] = [];
@@ -43,8 +38,6 @@ export function VoiceNotePlayer({
   onOpen,
   onForward,
   onJump,
-  transferState,
-  onRetryTransfer,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -56,8 +49,6 @@ export function VoiceNotePlayer({
   onOpen?: () => void;
   onForward?: () => void;
   onJump?: () => void;
-  transferState?: InlineTransferState;
-  onRetryTransfer?: () => void;
 }) {
   const {
     track,
@@ -175,7 +166,6 @@ export function VoiceNotePlayer({
           className="min-w-0 flex-1"
         />
 
-        <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
         <ChatInlineMenu
           tone={mine ? 'onPrimary' : 'default'}
           label={VOICE_COPY.voiceNote}

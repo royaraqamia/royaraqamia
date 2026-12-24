@@ -402,7 +402,6 @@ export function ViewerAudio({
               durationMs={shownDurationMs}
               onSeek={seek}
               label={name}
-              bars={44}
               height="h-14"
               showTime={false}
               className="min-w-0 flex-1"

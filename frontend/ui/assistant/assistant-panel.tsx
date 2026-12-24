@@ -58,7 +58,6 @@ import {
 } from '@/frontend/shared/file-viewer/preview-url';
 import { chatMediaFileName } from '@/shared/contracts/chat-media-file-name';
 import { chatMediaList, chatMediaLocation } from '@/shared/contracts/chat-media-constants';
-import { chatAttachmentIsVoiceNote } from '@/shared/contracts/chat-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
 import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
@@ -242,9 +241,6 @@ export function AssistantPanel({
     edit,
     remove,
     resolveAction,
-    grantableTools,
-    grantedTools,
-    grantTool,
     /** Asked for only when a file is staged (#2325): an open pays nothing. */
     quota,
     loadQuota,
@@ -297,9 +293,6 @@ export function AssistantPanel({
     const assistantSenderName = assistantNameOr(sessionAssistantName);
     for (const message of messages) {
       for (const attachment of message.attachments) {
-        const transcript = chatAttachmentIsVoiceNote(attachment.mimeType, attachment.fileName)
-          ? message.body
-          : null;
         const senderName =
           message.senderKind === 'agent'
             ? assistantSenderName
@@ -317,7 +310,6 @@ export function AssistantPanel({
           ...(senderName ? { senderName } : {}),
           ...(attachment.width ? { width: attachment.width } : {}),
           ...(attachment.height ? { height: attachment.height } : {}),
-          ...(transcript ? { transcript } : {}),
           resolveUrl: () => attachmentUrl(attachment),
           ...(fileViewerKind(attachment.mimeType, attachment.fileName) === 'pdf'
             ? {
@@ -358,7 +350,6 @@ export function AssistantPanel({
                     : thread?.title,
             }
           : {}),
-        ...(media.transcript ? { transcript: media.transcript } : {}),
         resolveUrl: () => mediaUrl(media),
         ...(fileViewerKind(media.mimeType, chatMediaFileName(media)) === 'pdf' &&
         location.conversationId &&
@@ -1138,9 +1129,6 @@ export function AssistantPanel({
             onLoadOlder={loadOlder}
             onRetry={retrySend}
             onResolve={resolveAction}
-            grantableTools={grantableTools}
-            grantedTools={grantedTools}
-            onGrant={grantTool}
             onEditStart={startEdit}
             onDelete={(id) => setConfirmDelete(id)}
             onDownload={(attachment) => void download(attachment).catch(() => undefined)}
@@ -1172,9 +1160,13 @@ export function AssistantPanel({
             {pendingVisible ? (
               <PendingMessageRow
                 message={pendingVisible.message}
-                status={{
-                  status: pendingVisible.status === 'failed' ? 'failed' : 'queued',
-                }}
+                status={
+                  pendingVisible.status === 'failed'
+                    ? { status: 'failed' }
+                    : pendingVisible.stored
+                      ? undefined
+                      : { status: 'queued' }
+                }
                 error={draftPending ? failure : assistant.error}
                 onRetry={draftPending ? retryDraft : assistant.retryPending}
                 previewUrls={draftPreviewsRef.current}
