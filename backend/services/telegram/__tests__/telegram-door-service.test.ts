@@ -918,3 +918,69 @@ function voiceUpdateWithDuration(duration: number): TelegramUpdateRecord {
     mediaDuration: duration,
   });
 }
+
+describe('TelegramDoorService MCP connect links', () => {
+  function connectCallbackRepo() {
+    return fakeRepo({
+      claimCallback: vi.fn(async () => ({
+        callbackId: 'cb-connect',
+        chatId: 500,
+        telegramUserId: 500,
+        messageId: 77,
+        data: 'a:c:11111111-2222-3333-4444-555555555555',
+      })),
+      findLinkByChat: vi.fn(async () => ({
+        userId: 'user-1',
+        telegramUserId: 500,
+        chatId: 500,
+        username: null,
+        deliverReminders: true,
+        linkedAt: NOW.toISOString(),
+      })),
+      findActionConversation: vi.fn(async () => ({
+        conversationId: 'thread-1',
+        status: 'proposed',
+      })),
+    });
+  }
+
+  it('sends the consent link as a URL button after confirming connect_app', async () => {
+    const repo = connectCallbackRepo();
+    const consent = 'https://provider.example/oauth/authorize?client_id=abc&state=def';
+    const { service, deps } = makeService({
+      repo,
+      confirmAction: vi.fn(async () => ({
+        ...action('applied'),
+        tool: 'connect_app',
+        result: { app: 'Example', consent_url: consent },
+      })),
+    });
+
+    await expect(service.processNextCallback()).resolves.toBe('done');
+    expect(deps.bot.clearInlineKeyboard).toHaveBeenCalledWith(500, 77);
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(
+      500,
+      TELEGRAM_DOOR_COPY.connectLinkReady,
+      {
+        inline_keyboard: [[{ text: TELEGRAM_DOOR_COPY.openConnectButton, url: consent }]],
+      },
+      []
+    );
+    expect(repo.markCallbackProcessed).toHaveBeenCalledWith('cb-connect');
+  });
+
+  it('falls back to the applied notice when a consent URL is not https', async () => {
+    const repo = connectCallbackRepo();
+    const { service } = makeService({
+      repo,
+      confirmAction: vi.fn(async () => ({
+        ...action('applied'),
+        tool: 'connect_app',
+        result: { app: 'Example', consent_url: 'javascript:alert(1)' },
+      })),
+    });
+
+    await service.processNextCallback();
+    expect(repo.enqueueOutbox).toHaveBeenCalledWith(500, TELEGRAM_DOOR_COPY.actionApplied);
+  });
+});

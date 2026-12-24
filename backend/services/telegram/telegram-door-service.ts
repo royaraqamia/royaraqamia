@@ -181,6 +181,7 @@ export class TelegramDoorService {
 
     let notice: string;
     let confirmedMedia: TelegramOutboxMedia[] = [];
+    let confirmedMarkup: Record<string, unknown> | undefined;
     try {
       const generalThread = await this.deps.ensureAssistantThread(session.supabase, link.userId);
       if (generalThread !== target.conversationId) {
@@ -202,6 +203,16 @@ export class TelegramDoorService {
         );
         if (action.status === 'applied') {
           notice = TELEGRAM_DOOR_COPY.actionApplied;
+          const consentUrl = consentUrlOf(action);
+          if (consentUrl) {
+            // An app connection finishes in the member's own browser: the bot
+            // hands them the consent link as a Telegram URL button and never
+            // receives the code or token itself (ADR-0180, ADR-0301).
+            notice = TELEGRAM_DOOR_COPY.connectLinkReady;
+            confirmedMarkup = {
+              inline_keyboard: [[{ text: TELEGRAM_DOOR_COPY.openConnectButton, url: consentUrl }]],
+            };
+          }
           const media = await this.deps.repo
             .actionMessageMedia(parsed.actionId)
             .catch(() => [] as ChatMedia[]);
@@ -228,7 +239,7 @@ export class TelegramDoorService {
       await session.release().catch(() => undefined);
     }
 
-    await this.finishCallback(callback, notice, confirmedMedia);
+    await this.finishCallback(callback, notice, confirmedMedia, confirmedMarkup);
     return 'done';
   }
 
@@ -236,15 +247,16 @@ export class TelegramDoorService {
   private async finishCallback(
     callback: { callbackId: string; chatId: number; messageId: number | null },
     notice: string,
-    media: TelegramOutboxMedia[] = []
+    media: TelegramOutboxMedia[] = [],
+    replyMarkup?: Record<string, unknown>
   ): Promise<void> {
     if (callback.messageId !== null) {
       await this.deps.bot
         .clearInlineKeyboard(callback.chatId, callback.messageId)
         .catch(() => undefined);
     }
-    if (media.length > 0) {
-      await this.deps.repo.enqueueOutbox(callback.chatId, notice, undefined, media);
+    if (media.length > 0 || replyMarkup) {
+      await this.deps.repo.enqueueOutbox(callback.chatId, notice, replyMarkup, media);
     } else {
       await this.reply(callback.chatId, notice);
     }
@@ -639,4 +651,17 @@ export function outboxMediaFrom(media: ChatMedia[] | undefined | null): Telegram
     }
   }
   return out;
+}
+
+/** An OAuth consent link from a confirmed connect card, if it is safe to send. */
+function consentUrlOf(action: ChatAgentAction): string | null {
+  const raw = action.result?.consent_url;
+  if (typeof raw !== 'string') return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:' || url.href.length > 2000) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
 }
