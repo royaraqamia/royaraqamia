@@ -48,6 +48,9 @@ export async function claimTurn(config, { userId, digestDate }) {
       apikey: config.key,
       'content-type': 'application/json',
     },
+    // The caller is the operator-run digest workflow; both values come from its
+    // validated manifest and env, never from an HTTP request.
+    // codeql[js/file-access-to-http]
     body: JSON.stringify({ p_user_id: userId, p_digest_date: digestDate }),
     signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
@@ -81,6 +84,9 @@ export async function completeTurn(
   };
 
   const response = await fetch(
+    // The caller is the operator-run digest workflow; userId is a Supabase uuid
+    // and digestDate passed the YYYY-MM-DD check above.
+    // codeql[js/file-access-to-http]
     `${config.url}/rest/v1/news_personal_digest_turns?user_id=eq.${encodeURIComponent(userId)}&digest_date=eq.${encodeURIComponent(digestDate)}`,
     {
       method: 'PATCH',
