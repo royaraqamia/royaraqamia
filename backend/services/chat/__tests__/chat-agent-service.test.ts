@@ -54,6 +54,7 @@ import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import {
   CHAT_APP_CALLS_SPENT,
+  CHAT_VIDEO_MAX_BYTES,
   CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
   allowanceSpentSentence,
   type ChatAgentAllowance,
@@ -61,6 +62,7 @@ import {
   type ChatAttachmentInput,
   type ChatMessage,
 } from '@/shared/contracts/chat';
+import { VideoReadError, type VideoReader } from '@/backend/services/chat/video-reader';
 import { behaviourLines } from '@/shared/contracts/agent-behaviour.mjs';
 import { FAILURE_SENTENCES } from '@/shared/contracts/chat-agent-failures.mjs';
 import type { ScreenContext, ScreenContextInput } from '@/shared/contracts/screen-context';
@@ -1215,6 +1217,234 @@ describe('the assistant turn', () => {
         { type: 'image_url', image_url: { url: 'data:image/png;base64,AQID' } },
       ],
     });
+  });
+
+  it('reads a video-only durable turn as sampled frames and an audio transcript', async () => {
+    const client = scriptedClient([textStream('أرى إطارين.')]);
+    const frames = [
+      new Uint8Array([0xff, 0xd8, 0xff, 0xd9]),
+      new Uint8Array([0xff, 0xd8, 0xff, 0xda]),
+    ];
+    const audio = new Uint8Array(64).fill(1);
+    const video = {
+      read: vi.fn(async () => ({ frames, audio, durationMs: 2_000 })),
+    } satisfies Pick<VideoReader, 'read'>;
+    const transcribe = vi.fn(async () => 'يقول مرحبا');
+    const { service, agent, attachments } = makeService({
+      client,
+      speech: { transcribe },
+      video,
+    });
+    const clip = {
+      storagePath: 'conversation-1/video/clip.mp4',
+      fileName: 'clip.mp4',
+      mimeType: 'video/mp4',
+      byteSize: 2_048,
+    };
+
+    const events = await collect(
+      service.executeTurn(turnRow('', { attachments: [clip] }), TURN_CONTEXT)
+    );
+
+    expect(attachments.download).toHaveBeenCalledWith('conversation-1/video/clip.mp4');
+    expect(video.read).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      'video/mp4',
+      expect.any(Number)
+    );
+    expect(transcribe).toHaveBeenCalledWith(audio, 'audio/wav');
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: '[فيديو] clip.mp4' },
+        {
+          type: 'image_url',
+          image_url: {
+            url: `data:image/jpeg;base64,${Buffer.from(frames[0]!).toString('base64')}`,
+          },
+        },
+        {
+          type: 'image_url',
+          image_url: {
+            url: `data:image/jpeg;base64,${Buffer.from(frames[1]!).toString('base64')}`,
+          },
+        },
+        { type: 'text', text: '[صوت الفيديو] يقول مرحبا' },
+      ],
+    });
+    expect(
+      client.calls[0]?.some(
+        (message) => message.role === 'system' && String(message.content).includes('إطارات مختارة')
+      )
+    ).toBe(true);
+    expect(agent.insertAgentMessage).not.toHaveBeenCalledWith(
+      'conversation-1',
+      FAILURE_SENTENCES.unreadableFile,
+      undefined,
+      undefined,
+      undefined,
+      'turn-1'
+    );
+    expect(agent.settleTurn).toHaveBeenCalledWith('turn-1');
+    expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('reads a video-only request-bound turn as frames and a transcript', async () => {
+    const client = scriptedClient([textStream('أرى إطارين.')]);
+    const frames = [new Uint8Array([0xff, 0xd8, 0xff, 0xd9])];
+    const audio = new Uint8Array(64).fill(2);
+    const video = {
+      read: vi.fn(async () => ({ frames, audio, durationMs: 1_000 })),
+    } satisfies Pick<VideoReader, 'read'>;
+    const transcribe = vi.fn(async () => 'كلام داخل الفيديو');
+    const { service, chats } = makeService({ client, speech: { transcribe }, video });
+    const clip = {
+      storagePath: 'conversation-1/video/clip.mp4',
+      fileName: 'clip.mp4',
+      mimeType: 'video/mp4',
+      byteSize: 1_024,
+    };
+
+    await collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [clip]));
+
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: '[فيديو] clip.mp4' },
+        {
+          type: 'image_url',
+          image_url: {
+            url: `data:image/jpeg;base64,${Buffer.from(frames[0]!).toString('base64')}`,
+          },
+        },
+        { type: 'text', text: '[صوت الفيديو] كلام داخل الفيديو' },
+      ],
+    });
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      body: '',
+      attachments: [clip],
+    });
+  });
+
+  it('keeps the caption ahead of a video’s frame and transcript parts', async () => {
+    const client = scriptedClient([textStream('المربع الأزرق.')]);
+    const frames = [new Uint8Array([0xff, 0xd8, 0xff, 0xd9])];
+    const audio = new Uint8Array(64).fill(3);
+    const video = {
+      read: vi.fn(async () => ({ frames, audio, durationMs: 1_000 })),
+    } satisfies Pick<VideoReader, 'read'>;
+    const transcribe = vi.fn(async () => 'صوت داخل الفيديو');
+    const { service, chats } = makeService({ client, speech: { transcribe }, video });
+    const clip = {
+      storagePath: 'conversation-1/video/clip.mp4',
+      fileName: 'clip.mp4',
+      mimeType: 'video/mp4',
+      byteSize: 1_024,
+    };
+
+    await collect(
+      service.turn('user-1', 'conversation-1', 'ماذا يظهر في الفيديو؟', TURN_CONTEXT, [clip])
+    );
+
+    expect(transcribe).toHaveBeenCalledWith(audio, 'audio/wav');
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'ماذا يظهر في الفيديو؟' },
+        { type: 'text', text: '[فيديو] clip.mp4' },
+        {
+          type: 'image_url',
+          image_url: {
+            url: `data:image/jpeg;base64,${Buffer.from(frames[0]!).toString('base64')}`,
+          },
+        },
+        { type: 'text', text: '[صوت الفيديو] صوت داخل الفيديو' },
+      ],
+    });
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      body: 'ماذا يظهر في الفيديو؟',
+      attachments: [clip],
+    });
+  });
+
+  it('refuses an over-cap video without downloading it or calling the provider', async () => {
+    const client = scriptedClient([textStream('unreachable')]);
+    const video = {
+      read: vi.fn(async () => ({
+        frames: [new Uint8Array([0xff, 0xd8])],
+        audio: null,
+        durationMs: 1_000,
+      })),
+    } satisfies Pick<VideoReader, 'read'>;
+    const transcribe = vi.fn(async () => 'لا');
+    const { service, attachments, chats, release, agent } = makeService({
+      client,
+      speech: { transcribe },
+      video,
+    });
+    const clip = {
+      storagePath: 'conversation-1/video/long.mp4',
+      fileName: 'long.mp4',
+      mimeType: 'video/mp4',
+      byteSize: CHAT_VIDEO_MAX_BYTES + 1,
+    };
+
+    await expect(
+      collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [clip]))
+    ).rejects.toMatchObject({ status: 422, message: FAILURE_SENTENCES.unreadableFile });
+
+    expect(attachments.download).not.toHaveBeenCalled();
+    expect(video.read).not.toHaveBeenCalled();
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(client.calls).toHaveLength(0);
+    expect(chats.sendMessage).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(agent.failTurn).toHaveBeenCalledWith(
+      'turn-1',
+      expect.objectContaining({ error: FAILURE_SENTENCES.unreadableFile })
+    );
+  });
+
+  it('refuses a video the reader will not open without calling the provider', async () => {
+    const client = scriptedClient([textStream('unreachable')]);
+    const video = {
+      read: vi.fn(async () => {
+        throw new VideoReadError('unsupported');
+      }),
+    } satisfies Pick<VideoReader, 'read'>;
+    const transcribe = vi.fn(async () => 'لا');
+    const { service, agent } = makeService({ client, speech: { transcribe }, video });
+    const clip = {
+      storagePath: 'conversation-1/video/clip.avi',
+      fileName: 'clip.avi',
+      mimeType: 'video/mp4',
+      byteSize: 1_024,
+    };
+
+    const events = await collect(
+      service.executeTurn(turnRow('', { attachments: [clip] }), TURN_CONTEXT)
+    );
+
+    expect(video.read).toHaveBeenCalledTimes(1);
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(client.calls).toHaveLength(0);
+    expect(agent.insertAgentMessage).toHaveBeenCalledWith(
+      'conversation-1',
+      FAILURE_SENTENCES.unreadableFile,
+      undefined,
+      undefined,
+      undefined,
+      'turn-1'
+    );
+    expect(events).toEqual(
+      expect.arrayContaining([
+        { type: 'delta', text: FAILURE_SENTENCES.unreadableFile },
+        expect.objectContaining({
+          type: 'done',
+          message: expect.objectContaining({ body: FAILURE_SENTENCES.unreadableFile }),
+        }),
+      ])
+    );
   });
 
   it('hands two pictures of one turn to the model as two parts, and keeps both attached', async () => {

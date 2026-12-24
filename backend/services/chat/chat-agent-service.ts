@@ -17,6 +17,12 @@ import {
   type DocumentReading,
 } from '@/backend/services/chat/document-text';
 import {
+  VideoReadError,
+  createVideoReader,
+  type VideoReader,
+  type VideoReading,
+} from '@/backend/services/chat/video-reader';
+import {
   chatAgentTool,
   chatAgentTools,
   chatAgentToolDefinitionsForTurn,
@@ -90,6 +96,8 @@ import {
   CHAT_AGENT_TURN_TIMEOUT_MS,
   CHAT_APP_CALLS_PER_TURN,
   CHAT_APP_CALLS_SPENT,
+  CHAT_VIDEO_FRAMES_MAX,
+  CHAT_VIDEO_MAX_BYTES,
   CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
   allowanceSpentSentence,
   chatAttachmentIsAudio,
@@ -97,6 +105,8 @@ import {
   chatAttachmentIsInlineImage,
   chatAttachmentIsPdf,
   chatAttachmentIsReadableText,
+  chatAttachmentIsSupportedVideo,
+  chatAttachmentIsVideo,
   chatAttachmentIsVoiceNote,
   normalizeChatBody,
   type ChatAgentAllowance,
@@ -307,6 +317,21 @@ const HEARD_NOTE = [
   'مرفق الصوت وصل إلى نموذج يسمعه ووصفه لك؛ قد يكون كلاماً أو موسيقى أو أصواتاً.',
   'تعامل مع الوصف كقراءة للمرفق لا كنصّ كتبه العضو.',
 ].join(' ');
+/** The label a video's sampled frames carry inside the turn. */
+const VIDEO_LABEL = 'فيديو';
+/** The label the video's audio transcript carries inside the turn. */
+const VIDEO_AUDIO_LABEL = 'صوت الفيديو';
+/** An honest note when a video's audio track could not be transcribed. */
+const VIDEO_AUDIO_UNREAD =
+  'لم أستطع تفريغ صوت هذا الفيديو؛ اعتمد على الإطارات فقط ولا تخترع ما قيل فيه.';
+/**
+ * The model sees sampled frames and a transcript, never the video file itself.
+ * The note keeps it from presenting either as a complete viewing of the clip.
+ */
+const VIDEO_NOTE = [
+  'مرفق الفيديو لم يُرسل كملف؛ قرأنا منه إطارات مختارة متباعدة وفُرّغ صوته آلياً إن وُجد صوت.',
+  'الإطارات قراءة جزئية لا مشاهدة كاملة، والتفريغ قد يحتمل أخطاءً؛ لا تدّعِ رؤية ما لم تعرضه الإطارات ولا تسمع ما لم يرد في التفريغ.',
+].join(' ');
 /** A text file's ceiling in the turn: enough for a long note, not a whole book. */
 const ATTACHMENT_TEXT_MAX = 20_000;
 /** An image's ceiling in a turn, because base64 rides inside the request body. */
@@ -492,6 +517,12 @@ export interface ChatAgentServiceDeps {
    */
   speech?:
     (Pick<AiSpeechClient, 'transcribe'> & Partial<Pick<AiSpeechClient, 'understand'>>) | null;
+  /**
+   * The bounded video reader (ADR-0307). A deployment with the origin image's
+   * ffmpeg passes `createVideoReader()`; an absent seam uses the same ffmpeg
+   * reader, and a test injects its own without spawning a binary.
+   */
+  video?: Pick<VideoReader, 'read'> | null;
   /**
    * The second model, which scores a finished draft before it is revealed
    * (ADR-0213). Absent in a test and when `AI_CHAT_JUDGE_MODEL=off`, and the turn
@@ -1164,6 +1195,7 @@ export class ChatAgentService {
           ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
           ...(read.heard ? [{ role: 'system' as const, content: HEARD_NOTE }] : []),
+          ...(read.video ? [{ role: 'system' as const, content: VIDEO_NOTE }] : []),
           // The line just stored is replaced by its own reading, so an image or a
           // file reaches the model as a part rather than as an empty body.
           ...trimHistory(
@@ -1232,12 +1264,13 @@ export class ChatAgentService {
    * Everything the turn's files say, in the form the model reads (ADR-0127).
    *
    * Audio is transcribed into words — the recording itself is never sent to the
-   * model — an image travels as an image part, a text file as text, and a
-   * document as the words its own reader extracts (ADR-0140). A file no model
-   * can read is refused with a sentence rather than guessed at, and the
-   * allowance the turn reserved is given back by the caller's catch. A failed
-   * transcription is the same kind of refusal: the model never sees a placeholder
-   * it could mistake for the member's words (ADR-0126 decision 4).
+   * model — an image travels as an image part, a text file as text, a document
+   * as the words its own reader extracts (ADR-0140), and a video as a few
+   * sampled frames plus its audio transcript (ADR-0307). A file no model can
+   * read is refused with a sentence rather than guessed at, and the allowance
+   * the turn reserved is given back by the caller's catch. A failed transcription
+   * is the same kind of refusal: the model never sees a placeholder it could
+   * mistake for the member's words (ADR-0126 decision 4).
    */
   private async readAttachments(
     attachments: ChatAttachmentInput[],
@@ -1251,11 +1284,14 @@ export class ChatAgentService {
     spoken: boolean;
     /** Whether at least one file was a general audio message read by a model. */
     heard: boolean;
+    /** Whether at least one file was a video read as frames and speech. */
+    video: boolean;
   }> {
     const words: string[] = [];
     const parts: AiChatContentPart[] = [];
     let spoken = false;
     let heard = false;
+    let video = false;
 
     for (const attachment of attachments) {
       if (chatAttachmentIsAudio(attachment.mimeType)) {
@@ -1278,6 +1314,65 @@ export class ChatAgentService {
         parts.push({ type: 'text', text: `[${AUDIO_LABEL}] ${reading.text}` });
         if (reading.spoken) spoken = true;
         else heard = true;
+        continue;
+      }
+
+      if (chatAttachmentIsVideo(attachment.mimeType)) {
+        // Size, container and duration are the reader's own bounds; the size
+        // and supported MIME are checked before a byte is downloaded.
+        if (
+          !chatAttachmentIsSupportedVideo(attachment.mimeType) ||
+          attachment.byteSize > CHAT_VIDEO_MAX_BYTES
+        ) {
+          throw new ChatAgentError(422, UNREADABLE_FILE);
+        }
+        const bytes = await this.deps.attachments.download(attachment.storagePath);
+        if (!bytes) throw new ChatAgentError(422, COULD_NOT_READ);
+        let reading: VideoReading;
+        try {
+          reading = await (this.deps.video ?? createVideoReader()).read(
+            bytes,
+            attachment.mimeType,
+            deadline
+          );
+        } catch (error) {
+          if (!(error instanceof VideoReadError)) {
+            logger.warn('Assistant video read failed', { error: String(error) });
+          }
+          throw new ChatAgentError(422, UNREADABLE_FILE);
+        }
+        const frames = reading.frames
+          .slice(0, CHAT_VIDEO_FRAMES_MAX)
+          .filter((frame) => frame.byteLength > 0);
+        if (frames.length === 0) throw new ChatAgentError(422, UNREADABLE_FILE);
+        // A label part always travels ahead of the frames: an image-only turn
+        // needs words beside its parts (ADR-0139), and the model should know
+        // the images are sampled frames of a member's video.
+        parts.push({ type: 'text', text: `[${VIDEO_LABEL}] ${attachment.fileName}` });
+        for (const frame of frames) {
+          if (frame.byteLength > ATTACHMENT_IMAGE_MAX) {
+            throw new ChatAgentError(422, IMAGE_TOO_LARGE);
+          }
+          parts.push({
+            type: 'image_url',
+            image_url: {
+              url: `data:image/jpeg;base64,${Buffer.from(frame).toString('base64')}`,
+            },
+          });
+        }
+        if (reading.audio) {
+          const transcriber = this.deps.speech ?? this.deps.client;
+          if (!transcriber) throw new ChatAgentError(503, UNAVAILABLE);
+          const transcript = await transcriber.transcribe(reading.audio, 'audio/wav');
+          const heardWords = transcript ? normalizeChatBody(transcript) : '';
+          parts.push({
+            type: 'text',
+            text: heardWords
+              ? `[${VIDEO_AUDIO_LABEL}] ${heardWords}`
+              : `[${VIDEO_AUDIO_LABEL}] ${VIDEO_AUDIO_UNREAD}`,
+          });
+        }
+        video = true;
         continue;
       }
 
@@ -1328,7 +1423,7 @@ export class ChatAgentService {
       throw new ChatAgentError(422, UNREADABLE_FILE);
     }
 
-    return { words: words.join('\n'), parts, spoken, heard };
+    return { words: words.join('\n'), parts, spoken, heard, video };
   }
 
   /**
@@ -1400,6 +1495,7 @@ export class ChatAgentService {
       parts: AiChatContentPart[];
       spoken: boolean;
       heard: boolean;
+      video: boolean;
     };
     try {
       read = await this.readAttachments(
@@ -1518,6 +1614,7 @@ export class ChatAgentService {
           ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
           ...(read.heard ? [{ role: 'system' as const, content: HEARD_NOTE }] : []),
+          ...(read.video ? [{ role: 'system' as const, content: VIDEO_NOTE }] : []),
           ...trimHistory(
             page.messages.filter((message) => message.id !== sent?.id),
             CHAT_AGENT_HISTORY_MAX,

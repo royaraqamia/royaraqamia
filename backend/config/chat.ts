@@ -120,6 +120,7 @@ import {
   createAiSpeechClient,
 } from '@/backend/clients/ai-speech';
 import { createChatAgentJudge } from '@/backend/services/chat/chat-agent-judge-service';
+import { createVideoReader } from '@/backend/services/chat/video-reader';
 import { createWebSearchClient, searchLanguageFor } from '@/backend/clients/web-search';
 import { createUrlExtractClient } from '@/backend/clients/url-extract';
 import { checkRateLimit } from '@/backend/config/rate-limiter';
@@ -553,6 +554,9 @@ export function createSupabaseChatAgentService(
     usageState: (userId) => usage.state(userId),
     client,
     speech,
+    // Video attachments are opened by ffmpeg on the origin image (ADR-0307):
+    // bounded frames plus an audio transcript, no video bytes to the provider.
+    video: createVideoReader(),
     judge,
     // Facts nobody typed, written after the answer (ADR-0182 decision 2,
     // #1511). Off unless `MEMORY_EXTRACTION` says otherwise: it is one provider

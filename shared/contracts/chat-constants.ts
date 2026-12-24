@@ -117,6 +117,25 @@ export const CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES =
   CHAT_VOICE_NOTE_MAX_BYTES + CHAT_VOICE_NOTE_BYTES_PER_SECOND;
 
 /**
+ * A video the assistant reads is bounded the same way a document or audio is
+ * (ADR-0307): one 25 MB upload, up to two minutes, three frames on the image
+ * ceiling and one whole-read deadline inside the turn's own clock. The frames
+ * and audio transcript are prompt parts for the one turn; the file stays the
+ * member's attachment.
+ */
+export const CHAT_VIDEO_MIME_TYPES = ['video/mp4', 'video/webm', 'video/ogg'] as const;
+export const CHAT_VIDEO_MAX_BYTES = CHAT_ATTACHMENT_MAX_BYTES;
+export const CHAT_VIDEO_MAX_MS = 2 * 60 * 1_000;
+export const CHAT_VIDEO_FRAMES_MAX = 3;
+export const CHAT_VIDEO_FRAME_MAX_PX = CHAT_IMAGE_LONGEST_SIDE_PX;
+export const CHAT_VIDEO_FRAME_MAX_BYTES = CHAT_IMAGE_MAX_BYTES;
+/** A two-minute 16 kHz mono WAV is about 3.8 MB, the audio extraction bound. */
+export const CHAT_VIDEO_AUDIO_MAX_BYTES =
+  44 + (CHAT_VIDEO_MAX_MS / 1_000) * CHAT_VOICE_NOTE_BYTES_PER_SECOND;
+/** Whole-read wall clock, before the turn's own deadline is applied too. */
+export const CHAT_VIDEO_READ_TIMEOUT_MS = 20_000;
+
+/**
  * The longest note the member's allowance can carry, never past the contract's
  * ceiling.
  *
@@ -158,6 +177,21 @@ export function chatAttachmentIsVoiceNote(mimeType: string, fileName?: string): 
   return /^voice(?:-note(?:-\d{4}-\d{2}-\d{2}-\d{6})?)?\.(?:ogg|oga|opus|webm|m4a|mp3|aac|wav)$/.test(
     leaf
   );
+}
+
+/**
+ * A video attachment, whichever container the client reported. The turn only
+ * opens the containers the file viewer already draws (`CHAT_VIDEO_MIME_TYPES`);
+ * everything else reaches the same unreadable-file refusal (ADR-0307).
+ */
+export function chatAttachmentIsVideo(mimeType: string): boolean {
+  const mime = mimeType.trim().toLowerCase().split(';')[0]?.trim() ?? '';
+  return mime.startsWith('video/');
+}
+
+export function chatAttachmentIsSupportedVideo(mimeType: string): boolean {
+  const mime = mimeType.trim().toLowerCase().split(';')[0]?.trim() ?? '';
+  return (CHAT_VIDEO_MIME_TYPES as readonly string[]).includes(mime);
 }
 
 /**
