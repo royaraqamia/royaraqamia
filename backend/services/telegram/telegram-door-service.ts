@@ -19,6 +19,7 @@ import {
   CHAT_ATTACHMENT_MAX_BYTES,
   CHAT_ATTACHMENTS_BUCKET,
   CHAT_VOICE_NOTE_MAX_BYTES,
+  CHAT_VOICE_NOTE_MAX_MS,
 } from '@/shared/contracts/chat-constants';
 import type { ChatAttachmentInput } from '@/shared/contracts/chat';
 import { logger } from '@/backend/shared/logger';
@@ -416,7 +417,7 @@ export class TelegramDoorService {
     if (
       update.mediaKind === 'voice' &&
       update.mediaDuration !== null &&
-      update.mediaDuration > 60
+      update.mediaDuration > CHAT_VOICE_NOTE_MAX_MS / 1_000
     ) {
       return { ok: false, notice: TELEGRAM_DOOR_COPY.voiceTooLong };
     }

@@ -29,7 +29,7 @@ export const TELEGRAM_DOOR_COPY = {
   actionAlreadyResolved: 'سبقت معالجة هذا الإجراء.',
   mediaFailed: 'تعذّر تجهيز الملف من Telegram. حاول مرة أخرى.',
   mediaTooLarge: 'الملف أكبر من الحد المسموح.',
-  voiceTooLong: 'الرسالة الصوتية طويلة جداً؛ أرسل تسجيلاً أقصر من دقيقة.',
+  voiceTooLong: 'الرسالة الصوتية طويلة جداً؛ أرسل تسجيلاً أقصر من 10 دقائق.',
   connectLinkReady: 'تم تجهيز رابط ربط التطبيق. اضغط الزر لإكمال الربط في المتصفح.',
   openConnectButton: 'فتح رابط الربط',
 } as const;

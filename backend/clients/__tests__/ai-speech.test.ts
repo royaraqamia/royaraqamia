@@ -1,14 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
+  AUDIO_UNDERSTAND_PROMPT,
   CLOUDFLARE_SPEECH_MODEL,
+  GEMINI_AUDIO_MODEL,
   GEMINI_SPEECH_CUSTOM_VOCABULARY,
   GEMINI_SPEECH_MODEL,
+  SPEECH_CLIP_MAX_MS,
+  SPEECH_CLIP_WAV_MAX_BYTES,
   SPEECH_INITIAL_PROMPT,
   SPEECH_WAV_MAX_BYTES,
   cloudflareSpeechText,
   createAiSpeechClient,
+  geminiAudioMimeType,
   geminiSpeechText,
+  splitSpeechWav,
 } from '@/backend/clients/ai-speech';
 
 describe('cloudflareSpeechText', () => {
@@ -295,5 +301,159 @@ describe('the speech client', () => {
       'وصل'
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** A tiny valid 16 kHz mono 16-bit WAV of the requested length. */
+function wavOfSeconds(seconds: number): Uint8Array {
+  const dataBytes = seconds * 32_000;
+  const bytes = new Uint8Array(44 + dataBytes);
+  const view = new DataView(bytes.buffer);
+  const text = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index += 1)
+      bytes[offset + index] = value.charCodeAt(index);
+  };
+  text(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  text(8, 'WAVE');
+  text(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16_000, true);
+  view.setUint32(28, 32_000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, 'data');
+  view.setUint32(40, dataBytes, true);
+  return bytes;
+}
+
+describe('splitSpeechWav and Gemini audio MIME', () => {
+  it('splits a long note into one-minute provider clips', () => {
+    const clips = splitSpeechWav(wavOfSeconds(125));
+    expect(clips).not.toBeNull();
+    expect(clips).toHaveLength(Math.ceil(125 / (SPEECH_CLIP_MAX_MS / 1_000)));
+    for (const clip of clips ?? [])
+      expect(clip.byteLength).toBeLessThanOrEqual(SPEECH_CLIP_WAV_MAX_BYTES);
+    expect(clips?.[0]?.byteLength).toBe(SPEECH_CLIP_WAV_MAX_BYTES);
+    expect(splitSpeechWav(new Uint8Array([1, 2, 3]))).toEqual([new Uint8Array([1, 2, 3])]);
+    expect(splitSpeechWav(new Uint8Array(SPEECH_WAV_MAX_BYTES + 1))).toBeNull();
+  });
+
+  it('maps the browser MIME spellings for Gemini audio input', () => {
+    expect(geminiAudioMimeType('audio/x-wav')).toBe('audio/wav');
+    expect(geminiAudioMimeType('audio/mpeg')).toBe('audio/mp3');
+    expect(geminiAudioMimeType('audio/x-m4a')).toBe('audio/m4a');
+    expect(geminiAudioMimeType('audio/opus')).toBe('audio/ogg');
+    expect(geminiAudioMimeType('audio/ogg; codecs=opus')).toBe('audio/ogg');
+  });
+});
+
+describe('long audio transcription and understanding', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('sends a long note as bounded one-minute clips and joins the readings in order', async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        return new Response(
+          JSON.stringify({
+            candidates: [
+              {
+                content: {
+                  parts: [{ audioTranscription: { text: `جزء ${bodies.length}` } }],
+                },
+              },
+            ],
+          }),
+          { status: 200 }
+        );
+      })
+    );
+    const reserveGemini = vi.fn(async () => true);
+    const client = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      reserveGemini,
+      reserveGeminiAudio: async () => true,
+      transcode: async () => wavOfSeconds(120),
+    });
+
+    expect(await client!.transcribe(new Uint8Array([9]), 'audio/ogg')).toBe('جزء 1 جزء 2');
+    expect(reserveGemini).toHaveBeenCalledTimes(2);
+    expect(bodies).toHaveLength(2);
+    for (const body of bodies) {
+      const content = (body.contents as [{ parts: [{ inlineData: { data: string } }] }])[0];
+      const audio = Buffer.from(content.parts[0].inlineData.data, 'base64');
+      expect(audio.byteLength).toBeLessThanOrEqual(SPEECH_CLIP_WAV_MAX_BYTES);
+    }
+  });
+
+  it('uses Gemini Helium on the existing key for a general audio file', async () => {
+    const calls: { url: string; body: Record<string, unknown>; headers: Record<string, string> }[] =
+      [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({
+          url,
+          body: JSON.parse(String(init.body)) as Record<string, unknown>,
+          headers: init.headers as Record<string, string>,
+        });
+        return new Response(
+          JSON.stringify({ candidates: [{ content: { parts: [{ text: 'موسيقى هادئة' }] } }] }),
+          { status: 200 }
+        );
+      })
+    );
+    const client = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      reserve: async () => true,
+      reserveGeminiAudio: async () => true,
+    });
+
+    expect(await client!.understand!(new Uint8Array([1, 2, 3]), 'audio/mpeg')).toBe('موسيقى هادئة');
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain(`/models/${GEMINI_AUDIO_MODEL}:generateContent`);
+    expect(calls[0]?.headers['x-goog-api-key']).toBe('gemini-secret');
+    expect(calls[0]?.body).toMatchObject({
+      contents: [
+        {
+          parts: [
+            {
+              inlineData: {
+                mimeType: 'audio/mp3',
+                data: Buffer.from([1, 2, 3]).toString('base64'),
+              },
+            },
+            { text: AUDIO_UNDERSTAND_PROMPT },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('refuses an audio-understanding call when its free cap is spent or the file is over cap', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const capped = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      reserveGeminiAudio: async () => false,
+    });
+    expect(await capped!.understand!(new Uint8Array([1]), 'audio/mpeg')).toBeNull();
+
+    const over = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      reserveGeminiAudio: async () => true,
+    });
+    expect(
+      await over!.understand!(new Uint8Array(SPEECH_WAV_MAX_BYTES + 1), 'audio/mpeg')
+    ).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

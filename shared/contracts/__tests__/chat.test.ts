@@ -453,8 +453,8 @@ describe('ChatAttachmentInputSchema', () => {
   };
 
   it('accepts an audio file past the one-minute recorder ceiling', () => {
-    // A normal upload is a file, not a voice note: the 60 s bound belongs to
-    // the transcriber, not to the attachment.
+    // A normal upload is a file, not a voice note: the recorder's bound belongs
+    // to the WAV container, not to the attachment.
     expect(ChatAttachmentInputSchema.safeParse(audio).success).toBe(true);
   });
 
@@ -464,7 +464,7 @@ describe('ChatAttachmentInputSchema', () => {
     expect(chatAttachmentIsVoiceNote('audio/mpeg', 'song.mp3')).toBe(false);
   });
 
-  it('refuses a WAV past the recorder’s one-minute ceiling', () => {
+  it('refuses a WAV past the recorder’s ten-minute ceiling', () => {
     const wav = {
       ...audio,
       storagePath: 'c-1/u-1/file.wav',
@@ -495,9 +495,18 @@ describe('ChatAttachmentInputSchema', () => {
 });
 
 describe('chatVoiceNoteMaxMs', () => {
+  it('allows a ten-minute recording as the safety ceiling', () => {
+    expect(CHAT_VOICE_NOTE_MAX_MS).toBe(600_000);
+  });
+
   it('keeps the contract ceiling when the allowance is generous', () => {
-    // The default per-file allowance, 10 MiB, carries the whole minute at 16 kHz.
-    expect(chatVoiceNoteMaxMs(10 * 1024 * 1024)).toBe(CHAT_VOICE_NOTE_MAX_MS);
+    // A 25 MiB file allowance carries the whole ten-minute ceiling at 16 kHz.
+    expect(chatVoiceNoteMaxMs(25 * 1024 * 1024)).toBe(CHAT_VOICE_NOTE_MAX_MS);
+  });
+
+  it('clamps the default 10 MiB per-file allowance to what it can store', () => {
+    // 10 MiB at 32 KB/s is about 326 seconds, with a second held back.
+    expect(chatVoiceNoteMaxMs(10 * 1024 * 1024)).toBe(326_000);
   });
 
   it('holds a second back for the header and the encoder', () => {

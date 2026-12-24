@@ -596,9 +596,9 @@ export const ChatAttachmentInputSchema = z
     peaks: z.array(z.number().int().min(0).max(100)).min(1).max(CHAT_AUDIO_PEAKS_MAX).optional(),
   })
   .superRefine((value, ctx) => {
-    // A client can be bypassed; the recorder's one-minute clip is enforced here
+    // A client can be bypassed; the recorder's ten-minute clip is enforced here
     // as well as by the recorder, on the container the recorder writes. A
-    // longer WAV is a voice note that outgrew the transcriber's input, not an
+    // longer WAV is a voice note that outgrew the transcription ceiling, not an
     // audio message; an MP3/M4A/OGG of any length stays an audio message.
     if (
       chatAttachmentIsVoiceNote(value.mimeType, value.fileName) &&
@@ -606,7 +606,7 @@ export const ChatAttachmentInputSchema = z
     ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
-        message: 'الرسالة الصوتية تتجاوز 60 ثانية',
+        message: 'الرسالة الصوتية تتجاوز 10 دقائق',
         path: ['byteSize'],
       });
     }
