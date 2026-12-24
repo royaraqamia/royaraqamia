@@ -50,6 +50,18 @@ describe('TelegramLinkRow', () => {
     expect(await screen.findByText('مرتبط بـ @member')).toBeTruthy();
   });
 
+  it('shows no status text when the linked account has no username', async () => {
+    api.getTelegramLink.mockResolvedValue({
+      state: 'linked',
+      username: null,
+      linkedAt: '2026-12-23T12:00:00.000Z',
+      deliverReminders: true,
+    });
+    render(<TelegramLinkRow signedIn />);
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2));
+    expect(screen.queryByText(/مرتبط/)).toBeNull();
+  });
+
   it('opens the deep link and shows the pending state after starting', async () => {
     api.getTelegramLink.mockResolvedValue({ state: 'off' });
     api.startTelegramLink.mockResolvedValue({

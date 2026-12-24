@@ -134,7 +134,7 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
             {status?.state === 'linked'
               ? status.username
                 ? TELEGRAM_LINK_COPY.telegramLinked.replace('{handle}', `@${status.username}`)
-                : TELEGRAM_LINK_COPY.telegramLinkedNoHandle
+                : null
               : status?.state === 'pending'
                 ? pendingExpired
                   ? TELEGRAM_LINK_COPY.telegramPendingExpired
