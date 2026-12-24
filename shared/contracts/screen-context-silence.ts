@@ -5,8 +5,9 @@
  * ADR-0181 decision 2 makes a route visible without a registration, and this
  * list is the other half of that sentence: every surface either registers what a
  * turn should see, or is written down here as a decision not to. `npm run
- * check:screens` reads this file and fails a surface that is in neither, so a
- * new screen is a visible gap rather than a silent one.
+ * check:screens` reads this file and fails a surface that is in neither, an
+ * entry with no written reason, or a key the inventory no longer has, so a new
+ * screen is a visible gap rather than a silent one.
  *
  * It is a separate module because only the check and its fixture read it: the
  * reasons are prose, and a page's bundle has no use for prose (the client-side

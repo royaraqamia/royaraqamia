@@ -27,10 +27,11 @@ import { fileURLToPath } from 'node:url';
  *    registers itself as `<surface>.<name>` for the assistant's eyes
  *    (ADR-0181), and a registration that names a screen the registry does not
  *    have is a snapshot the model can never be given.
- * 6. Is every surface either registered or written down as silent, with its
- *    reason? A route is visible without a registration (decision 2), so a
- *    surface that publishes nothing is a decision, and an unrecorded one is the
- *    gap this check names (#1421).
+ * 6. Is every surface either registered or written down as silent, with a
+ *    non-empty reason that still names a known surface? A route is visible
+ *    without a registration (decision 2), so a surface that publishes nothing
+ *    is a decision, and an unrecorded, unreasoned or stale entry is the gap this
+ *    check names (#1421).
  *
  * The same rows are what the assistant's eyes read (ADR-0181): a turn knows
  * which screen it is on because a route maps to a surface id, and that mapping
@@ -172,19 +173,37 @@ export function registrations(root = ROOT) {
   });
 }
 
+const SILENT_ENTRY_RE =
+  /^ {2}(?:'([a-z0-9-]+)'|"([a-z0-9-]+)"|([a-z0-9-]+)):\s*(?:'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)")\s*,?\s*(?:\/\/.*)?$/;
+
 /**
  * The surfaces written down as publishing nothing, with their reasons.
  *
  * The list lives in TypeScript, where the fixture test reads it too, so the check
- * reads it the way it reads a registration: narrowly, from the source, with the
- * keys as the only thing it takes. A reason is prose and is never parsed.
+ * reads it the way it reads a registration: narrowly, from the source. A reason
+ * is prose and is never judged, only required to be written down.
  */
-export function silentSurfaces(root = ROOT) {
+export function silentEntries(root = ROOT) {
   const path = join(root, 'shared', 'contracts', 'screen-context-silence.ts');
   if (!existsSync(path)) return [];
   const text = readFileSync(path, 'utf8');
-  return [...text.matchAll(/^ {2}'?([a-z0-9-]+)'?: ['"]/gm)].map((match) => match[1]);
+  const entries = [];
+  for (const line of text.split(/\r?\n/)) {
+    const match = SILENT_ENTRY_RE.exec(line);
+    if (!match) continue;
+    const surface = match[1] ?? match[2] ?? match[3];
+    const reason = (match[4] ?? match[5] ?? '').replace(/\\(['"\\])/g, '$1');
+    entries.push({ surface, reason });
+  }
+  return entries;
 }
+
+/** The silence list's keys, for callers that only need the set. */
+export function silentSurfaces(root = ROOT) {
+  return silentEntries(root).map((entry) => entry.surface);
+}
+
+const silentName = (entry) => (typeof entry === 'string' ? entry : (entry?.surface ?? ''));
 
 /**
  * Every surface is either registered or silent — the rule ADR-0181 decision 2
@@ -198,7 +217,7 @@ export function silentSurfaces(root = ROOT) {
 export function uncovered(rows, registered, silent) {
   const errors = [];
   const registering = new Set(registered.map(({ id }) => String(id).split('.')[0]));
-  const quiet = new Set(silent);
+  const quiet = new Set(silent.map(silentName).filter(Boolean));
 
   for (const row of rows) {
     const id = row.surface;
@@ -210,6 +229,41 @@ export function uncovered(rows, registered, silent) {
     } else if (!registering.has(id) && !quiet.has(id)) {
       errors.push(
         `surface "${id}" registers nothing and is not listed in shared/contracts/screen-context-silence.ts`
+      );
+    }
+  }
+
+  return errors;
+}
+
+/**
+ * A silence entry needs two things a key alone cannot prove: a written reason
+ * and a surface the inventory still has. Without them `foo: ''` or a rename
+ * leftover would look like a recorded decision forever.
+ */
+export function silentProblems(rows, silent) {
+  const errors = [];
+  const known = new Set(rows.map((row) => row.surface).filter(Boolean));
+  const seen = new Set();
+
+  for (const entry of silent) {
+    const surface = silentName(entry);
+    if (!surface) continue;
+    if (seen.has(surface)) {
+      errors.push(
+        `surface "${surface}" appears twice in shared/contracts/screen-context-silence.ts`
+      );
+      continue;
+    }
+    seen.add(surface);
+    if (typeof entry !== 'string' && String(entry.reason ?? '').trim().length === 0) {
+      errors.push(
+        `surface "${surface}" is listed as silent with no reason in shared/contracts/screen-context-silence.ts`
+      );
+    }
+    if (!known.has(surface)) {
+      errors.push(
+        `surface "${surface}" is listed as silent but is not in docs/mobile/screens.json`
       );
     }
   }
@@ -331,7 +385,10 @@ export function validate({
   // this working tree. A caller that passes its own `registered` (a test with a
   // throwaway repo) opts out by leaving `silent` undefined, so the rule cannot
   // report a surface silent for the wrong reason.
-  if (Array.isArray(silent)) errors.push(...uncovered(rows, found, silent));
+  if (Array.isArray(silent)) {
+    errors.push(...uncovered(rows, found, silent));
+    errors.push(...silentProblems(rows, silent));
+  }
 
   return errors;
 }
@@ -651,7 +708,8 @@ export function main(argv = process.argv.slice(2)) {
 
   const inventory = JSON.parse(readFileSync(INVENTORY, 'utf8'));
   const matrix = JSON.parse(readFileSync(MATRIX, 'utf8'));
-  const errors = validate({ inventory, matrix, silent: silentSurfaces() });
+  const silent = silentEntries();
+  const errors = validate({ inventory, matrix, silent });
   const write = argv.includes('--write');
 
   // Three generated artifacts, one list: the table a person reads, the route
@@ -692,7 +750,7 @@ export function main(argv = process.argv.slice(2)) {
   console.log(
     `  ok ${screens.length} screens, ${on} drawn natively, ${ported.length - on} ported but off, ` +
       `${found.length} registrations over ${named.size} surfaces, ` +
-      `${silentSurfaces().length} silent by decision`
+      `${silent.length} silent by decision`
   );
   return 0;
 }
