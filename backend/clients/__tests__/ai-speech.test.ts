@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   CLOUDFLARE_SPEECH_MODEL,
+  GEMINI_SPEECH_CUSTOM_VOCABULARY,
+  GEMINI_SPEECH_MODEL,
   SPEECH_INITIAL_PROMPT,
   SPEECH_WAV_MAX_BYTES,
   cloudflareSpeechText,
   createAiSpeechClient,
+  geminiSpeechText,
 } from '@/backend/clients/ai-speech';
 
 describe('cloudflareSpeechText', () => {
@@ -18,7 +21,35 @@ describe('cloudflareSpeechText', () => {
   });
 });
 
+describe('geminiSpeechText', () => {
+  it('joins audio transcription parts and falls back to part text', () => {
+    expect(
+      geminiSpeechText({
+        candidates: [
+          {
+            content: {
+              parts: [
+                { audioTranscription: { text: 'مرحبا' } },
+                { text: 'بك' },
+                { audioTranscription: { text: '  ' } },
+              ],
+            },
+          },
+        ],
+      })
+    ).toBe('مرحبا بك');
+    expect(geminiSpeechText({ candidates: [] })).toBeNull();
+    expect(geminiSpeechText(null)).toBeNull();
+  });
+});
+
 describe('the speech client', () => {
+  beforeEach(() => {
+    vi.stubEnv('AI_SPEECH_GEMINI_API_KEY', '');
+    vi.stubEnv('AI_SPEECH_ACCOUNT_ID', '');
+    vi.stubEnv('AI_SPEECH_API_KEY', '');
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
@@ -26,14 +57,126 @@ describe('the speech client', () => {
   });
 
   it('is off with no primary and no fallback, and falls back when Cloudflare is unconfigured', async () => {
-    vi.stubEnv('AI_SPEECH_ACCOUNT_ID', '');
-    vi.stubEnv('AI_SPEECH_API_KEY', '');
     expect(createAiSpeechClient()).toBeNull();
 
     const fallback = { transcribe: vi.fn(async () => 'من البوابة') };
     const client = createAiSpeechClient({ fallback });
     expect(await client!.transcribe(new Uint8Array([1]), 'audio/wav')).toBe('من البوابة');
     expect(fallback.transcribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('prefers Gemini Transcribe 1 when its key is present and sends verbatim config', async () => {
+    const calls: { url: string; body: Record<string, unknown>; headers: Record<string, string> }[] =
+      [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init: RequestInit) => {
+        calls.push({
+          url,
+          body: JSON.parse(String(init.body)) as Record<string, unknown>,
+          headers: init.headers as Record<string, string>,
+        });
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ audioTranscription: { text: 'من جيميناي' } }] } }],
+          }),
+          { status: 200 }
+        );
+      })
+    );
+
+    const fallback = { transcribe: vi.fn(async () => 'لا يُستعمل') };
+    const client = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      accountId: 'account-1',
+      apiKey: 'cloudflare-secret',
+      fallback,
+      transcode: async () => new Uint8Array([1, 2, 3]),
+      reserveGemini: async () => true,
+      reserve: async () => true,
+    });
+
+    expect(await client!.transcribe(new Uint8Array([9, 9]), 'audio/ogg')).toBe('من جيميناي');
+    expect(fallback.transcribe).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.url).toContain(`/models/${GEMINI_SPEECH_MODEL}:generateContent`);
+    expect(calls[0]?.headers['x-goog-api-key']).toBe('gemini-secret');
+    expect(calls[0]?.body).toMatchObject({
+      contents: [
+        {
+          parts: [
+            {
+              inlineData: {
+                mimeType: 'audio/wav',
+                data: Buffer.from([1, 2, 3]).toString('base64'),
+              },
+            },
+          ],
+        },
+      ],
+      generationConfig: {
+        audioTranscriptionConfig: {
+          mode: 'VERBATIM',
+          customVocabulary: GEMINI_SPEECH_CUSTOM_VOCABULARY,
+        },
+      },
+    });
+  });
+
+  it('steps from Gemini to Cloudflare when Gemini refuses, then to the gateway', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        if (url.includes('generativelanguage')) return new Response('quota', { status: 429 });
+        return new Response(JSON.stringify({ success: true, result: { text: 'من كلاودفلير' } }), {
+          status: 200,
+        });
+      })
+    );
+    const fallback = { transcribe: vi.fn(async () => 'من البوابة') };
+    const client = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      accountId: 'account-1',
+      apiKey: 'cloudflare-secret',
+      fallback,
+      transcode: async () => new Uint8Array([1]),
+      reserveGemini: async () => true,
+      reserve: async () => true,
+    });
+
+    expect(await client!.transcribe(new Uint8Array([9]), 'audio/ogg')).toBe('من كلاودفلير');
+    expect(urls).toHaveLength(2);
+    expect(urls[0]).toContain('generativelanguage');
+    expect(urls[1]).toContain('/accounts/account-1/ai/run/');
+    expect(fallback.transcribe).not.toHaveBeenCalled();
+  });
+
+  it('skips Gemini when its budget is spent and still tries Cloudflare', async () => {
+    const urls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        urls.push(url);
+        return new Response(JSON.stringify({ success: true, result: { text: 'من كلاودفلير' } }), {
+          status: 200,
+        });
+      })
+    );
+    const client = createAiSpeechClient({
+      geminiApiKey: 'gemini-secret',
+      accountId: 'account-1',
+      apiKey: 'cloudflare-secret',
+      transcode: async () => new Uint8Array([1]),
+      reserveGemini: async () => false,
+      reserve: async () => true,
+    });
+
+    expect(await client!.transcribe(new Uint8Array([9]), 'audio/ogg')).toBe('من كلاودفلير');
+    expect(urls).toHaveLength(1);
+    expect(urls[0]).toContain('/accounts/account-1/ai/run/');
   });
 
   it('prefers Cloudflare Whisper on normalized WAV and keeps the dialect prompt', async () => {

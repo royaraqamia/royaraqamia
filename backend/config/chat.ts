@@ -111,7 +111,12 @@ import { skillIndexDimensions } from '@/backend/services/chat/skill-index';
 import { projectIdentity } from '@/backend/services/chat/turn-identity';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { createAiChatClient, createJudgeAiChatClient } from '@/backend/clients/ai-chat';
-import { CLOUDFLARE_SPEECH_DAILY_CLIPS, createAiSpeechClient } from '@/backend/clients/ai-speech';
+import {
+  CLOUDFLARE_SPEECH_DAILY_CLIPS,
+  GEMINI_SPEECH_DAILY_CLIPS,
+  GEMINI_SPEECH_MINUTE_CLIPS,
+  createAiSpeechClient,
+} from '@/backend/clients/ai-speech';
 import { createChatAgentJudge } from '@/backend/services/chat/chat-agent-judge-service';
 import { createWebSearchClient, searchLanguageFor } from '@/backend/clients/web-search';
 import { createUrlExtractClient } from '@/backend/clients/url-extract';
@@ -442,12 +447,28 @@ export function createSupabaseChatAgentService(
   // extraction behind the turn answers with it, so the deployment has one key,
   // one model and one place to change either.
   const client = createAiChatClient();
-  // Voice notes prefer Cloudflare Workers AI's Whisper on the account the
-  // embeddings already use (ADR-0302); a missing credential, a spent daily cap
-  // or a refusal falls back to the gateway's transcriber. The cap is clips, and
-  // every clip is bounded to one minute, so the free Neurons cannot overrun.
+  // Voice notes try Gemini Transcribe 1's free tier first when a key is set
+  // (ADR-0303), then Cloudflare Workers AI's Whisper on the account the
+  // embeddings already use (ADR-0302), then the gateway's transcriber. Each
+  // cap is in one-minute clips, so the free allowances cannot overrun; a
+  // missing credential, spent cap or refusal steps down to the next rung.
   const speech = createAiSpeechClient({
     fallback: client,
+    reserveGemini: async () => {
+      const minute = await checkRateLimit(
+        'speech:gemini:minute',
+        GEMINI_SPEECH_MINUTE_CLIPS,
+        60 * 1_000,
+        { failClosed: true }
+      );
+      if (!minute) return false;
+      return checkRateLimit(
+        'speech:gemini:daily',
+        GEMINI_SPEECH_DAILY_CLIPS,
+        24 * 60 * 60 * 1_000,
+        { failClosed: true }
+      );
+    },
     reserve: () =>
       checkRateLimit(
         'speech:cloudflare:clips',
