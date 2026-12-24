@@ -16,6 +16,13 @@ updates:
     commit-message:
       prefix: 'chore'
       include: 'scope'
+    ignore:
+      # Vitest 5.1.2 reads a jsdom 31.2 internal to bridge Blobs; 31.3 moved the
+      # generated bindings and every File read in the chat tests threw "Vitest
+      # cannot read the bytes of a jsdom Blob" (#2689, #2788). Lift this once
+      # Vitest supports the new layout.
+      - dependency-name: 'jsdom'
+        versions: ['>=31.3.0 <32.0.0']
 
   - package-ecosystem: 'github-actions'
     directory: '/'
