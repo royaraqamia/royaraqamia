@@ -307,11 +307,16 @@ export const env = {
     return Number.isInteger(dimensions) && dimensions > 0 ? dimensions : undefined;
   },
   /**
-   * The assistant's speech-to-text primary (ADR-0302): Cloudflare Workers AI's
-   * Whisper large-v3-turbo on the account already used for R2 and embeddings.
-   * Empty means voice notes stay on the OpenCode gateway's `mimo-v2.6-flash`
-   * fallback; it is never a broken turn.
+   * The assistant's speech-to-text providers (ADR-0302, ADR-0303). Gemini's
+   * free-tier `gemini-transcribe-1` runs first when its key is present;
+   * Cloudflare Workers AI's Whisper large-v3-turbo, on the account already used
+   * for R2 and embeddings, is the next rung; the OpenCode gateway's
+   * `mimo-v2.6-flash` is the final fallback. Empty values skip a rung; they
+   * never break a turn.
    */
+  get aiSpeechGeminiApiKey(): string | undefined {
+    return read('AI_SPEECH_GEMINI_API_KEY')?.trim() || undefined;
+  },
   get aiSpeechAccountId(): string | undefined {
     return read('AI_SPEECH_ACCOUNT_ID')?.trim() || undefined;
   },

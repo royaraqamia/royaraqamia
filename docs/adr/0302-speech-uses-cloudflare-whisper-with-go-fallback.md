@@ -3,6 +3,8 @@
 **Status:** accepted 2026-12-24. Amends the transcription model choice of
 [ADR-0126](0126-a-voice-note-is-transcribed-not-heard.md) and follows the
 second-provider rule of [ADR-0190](0190-the-embedding-provider-is-its-own-credential.md).
+Amended by [ADR-0303](0303-gemini-transcribe-is-the-speech-primary.md): Gemini
+Transcribe 1 runs ahead of Whisper when its free-tier key is configured.
 
 ## Context
 
