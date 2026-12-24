@@ -6,7 +6,7 @@ describe('speech evaluation scoring', () => {
   it('folds Arabic orthography and removes annotations before scoring', () => {
     expect(normalizeArabic('  أَهْلاً [overlap] بِكُمْ  ')).toBe('اهلا بكم');
     expect(normalizeArabic('مُحَمَّدٌ')).toBe('محمد');
-    expect(normalizeArabic('خمسة ٥')).toBe('خمسه 5');
+    expect(normalizeArabic('خمسة \u0665')).toBe('خمسه 5');
   });
 
   it('computes word and character error rates', () => {
