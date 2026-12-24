@@ -19,8 +19,11 @@ describe('voice note file names', () => {
     expect(isPlaceholderVoiceNoteName('voice-note-2026-12-21-153207.wav')).toBe(false);
     expect(isGenericVoiceNoteName('voice-note.wav')).toBe(true);
     expect(isGenericVoiceNoteName('voice-note-2026-12-21-153207.wav')).toBe(true);
+    expect(isGenericVoiceNoteName('voice.ogg')).toBe(true);
+    expect(isGenericVoiceNoteName('voice.opus')).toBe(true);
     expect(isGenericVoiceNoteName('interview.wav')).toBe(false);
     expect(isGenericVoiceNoteName('song.mp3')).toBe(false);
+    expect(isGenericVoiceNoteName('voice-memo.ogg')).toBe(false);
   });
 
   it('gives an old shared placeholder a timestamped name when saving', () => {

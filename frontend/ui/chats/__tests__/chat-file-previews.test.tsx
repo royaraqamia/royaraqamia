@@ -106,6 +106,15 @@ describe('chat bubble file previews', () => {
     expect(onDownload).toHaveBeenCalledWith(file);
   });
 
+  it('treats a Telegram OGG voice note as a voice note and hides its placeholder name', async () => {
+    const file = attachment('v-ogg', 'voice.ogg', 'audio/ogg', 48_000);
+    preview(file);
+
+    expect(screen.getByRole('slider', { name: 'رسالة صوتيَّة' })).toBeInTheDocument();
+    expect(screen.queryByText('voice.ogg')).toBeNull();
+    expect(screen.getByRole('button', { name: 'إجراءات الملف رسالة صوتيَّة' })).toBeInTheDocument();
+  });
+
   it('draws other audio as a named, playable row with its length', async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => undefined);

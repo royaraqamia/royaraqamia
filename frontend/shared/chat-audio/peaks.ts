@@ -46,30 +46,65 @@ export function fromWirePeaks(peaks: readonly number[] | null | undefined): numb
   return peaks.map((peak) => Math.max(0, Math.min(1, peak / WIRE_PEAKS_MAX)));
 }
 
+/** Readings below this share of the loudest bar are room noise, not speech. */
+const PEAK_NOISE_FLOOR = 0.04;
+
+/** A perceptual curve: quiet syllables stay visible without a flat line. */
+const PEAK_CURVE = 0.65;
+
+/**
+ * Turn raw energy readings into the rounded shape a voice bubble draws.
+ *
+ * Absolute peaks made one click or plosive the tallest bar and flattened every
+ * syllable around it. RMS removes that single-sample spike; the gate drops room
+ * noise, the curve keeps quiet speech readable, and one light smoothing pass
+ * removes the comb without erasing pauses.
+ */
+function shapePeaks(raw: readonly number[]): number[] {
+  let loudest = 0;
+  for (const value of raw) if (value > loudest) loudest = value;
+  if (loudest <= 0) return raw.map(() => 0);
+
+  const shaped = raw.map((value) => {
+    const relative = value / loudest;
+    return relative < PEAK_NOISE_FLOOR ? 0 : Math.pow(relative, PEAK_CURVE);
+  });
+  const smoothed = shaped.map((value, index) => {
+    const previous = shaped[index - 1] ?? value;
+    const next = shaped[index + 1] ?? value;
+    return (previous + 2 * value + next) / 4;
+  });
+  let smoothedLoudest = 0;
+  for (const value of smoothed) if (value > smoothedLoudest) smoothedLoudest = value;
+  return smoothedLoudest > 0 ? smoothed.map((value) => value / smoothedLoudest) : smoothed;
+}
+
 /**
  * A clip's loudness per bar, 0-1, from its decoded samples.
  *
+ * Each bar is the RMS energy of its slice of the clip, not one sample's height.
  * The loudest bar is the scale, so a quietly recorded note still shows its
  * shape instead of a flat line. Silence stays silence.
  */
 export function peaksOf(samples: Float32Array, bars: number): number[] {
   if (bars <= 0) return [];
-  const size = Math.max(1, Math.floor(samples.length / bars));
-  const peaks: number[] = [];
-  let loudest = 0;
+  if (samples.length === 0) return Array.from({ length: bars }, () => 0);
 
+  const raw: number[] = [];
   for (let bar = 0; bar < bars; bar += 1) {
-    let peak = 0;
-    const start = bar * size;
-    for (let index = start; index < Math.min(start + size, samples.length); index += 1) {
-      const value = Math.abs(samples[index] ?? 0);
-      if (value > peak) peak = value;
+    const start = Math.floor((bar * samples.length) / bars);
+    const end = Math.max(start + 1, Math.floor(((bar + 1) * samples.length) / bars));
+    let sumSquares = 0;
+    let count = 0;
+    for (let index = start; index < Math.min(end, samples.length); index += 1) {
+      const value = samples[index] ?? 0;
+      sumSquares += value * value;
+      count += 1;
     }
-    peaks.push(peak);
-    if (peak > loudest) loudest = peak;
+    raw.push(count > 0 ? Math.sqrt(sumSquares / count) : 0);
   }
 
-  return loudest === 0 ? peaks : peaks.map((peak) => peak / loudest);
+  return shapePeaks(raw);
 }
 
 /**

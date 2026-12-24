@@ -62,11 +62,24 @@ export const AudioScrubber = memo(function AudioScrubber({
   const shownMs = draftMs ?? positionMs;
   const ratio = seekable ? Math.min(1, Math.max(0, shownMs / durationMs)) : 0;
 
-  const shape = Array.from({ length: bars }, (_, index) => {
-    if (peaks.length === 0) return 0.12;
-    const at = Math.min(peaks.length - 1, Math.floor((index / bars) * peaks.length));
-    return peaks[at] ?? 0;
-  });
+  const shape =
+    peaks.length === 0
+      ? Array.from({ length: bars }, () => 0.12)
+      : Array.from({ length: bars }, (_, index) => {
+          if (peaks.length === bars) return peaks[index] ?? 0;
+          // Resample by averaging the source bars this target bar covers, not
+          // by copying one index: a 40-bar clip drawn in 28 bars should keep
+          // the same silhouette rather than duplicate and skip bars.
+          const start = Math.floor((index * peaks.length) / bars);
+          const end = Math.max(start + 1, Math.floor(((index + 1) * peaks.length) / bars));
+          let sum = 0;
+          let count = 0;
+          for (let at = start; at < Math.min(end, peaks.length); at += 1) {
+            sum += peaks[at] ?? 0;
+            count += 1;
+          }
+          return count > 0 ? sum / count : 0;
+        });
 
   function seekTo(clientX: number): void {
     const element = trackRef.current;
@@ -159,7 +172,7 @@ export const AudioScrubber = memo(function AudioScrubber({
         }}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex min-w-0 touch-none select-none items-end gap-px overflow-hidden rounded-sm outline-none',
+          'flex min-w-0 touch-none select-none items-center gap-px overflow-hidden rounded-full outline-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           seekable ? (dragging ? 'cursor-grabbing' : 'cursor-pointer') : 'cursor-default',
           height
@@ -174,9 +187,9 @@ export const AudioScrubber = memo(function AudioScrubber({
               className={cn(
                 'w-0.5 min-w-0 shrink rounded-full transition-opacity duration-75',
                 tone === 'onPrimary' ? 'bg-primary-foreground' : 'bg-foreground',
-                reached ? 'opacity-100' : 'opacity-40'
+                reached ? 'opacity-100' : 'opacity-35'
               )}
-              style={{ height: `${Math.max(25, Math.round(peak * 100))}%` }}
+              style={{ height: `${Math.max(10, Math.round(peak * 100))}%` }}
             />
           );
         })}

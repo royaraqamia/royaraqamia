@@ -84,7 +84,7 @@ export function ChatAttachmentPreview({
     const open = onOpen ? () => onOpen(attachment) : undefined;
     const forward = onForward ? () => onForward(attachment) : undefined;
     const jump = onJump;
-    return chatAttachmentIsVoiceNote(attachment.mimeType) ? (
+    return chatAttachmentIsVoiceNote(attachment.mimeType, attachment.fileName) ? (
       <VoiceNotePlayer
         conversationId={conversationId}
         attachment={attachment}

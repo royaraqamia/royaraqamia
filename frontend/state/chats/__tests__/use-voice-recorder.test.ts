@@ -27,11 +27,11 @@ describe('encodeWav', () => {
 });
 
 describe('peaksOf', () => {
-  it('normalises the loudest bar to one', () => {
+  it('normalises the loudest bar to one and curves the softer one', () => {
     const peaks = peaksOf(new Float32Array([0.5, 0.5, 0.25, 0.25]), 2);
 
     expect(peaks[0]).toBeCloseTo(1);
-    expect(peaks[1]).toBeCloseTo(0.5);
+    expect(peaks[1]).toBeCloseTo(0.8, 1);
   });
 
   it('keeps a silent clip flat instead of dividing by zero', () => {
