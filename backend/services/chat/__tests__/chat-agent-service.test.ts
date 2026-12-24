@@ -828,6 +828,37 @@ describe('the assistant turn', () => {
     expect(agent.setTurnQuestion).toHaveBeenCalledWith('turn-1', 'اشتريت قهوة');
   });
 
+  it('uses the configured speech provider before the gateway transcriber', async () => {
+    const speechTranscribe = vi.fn(async () => 'من مشغّل الكلام');
+    const gatewayTranscribe = vi.fn(async () => 'من البوابة');
+    const { service } = makeService({
+      client: {
+        model: 'deepseek-v4.1-flash',
+        async *streamReply() {},
+        reply: async () => '',
+        transcribe: gatewayTranscribe,
+        async *streamWithTools() {
+          yield { type: 'text' as const, text: 'تم.' };
+        },
+      },
+      speech: { transcribe: speechTranscribe },
+    });
+
+    await collect(
+      service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [
+        {
+          storagePath: 'conversation-1/voice/note.wav',
+          fileName: 'note.wav',
+          mimeType: 'audio/wav',
+          byteSize: 12,
+        },
+      ])
+    );
+
+    expect(speechTranscribe).toHaveBeenCalledWith(expect.any(Uint8Array), 'audio/wav');
+    expect(gatewayTranscribe).not.toHaveBeenCalled();
+  });
+
   it('refuses a voice note the transcriber cannot read instead of passing a placeholder to the model', async () => {
     const transcribe = vi.fn(async () => null);
     const { service, chats, release, agent } = makeService({

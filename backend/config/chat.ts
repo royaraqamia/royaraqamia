@@ -111,6 +111,7 @@ import { skillIndexDimensions } from '@/backend/services/chat/skill-index';
 import { projectIdentity } from '@/backend/services/chat/turn-identity';
 import { getAdminSupabase } from '@/backend/config/supabase';
 import { createAiChatClient, createJudgeAiChatClient } from '@/backend/clients/ai-chat';
+import { CLOUDFLARE_SPEECH_DAILY_CLIPS, createAiSpeechClient } from '@/backend/clients/ai-speech';
 import { createChatAgentJudge } from '@/backend/services/chat/chat-agent-judge-service';
 import { createWebSearchClient, searchLanguageFor } from '@/backend/clients/web-search';
 import { createUrlExtractClient } from '@/backend/clients/url-extract';
@@ -441,6 +442,20 @@ export function createSupabaseChatAgentService(
   // extraction behind the turn answers with it, so the deployment has one key,
   // one model and one place to change either.
   const client = createAiChatClient();
+  // Voice notes prefer Cloudflare Workers AI's Whisper on the account the
+  // embeddings already use (ADR-0302); a missing credential, a spent daily cap
+  // or a refusal falls back to the gateway's transcriber. The cap is clips, and
+  // every clip is bounded to one minute, so the free Neurons cannot overrun.
+  const speech = createAiSpeechClient({
+    fallback: client,
+    reserve: () =>
+      checkRateLimit(
+        'speech:cloudflare:clips',
+        CLOUDFLARE_SPEECH_DAILY_CLIPS,
+        24 * 60 * 60 * 1_000,
+        { failClosed: true }
+      ),
+  });
   // The reviewer is a second model on the same key (ADR-0213). It only scores a
   // finished draft and asks the writer for one rewrite; it never writes member
   // text or calls a tool. `AI_CHAT_JUDGE_MODEL=off` keeps the pre-gate turn.
@@ -497,6 +512,7 @@ export function createSupabaseChatAgentService(
     // (ADR-0093), so the number on screen and the number enforced are one.
     usageState: (userId) => usage.state(userId),
     client,
+    speech,
     judge,
     // Facts nobody typed, written after the answer (ADR-0182 decision 2,
     // #1511). Off unless `MEMORY_EXTRACTION` says otherwise: it is one provider
