@@ -18,6 +18,8 @@ export interface CommunityHubBodyProps {
   /** Every visible, verified member — the supply filter is the sitemap's now. */
   members: PublicUser[];
   membersNextCursor: string | null;
+  /** The server render's clock, so the feed hydrates on the same age sentence. */
+  initialNow?: number;
 }
 
 /**
@@ -38,6 +40,7 @@ export function CommunityHubBody({
   nextCursor,
   members,
   membersNextCursor,
+  initialNow,
 }: CommunityHubBodyProps) {
   return (
     <CommunityRosterStatesProvider members={members}>
@@ -81,7 +84,11 @@ export function CommunityHubBody({
               </div>
             }
           >
-            <CommunityIndexResults initialPosts={posts} initialNextCursor={nextCursor} />
+            <CommunityIndexResults
+              initialPosts={posts}
+              initialNextCursor={nextCursor}
+              initialNow={initialNow}
+            />
           </Suspense>
         </div>
 
