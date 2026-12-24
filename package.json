@@ -199,7 +199,7 @@
     "katex": "0.19.1",
     "lucide-react": "^1.94.0",
     "marked": "^18.4.2",
-    "mermaid": "12.4.1",
+    "mermaid": "13.0.0",
     "motion": "^15.0.3",
     "next": "^16.5.3",
     "pdfjs-dist": "6.5.438",
