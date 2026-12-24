@@ -99,6 +99,9 @@ function geminiText(payload) {
 
 async function transcribeGemini(audio, apiKey) {
   const started = Date.now();
+  // The operator chose the local test clip and this harness exists to send it
+  // to the configured provider; the bytes never come from an HTTP request.
+  // codeql[js/file-access-to-http]
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
     {
@@ -141,6 +144,9 @@ async function transcribeGemini(audio, apiKey) {
 
 async function transcribeWhisper(audio, accountId, apiToken) {
   const started = Date.now();
+  // Same operator-owned clip sink as transcribeGemini: no server input reaches
+  // this process, and the provider URL is fixed to the configured endpoint.
+  // codeql[js/file-access-to-http]
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${WHISPER_MODEL}`,
     {
@@ -264,7 +270,17 @@ function markdownReport(results) {
 }
 
 async function main() {
-  const manifestPath = resolve(arg('manifest', '/tmp/opencode/speech-eval/manifest.json'));
+  const manifestArg = arg('manifest');
+  const outArg = arg('out');
+  if (!manifestArg || !outArg) {
+    console.error(
+      'Usage: run.mjs --manifest <manifest.json> --out <results.json> [--providers gemini,whisper]'
+    );
+    process.exitCode = 1;
+    return;
+  }
+  const manifestPath = resolve(manifestArg);
+  const outPath = resolve(outArg);
   const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
   const baseDir = dirname(manifestPath);
   const requested = arg('providers', 'gemini,whisper')
@@ -344,7 +360,6 @@ async function main() {
 
   for (const provider of providers) results.summary[provider] = summarize(results.clips, provider);
 
-  const outPath = resolve(arg('out', join(baseDir, 'results.json')));
   writeFileSync(outPath, JSON.stringify(results, null, 2));
   writeFileSync(join(dirname(outPath), 'transcripts.md'), markdownReport(results));
   console.log('\n' + markdownReport(results).split('## Per-clip')[0]);

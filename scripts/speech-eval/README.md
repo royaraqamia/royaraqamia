@@ -8,6 +8,7 @@ change. Clips and results stay outside git; only this harness is committed.
 ```bash
 node scripts/speech-eval/run.mjs \
   --manifest /tmp/opencode/speech-eval/manifest.json \
+  --out /tmp/opencode/speech-eval/results.json \
   --providers gemini,whisper
 ```
 
@@ -17,8 +18,8 @@ Environment:
 - Cloudflare: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN`, or
   `AI_SPEECH_ACCOUNT_ID` + `AI_SPEECH_API_KEY`
 
-Optional flags: `--dialect syrian`, `--limit 5`, `--out /path/results.json`.
-The harness writes `results.json` and `transcripts.md` beside the manifest.
+Optional flags: `--dialect syrian`, `--limit 5`. The harness writes the JSON
+result to `--out` and `transcripts.md` beside it.
 
 ## Public clip set
 
