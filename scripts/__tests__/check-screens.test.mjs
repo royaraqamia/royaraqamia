@@ -11,6 +11,8 @@ import {
   renderRoutes,
   renderKotlinRoutes,
   scopeIds,
+  silentEntries,
+  silentProblems,
   silentSurfaces,
   splitRoute,
   uncovered,
@@ -376,8 +378,74 @@ describe('the silence list', () => {
     expect(silentSurfaces(repo.root)).toEqual(['admin', 'mcp-apps']);
   });
 
+  it('keeps the reason written beside each silent surface', () => {
+    const repo = makeRepo({
+      'shared/contracts/screen-context-silence.ts': [
+        'export const SCREEN_CONTEXT_SILENT_SURFACES = {',
+        "  admin: 'an operator screen publishes nothing',",
+        '  "mcp-apps": "the catalogue is public and cached",',
+        "  empty: '',",
+        '};',
+      ].join('\n'),
+    });
+
+    expect(silentEntries(repo.root)).toEqual([
+      { surface: 'admin', reason: 'an operator screen publishes nothing' },
+      { surface: 'mcp-apps', reason: 'the catalogue is public and cached' },
+      { surface: 'empty', reason: '' },
+    ]);
+  });
+
   it('reports nothing when the list is not there at all', () => {
     expect(silentSurfaces(makeRepo().root)).toEqual([]);
+  });
+});
+
+describe('the silence list is a written decision', () => {
+  const rows = [{ surface: 'home' }, { surface: 'notes' }];
+
+  const entry = (surface, reason) => ({ surface, reason });
+
+  it('accepts a silent surface that still has a row and a reason', () => {
+    expect(silentProblems(rows, [entry('notes', 'the notes surface is web only')])).toEqual([]);
+  });
+
+  it('names a silent surface with no reason written down', () => {
+    expect(silentProblems(rows, [entry('notes', '  ')])).toEqual([
+      'surface "notes" is listed as silent with no reason in shared/contracts/screen-context-silence.ts',
+    ]);
+  });
+
+  it('names a silent surface the inventory no longer has', () => {
+    expect(silentProblems(rows, [entry('gone', 'renamed')])).toEqual([
+      'surface "gone" is listed as silent but is not in docs/mobile/screens.json',
+    ]);
+  });
+
+  it('names a duplicate entry in the silence list', () => {
+    expect(
+      silentProblems(rows, [entry('notes', 'reason one'), entry('notes', 'reason two')])
+    ).toEqual(['surface "notes" appears twice in shared/contracts/screen-context-silence.ts']);
+  });
+
+  it('fails a silence entry without a reason through the whole check', () => {
+    const repo = makeRepo();
+
+    expect(
+      validate({
+        inventory: inventory(
+          { surface: 'home', reason: 'web only' },
+          { surface: 'notes', reason: 'web only' }
+        ),
+        matrix,
+        repoRoot: repo.root,
+        nativeRoot: repo.nativeRoot,
+        registered: [],
+        silent: [entry('home', ''), entry('notes', 'the notes surface is web only')],
+      })
+    ).toEqual([
+      'surface "home" is listed as silent with no reason in shared/contracts/screen-context-silence.ts',
+    ]);
   });
 });
 
