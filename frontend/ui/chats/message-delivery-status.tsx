@@ -4,8 +4,10 @@ import { Check, CircleAlert, Clock } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { cn } from '@/frontend/shared/cn';
-import { CHAT_INLINE_COPY } from './chat-inline-actions';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
+
+/** The icon-only sending state's accessible name, kept out of the heavier card module. */
+const SENDING_LABEL = 'جاري الإرسال';
 
 /**
  * The member's own delivery state, as one small mark in the bubble's corner:
@@ -42,8 +44,8 @@ export function MessageDeliveryStatus({
     return (
       <span
         role="status"
-        aria-label={CHAT_INLINE_COPY.uploading}
-        title={CHAT_INLINE_COPY.uploading}
+        aria-label={SENDING_LABEL}
+        title={SENDING_LABEL}
         data-message-status="sending"
         className={cn(placement, 'text-selected-foreground/80')}
       >

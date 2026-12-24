@@ -18,7 +18,6 @@ export const CHAT_INLINE_COPY = {
   save: 'حفظ',
   forward: 'إرسال إلى محادثة',
   jump: 'الانتقال إلى الرسالة',
-  uploading: 'جاري الإرسال',
   downloadFailed: 'تعذّر تجهيز الملف',
   imageFailed: 'تعذّر تحميل الصورة',
   videoFailed: 'تعذّر تحميل الفيديو',
