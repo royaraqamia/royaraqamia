@@ -1,11 +1,15 @@
 import { readableFields, readableText } from '@/shared/contracts/screen-context-fields';
 import {
   SCREEN_CONTEXT_OVERLAYS_MAX,
+  plainText,
   type ScreenContext,
   type ScreenContextInput,
   type ScreenContextOverlay,
 } from '@/shared/contracts/screen-context';
+import { resolveScreen, scopeIsBlind, screenIsBlind } from '@/shared/contracts/screens';
+import { SITE_NAME } from '@/frontend/shared/metadata';
 import { screenScopes, type ScreenScope } from './screen-scopes';
+import { screenLocation } from './screen-location';
 
 /**
  * The screen this tab is on, as the tab knows it (ADR-0181).
@@ -13,20 +17,21 @@ import { screenScopes, type ScreenScope } from './screen-scopes';
  * It lives in the session's memory and nowhere else: not in `localStorage`, not
  * in a cookie, not in a table, and not in a log. A page the member left is not
  * context, it is a record of where they have been, so a reload starts blind and
- * the publisher fills the store again as the page settles.
+ * the shell's route provider fills the location again as the page mounts.
  *
- * It is a module rather than a React context on purpose. The publisher lives in
- * the assistant panel's lazily imported chunk, and the consumer is the same
- * panel; the composer reads this value at the moment it sends a turn, which is
- * exactly when it has to be current — a render-based value would be one
- * keystroke behind by design.
+ * It is a module rather than a React context on purpose. The shell records the
+ * route and title cheaply before the assistant panel's chunk loads; the
+ * composer reads `publishedScreen()` at the moment it sends a turn, which is
+ * exactly when it has to be current — a render-based value would be a keystroke
+ * behind, and debouncing field edits would only make the snapshot older.
  *
- * Two publishers feed it: the route provider, which owns everything a path
- * knows, and the overlay registry in `screen-scopes.ts`, which is what a surface
- * registers while it is on screen — the sheet it opened, the record in hand, the
- * fields it may show (#1419). The registry is a separate module so a page that
- * registers a scope does not carry the policy into its bundle; this file is the
- * panel's half, where the policy is applied and the snapshot is composed.
+ * Two sources feed it: the shell's route provider (`screen-location.ts`),
+ * which owns everything a path knows, and the overlay registry in
+ * `screen-scopes.ts`, which is what a surface registers while it is on screen —
+ * the sheet it opened, the record in hand, the fields it may show (#1419). The
+ * registry is a separate module so a page that registers a scope does not carry
+ * the policy into its bundle; this file is the panel's half, where the policy
+ * is applied and the snapshot is composed.
  */
 
 export {
@@ -46,16 +51,54 @@ export interface ScreenBase {
   tab: string | null;
 }
 
-let published: ScreenContextInput | null = null;
+/** `%s | SITE_NAME`, the template `app/layout.tsx` gives every page. */
+const TITLE_SUFFIX = ` | ${SITE_NAME}`;
 
-/** Called by the publisher when a page settles, or by a surface opting out. */
-export function publishScreen(next: ScreenContextInput | null): void {
-  published = next;
+/** The page's own title, without the site's name appended to it. */
+function screenTitle(title: string): string {
+  const value = plainText(title);
+  return value.endsWith(TITLE_SUFFIX) ? value.slice(0, -TITLE_SUFFIX.length).trim() : value;
 }
 
-/** What a turn sends, or `null` when this tab has no eyes yet. */
+/** A path the matrix does not carry still has a first segment to name it by. */
+function productOfRoute(pathname: string): string {
+  const [first] = pathname.split('/').filter(Boolean);
+  return first ?? 'site';
+}
+
+/**
+ * What a turn sends, or `null` when this tab has no eyes yet.
+ *
+ * Composed at read time from the shell's recorded location and the scopes the
+ * current surface registered, so a navigation, an opened sheet and a keystroke
+ * are all reflected without waiting for a settle timer or for a publish event.
+ */
 export function publishedScreen(): ScreenContextInput | null {
-  return published;
+  const here = screenLocation();
+  if (!here) return null;
+
+  const resolved = resolveScreen(here.pathname, here.search);
+  const registered = screenScopes();
+
+  // The admin area publishes nothing at all, and an admin dialog opened over a
+  // member page closes the eyes just as the route does (ADR-0181, decision 8).
+  if (
+    (resolved !== null && screenIsBlind(resolved.screenId)) ||
+    registered.some((scope) => scopeIsBlind(scope.id))
+  ) {
+    return { blind: true };
+  }
+
+  return composeScreenContext(
+    {
+      route: here.pathname,
+      product: resolved?.product ?? productOfRoute(here.pathname),
+      screenId: resolved?.screenId ?? '',
+      title: screenTitle(here.title),
+      tab: resolved?.tab ?? null,
+    },
+    registered
+  );
 }
 
 /** The screen's own registration: the last one, because a page registers once. */

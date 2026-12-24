@@ -33,6 +33,7 @@ describe('the bundled shell chrome', () => {
   it('mounts the root layout’s assistant panel, audio bars and presence heartbeat', () => {
     for (const [name, source] of [
       ['AssistantLauncher', '@/frontend/ui/assistant/assistant-launcher'],
+      ['ScreenContextPublisher', '@/frontend/ui/ScreenContextPublisher'],
       ['ChatAudioFloat', '@/frontend/ui/chat-audio/chat-audio-bar'],
       ['PWAProvider', '@/frontend/ui/PWAProvider'],
       ['GlobalPlayer', '@/frontend/ui/quran/global-player'],

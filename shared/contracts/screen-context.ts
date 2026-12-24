@@ -87,16 +87,6 @@ export interface ScreenContextBlind {
 export type ScreenContextInput = ScreenContext | ScreenContextBlind;
 
 /**
- * How long a page rests before its snapshot is sent: 300 ms, inside the
- * 250-400 ms window decision 3 names.
- *
- * The point is that a member typing in a form, opening a sheet and switching a
- * tab produces one snapshot rather than one per keystroke, and the model reads
- * the screen as it is by the time the question is asked.
- */
-export const SCREEN_CONTEXT_SETTLE_MS = 300;
-
-/**
  * The block's ceiling: about 600 tokens, at the same four characters per token
  * the identity block and the history trim use. A turn already spends its budget
  * on the thread, the tool declarations and the attachments, so the page's state

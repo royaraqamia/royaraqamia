@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
@@ -75,7 +75,6 @@ import { AssistantOrb } from './assistant-orb';
 import { ASSISTANT_HOME_COPY } from './assistant-home-copy';
 import { assistantNameIn, assistantNameOr } from './assistant-name';
 import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
-import { ScreenContextPublisher } from '@/frontend/ui/ScreenContextPublisher';
 import './assistant.css';
 
 /** The faces the panel can wear before a single word is sent. */
@@ -1057,13 +1056,8 @@ export function AssistantPanel({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onDismiss()}>
-      {/* Where the member is, published for the turn (ADR-0181). It lives in the
-          panel's own chunk rather than the site's shell: the eyes are only ever
-          spent on a question, so a page that never asks pays nothing for them.
-          The boundary is what keeps `useSearchParams` out of any static render. */}
-      <Suspense fallback={null}>
-        <ScreenContextPublisher />
-      </Suspense>
+      {/* The member's location is recorded by the shell's ScreenContextPublisher
+          and composed into the turn at send time (ADR-0181). */}
       <DialogContent
         returnFocusTo={launcherRef}
         data-assistant-panel

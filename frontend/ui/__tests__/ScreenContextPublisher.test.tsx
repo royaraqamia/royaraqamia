@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { act, render } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { act, render, waitFor } from '@testing-library/react';
 
 const navigation = vi.hoisted(() => ({ pathname: '/', search: '' }));
 
@@ -9,9 +9,10 @@ vi.mock('next/navigation', () => ({
 }));
 
 import { ScreenContextPublisher } from '@/frontend/ui/ScreenContextPublisher';
-import { publishScreen, publishedScreen } from '@/frontend/state/screen-context';
+import { publishedScreen } from '@/frontend/state/screen-context';
+import { recordScreenLocation } from '@/frontend/state/screen-location';
 import { useScreenScope } from '@/frontend/state/use-screen-scope';
-import { SCREEN_CONTEXT_SETTLE_MS, type ScreenContext } from '@/shared/contracts/screen-context';
+import type { ScreenContext } from '@/shared/contracts/screen-context';
 
 /** A sheet opened over the page, registering what the model should see. */
 function FakeSheet({
@@ -49,34 +50,29 @@ function snapshot(): ScreenContext {
 }
 
 /**
- * The route provider (ADR-0181, decision 2 and 3).
+ * The shell's route provider and the snapshot it feeds (ADR-0181).
  *
- * It publishes nothing until the page settles, and then publishes the page the
- * matrix names — or says it has no eyes, on a screen it may not show.
+ * The shell records the route and title before the panel's chunk loads; the
+ * snapshot is composed when a turn is sent, so a route change or an opened
+ * sheet is visible immediately and a field edit is never a keystroke behind.
  */
 describe('ScreenContextPublisher', () => {
   beforeEach(() => {
     navigation.pathname = '/';
     navigation.search = '';
     document.title = 'الرئيسية | رؤيَة رقَميَّة';
-    publishScreen(null);
-    vi.useFakeTimers();
+    recordScreenLocation(null);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-
-  const settle = () => act(() => vi.advanceTimersByTime(SCREEN_CONTEXT_SETTLE_MS));
-
-  it('waits for the page to settle before it publishes anything', () => {
+  it('records the route on mount, so the snapshot is ready before the panel opens', () => {
     render(<ScreenContextPublisher />);
 
-    expect(publishedScreen()).toBeNull();
-
-    settle();
-
-    expect(publishedScreen()).toMatchObject({ route: '/', screenId: 'home', product: 'home' });
+    expect(snapshot()).toMatchObject({
+      route: '/',
+      screenId: 'home',
+      product: 'home',
+      title: 'الرئيسية',
+    });
   });
 
   it('publishes the screen the matrix gives the route, with the page’s own title', () => {
@@ -84,9 +80,8 @@ describe('ScreenContextPublisher', () => {
     document.title = 'الملاحظات | رؤيَة رقَميَّة';
 
     render(<ScreenContextPublisher />);
-    settle();
 
-    expect(publishedScreen()).toMatchObject({
+    expect(snapshot()).toMatchObject({
       route: '/notes',
       screenId: 'notes',
       product: 'notes',
@@ -99,18 +94,16 @@ describe('ScreenContextPublisher', () => {
     navigation.search = '?tab=/quran';
 
     render(<ScreenContextPublisher />);
-    settle();
 
-    expect(publishedScreen()).toMatchObject({ screenId: 'quran', tab: '/quran' });
+    expect(snapshot()).toMatchObject({ screenId: 'quran', tab: '/quran' });
   });
 
   it('publishes a route it cannot name as route-only, never as an empty claim', () => {
     navigation.pathname = '/dashboard/reports';
 
     render(<ScreenContextPublisher />);
-    settle();
 
-    expect(publishedScreen()).toMatchObject({
+    expect(snapshot()).toMatchObject({
       route: '/dashboard/reports',
       screenId: '',
       product: 'dashboard',
@@ -121,7 +114,6 @@ describe('ScreenContextPublisher', () => {
     navigation.pathname = '/admin/members';
 
     render(<ScreenContextPublisher />);
-    settle();
 
     expect(publishedScreen()).toEqual({ blind: true });
   });
@@ -135,7 +127,6 @@ describe('ScreenContextPublisher', () => {
         <FakeSheet open />
       </>
     );
-    settle();
 
     expect(publishedScreen()).toEqual({ blind: true });
   });
@@ -150,7 +141,6 @@ describe('ScreenContextPublisher', () => {
         <FakeAdminDialog open />
       </>
     );
-    settle();
 
     expect(publishedScreen()).toEqual({ blind: true });
   });
@@ -164,7 +154,6 @@ describe('ScreenContextPublisher', () => {
         <FakeAdminDialog open />
       </>
     );
-    settle();
     expect(publishedScreen()).toEqual({ blind: true });
 
     rerender(
@@ -173,24 +162,36 @@ describe('ScreenContextPublisher', () => {
         <FakeAdminDialog open={false} />
       </>
     );
-    settle();
 
-    expect(publishedScreen()).toMatchObject({ screenId: 'spendtrack' });
+    expect(snapshot()).toMatchObject({ screenId: 'spendtrack' });
   });
 
-  it('replaces the snapshot when the member moves to another screen', () => {
+  it('replaces the snapshot immediately when the member moves to another screen', () => {
     const { rerender } = render(<ScreenContextPublisher />);
-    settle();
-    expect(publishedScreen()).toMatchObject({ screenId: 'home' });
+    expect(snapshot()).toMatchObject({ screenId: 'home' });
 
     navigation.pathname = '/notes';
+    document.title = 'الملاحظات | رؤيَة رقَميَّة';
     rerender(<ScreenContextPublisher />);
-    settle();
 
-    expect(publishedScreen()).toMatchObject({ screenId: 'notes' });
+    expect(snapshot()).toMatchObject({ route: '/notes', screenId: 'notes' });
   });
 
-  it('carries an open sheet and the focused record to the model', () => {
+  it('picks up a title the route sets after the URL changed', async () => {
+    navigation.pathname = '/notes';
+    document.title = 'الرئيسية | رؤيَة رقَميَّة';
+
+    render(<ScreenContextPublisher />);
+    expect(snapshot().title).toBe('الرئيسية');
+
+    act(() => {
+      document.title = 'الملاحظات | رؤيَة رقَميَّة';
+    });
+
+    await waitFor(() => expect(snapshot().title).toBe('الملاحظات'));
+  });
+
+  it('carries an open sheet and the focused record to the model immediately', () => {
     navigation.pathname = '/spendtrack';
 
     render(
@@ -199,7 +200,6 @@ describe('ScreenContextPublisher', () => {
         <FakeSheet open />
       </>
     );
-    settle();
 
     expect(snapshot()).toMatchObject({
       screenId: 'spendtrack',
@@ -207,6 +207,27 @@ describe('ScreenContextPublisher', () => {
       focus: { kind: 'expense', id: '8f2c1a70-0000-4000-8000-000000000000' },
       fields: { description: 'قهوة' },
     });
+  });
+
+  it('reflects a field edit at send time without waiting for a settle timer', () => {
+    navigation.pathname = '/spendtrack';
+
+    const { rerender } = render(
+      <>
+        <ScreenContextPublisher />
+        <FakeSheet open />
+      </>
+    );
+    expect(snapshot().fields).toEqual({ description: 'قهوة' });
+
+    rerender(
+      <>
+        <ScreenContextPublisher />
+        <FakeSheet open fields={[{ name: 'description', value: 'شاي' }]} />
+      </>
+    );
+
+    expect(snapshot().fields).toEqual({ description: 'شاي' });
   });
 
   it('keeps what a closed sheet had out of the next snapshot', () => {
@@ -218,7 +239,6 @@ describe('ScreenContextPublisher', () => {
         <FakeSheet open />
       </>
     );
-    settle();
     expect(snapshot().overlays).toHaveLength(1);
 
     rerender(
@@ -227,7 +247,6 @@ describe('ScreenContextPublisher', () => {
         <FakeSheet open={false} />
       </>
     );
-    settle();
 
     expect(snapshot()).toMatchObject({ overlays: [], focus: null });
   });
@@ -252,7 +271,6 @@ describe('ScreenContextPublisher', () => {
         />
       </>
     );
-    settle();
 
     expect(snapshot().fields).toEqual({ category_id: 'groceries' });
     expect(JSON.stringify(snapshot())).not.toContain('hunter2-secret');
@@ -269,8 +287,13 @@ describe('ScreenContextPublisher', () => {
         <FakeSheet open text="رسالة لم تُرسل بعد" />
       </>
     );
-    settle();
 
     expect(snapshot()).toMatchObject({ screenId: 'chats', fields: {}, text: '' });
+  });
+
+  it('has no eyes until the shell has recorded a location', () => {
+    recordScreenLocation(null);
+
+    expect(publishedScreen()).toBeNull();
   });
 });
