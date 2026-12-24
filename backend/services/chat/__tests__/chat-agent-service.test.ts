@@ -1090,14 +1090,39 @@ describe('the assistant turn', () => {
     );
 
     expect(attachments.download).toHaveBeenCalledWith('conversation-1/img/a.png');
-    // The image travels as a part, not as an empty body the model cannot see.
+    // The image travels as a part, not as an empty body the model cannot see;
+    // an image-only turn keeps a short text part beside it.
     expect(client.calls[0]?.at(-1)).toEqual({
       role: 'user',
-      content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AQID' } }],
+      content: [
+        { type: 'text', text: 'صورة مرفقة.' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AQID' } },
+      ],
     });
     expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
       body: '',
       attachments: [expect.objectContaining({ fileName: 'a.png' })],
+    });
+  });
+
+  it('keeps a text part beside an image-only durable turn', async () => {
+    const client = scriptedClient([textStream('أرى صورة.')]);
+    const { service } = makeService({ client });
+    const image = {
+      storagePath: 'conversation-1/img/a.png',
+      fileName: 'a.png',
+      mimeType: 'image/png',
+      byteSize: 3,
+    };
+
+    await collect(service.executeTurn(turnRow('', { attachments: [image] }), TURN_CONTEXT));
+
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'صورة مرفقة.' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AQID' } },
+      ],
     });
   });
 

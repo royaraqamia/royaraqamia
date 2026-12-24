@@ -17,6 +17,7 @@ import {
 import { getAssistantIdentity } from '@/frontend/api/assistant-identity';
 import { ApiError } from '@/frontend/transport/http';
 import {
+  isOfflineAttachmentError,
   removeChatAttachmentObjects,
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
@@ -211,14 +212,14 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
         .then((started) => {
           const conversationId = started.conversationId ?? null;
           if (!conversationId) {
-            setFailure(started.error ?? ASSISTANT_PANEL_COPY.failed);
+            if (isOnlineNow()) setFailure(started.error ?? ASSISTANT_PANEL_COPY.failed);
             return null;
           }
           threadRef.current = conversationId;
           return conversationId;
         })
         .catch(() => {
-          setFailure(ASSISTANT_PANEL_COPY.failed);
+          if (isOnlineNow()) setFailure(ASSISTANT_PANEL_COPY.failed);
           return null;
         })
         .finally(() => {
@@ -254,7 +255,11 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
         saved.push(attachment);
         savedFiles.push(file);
       } catch (error) {
-        failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+        // A pick made offline stays on this device and uploads on the send;
+        // only a real refusal earns the warning banner.
+        if (!isOfflineAttachmentError(error)) {
+          failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+        }
       }
     }
 

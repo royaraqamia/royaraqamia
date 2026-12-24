@@ -302,6 +302,24 @@ const ATTACHMENT_TEXT_MAX = 20_000;
 const ATTACHMENT_IMAGE_MAX = 5 * 1024 * 1024;
 /** A picture the provider would refuse after the turn already spent its count. */
 const IMAGE_TOO_LARGE = FAILURE_SENTENCES.imageTooLarge;
+/**
+ * A provider needs words beside an image-only turn: some gateways drop a
+ * content array that has no text part, letting the model answer as if the
+ * member had sent nothing at all.
+ */
+const ATTACHED_IMAGE_NOTE = 'صورة مرفقة.';
+
+/**
+ * The user turn's content: the member's words when there are any, otherwise a
+ * short note beside image-only parts. Document and transcript readings already
+ * bring their own text part, so they are left untouched.
+ */
+function turnUserContent(typed: string, parts: AiChatContentPart[]): string | AiChatContentPart[] {
+  if (parts.length === 0) return typed;
+  if (typed) return [{ type: 'text', text: typed }, ...parts];
+  if (parts.some((part) => part.type === 'text')) return parts;
+  return [{ type: 'text', text: ATTACHED_IMAGE_NOTE }, ...parts];
+}
 
 /** A ledger row the project's ceiling refused (`private.enforce_chat_agent_project_cap`). */
 function isProjectAllowanceRefusal(error: unknown): boolean {
@@ -1102,10 +1120,7 @@ export class ChatAgentService {
       // files: a screenshot and "what are the totals?" are one question, and
       // sending only the picture asks the model to guess what it is looking
       // for. A turn with nothing but words stays the string it always was.
-      const content: AiChatContentPart[] | string =
-        read.parts.length > 0
-          ? [...(typed ? [{ type: 'text' as const, text: typed }] : []), ...read.parts]
-          : question;
+      const content = turnUserContent(typed, read.parts);
 
       // The pinned specialist body sits after the standing prompt and the
       // identity block, so the role it states wins over «أنتِ نور» while the
@@ -1427,13 +1442,7 @@ export class ChatAgentService {
       // request-bound turn built it: a file reaches the model as a part, not as
       // an empty body with a filename nobody sees.
       const storedQuestion = (turn.question ?? '').trim();
-      const content: AiChatContentPart[] | string =
-        read.parts.length > 0
-          ? [
-              ...(storedQuestion ? [{ type: 'text' as const, text: storedQuestion }] : []),
-              ...read.parts,
-            ]
-          : question;
+      const content = turnUserContent(storedQuestion, read.parts);
 
       yield* this.answer({
         userId: turn.memberId,
