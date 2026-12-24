@@ -7,10 +7,7 @@
  *
  *   - a pull request adds a file under `supabase/migrations/`, and the Supabase
  *     GitHub integration applies it on the push to main (the drift workflow used
- *     to as well, until the two raced on schema_migrations_pkey);
- *   - the autonomous issue pipeline writes the same SQL to the linked project
- *     through the Supabase MCP `apply_migration` tool, before a human sees the
- *     pull request (`.github/workflows/issue-implementer.yml`).
+ *     to as well, until the two raced on schema_migrations_pkey).
  *
  * Both directions of disagreement are failures, for different reasons:
  *

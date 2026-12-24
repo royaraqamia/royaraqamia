@@ -6,6 +6,10 @@ Accepted (2026-12-10). Amends [ADR-0208](0208-six-specialised-audits-replace-the
 (decision 3: the implementer is woken by "its own schedule and the health monitor only")
 and completes decision 9's split. The evidence is issue #2329.
 
+_Retired (2026-12-24) by [ADR 0305](0305-retire-the-github-workflow-auditors.md): the
+implementer, its health monitor and their pg_cron dispatches are removed; the decisions
+below are historical._
+
 ## Context
 
 ADR-0208 moved the five audits onto a punctual pg_cron dispatch because GitHub's

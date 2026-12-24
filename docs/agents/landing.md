@@ -4,10 +4,8 @@ Every task runs the same loop, without being asked: start from the current remot
 open a pull request — then squash-merge the branch into the canonical checkout's local `main` and
 stop (step 6). The GitHub merge is the repository owner's manual step: an agent never runs
 `gh pr merge`, never enables auto-merge, and never passes `--delete-branch` (ADR-0066 and its
-amendment). The one exception is the Issue Implementer workflow, which squash-merges its own pull
-request once every check on it is green (ADR 0120); a session never does. The local squash is the
-checkout's record of what was landed, not a merge to the remote;
-the reconcile that reads it is the start of the next task.
+amendment). The local squash is the checkout's record of what was landed,
+not a merge to the remote; the reconcile that reads it is the start of the next task.
 
 Work from your own worktree, never the canonical checkout — the guard refuses `git commit` and
 `git push` there, and for good reason ([worktrees.md](worktrees.md)).
@@ -260,11 +258,7 @@ The way in is a conflict resolution still being written when the merge happens �
 reopened by the push that was meant to make it mergeable. So the order is: resolve, push, then let the
 merge land. After the merge the branch is read-only, and the worktree is only somewhere to look.
 
-A merge the pipeline makes itself deletes the branch it finished ([ADR-0120](../adr/0120-the-implementer-merges-its-own-green-pull-request.md)'s
-2026-11-05 amendment), so a surviving `opencode/*` branch is one a push revived, not one the merge
-forgot. The check below is the same either way.
-
-A revived branch proves itself empty before anything is done with it:
+A revived or surviving branch proves itself empty before anything is done with it:
 
 ```powershell
 git fetch origin --prune

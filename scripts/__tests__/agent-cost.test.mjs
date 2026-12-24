@@ -16,18 +16,7 @@ import { describe, expect, it } from 'vitest';
  * `process.cwd()`, not `import.meta.url`: the unit suite runs in jsdom.
  */
 
-const WORKFLOWS = [
-  'audit-performance.yml',
-  'audit-security.yml',
-  'audit-ui-ux.yml',
-  'audit-scalability.yml',
-  'audit-maintainability.yml',
-  'issue-implementer.yml',
-  'pr-land.yml',
-  'opencode.yml',
-  'telegram.yml',
-  'news-digest.yml',
-];
+const WORKFLOWS = ['opencode.yml', 'telegram.yml', 'news-digest.yml'];
 
 /** Minutes after midnight, from a five-field cron. */
 function minuteOfDay(expression) {
@@ -65,16 +54,9 @@ describe('agent cost is chosen in the workflow, not discovered on the invoice', 
 
   it('records what each agent workflow spent, and gates only the optional work', () => {
     for (const name of WORKFLOWS) {
-      if (name.startsWith('audit-')) continue; // recorded by the shared audit runner
       expect(read(name), `${name} does not record its spend`).toContain(
         './.github/actions/agent-usage'
       );
-    }
-    expect(read('../actions/audit-runner/action.yml')).toContain('./.github/actions/agent-usage');
-    // The audits and the two interactive surfaces are measured but never gated:
-    // a budget skip would break the "no way to miss a day" contract (ADR 0208).
-    for (const name of WORKFLOWS.filter((name) => name.startsWith('audit-'))) {
-      expect(read(name), `${name} must not be budget-gated`).not.toContain('mode: gate');
     }
     expect(read('opencode.yml')).not.toContain('mode: gate');
     expect(read('telegram.yml')).not.toContain('mode: gate');
@@ -95,26 +77,6 @@ describe('agent cost is chosen in the workflow, not discovered on the invoice', 
   it('gates every optional caller on the month, not only on its short windows', () => {
     // The month is the window whose exhaustion refuses a call outright, and it is the
     // one that cost 2026-11-06: six ninety-minute rounds, no ledger reading it.
-    for (const name of ['issue-implementer.yml', 'pr-land.yml', 'news-digest.yml']) {
-      expect(read(name), `${name} does not gate on the month`).toContain("cap-monthly-usd: '75'");
-    }
-  });
-
-  it('keeps the health monitor’s catch-up dispatches off-peak too', () => {
-    // The health workflow re-dispatches the planner and the implementer, so its ticks are
-    // agent start times: 06:00 UTC used to start a whole day at double price.
-    const cron = /-\s+cron:\s*'([^']+)'/.exec(read('issue-automation-health.yml'))[1];
-    const [minute, hours] = cron.split(/\s+/);
-    for (const hour of hours.split(',')) {
-      expect(isPeak(Number(hour) * 60 + Number(minute)), `health runs at ${cron}`).toBe(false);
-    }
-  });
-
-  it('defers a repair that would start inside a peak-price window', () => {
-    for (const name of ['issue-implementer.yml', 'pr-land.yml']) {
-      expect(read(name), `${name} does not check the peak window`).toContain(
-        "steps.budget.outputs.peak != 'true'"
-      );
-    }
+    expect(read('news-digest.yml')).toContain("cap-monthly-usd: '75'");
   });
 });

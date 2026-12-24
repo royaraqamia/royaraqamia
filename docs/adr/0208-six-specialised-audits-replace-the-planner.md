@@ -25,6 +25,12 @@ well. Decision 3's "its own schedule and the health monitor only" described a wo
 on the one clock this ADR had already stopped trusting; the audits still never wake the
 implementer._
 
+_Amended (2026-12-24) by [ADR 0305](0305-retire-the-github-workflow-auditors.md): the five
+remaining audits, their shared runner and prompts, the Issue Implementer, PR Landing and
+`issue-automation-health.yml` were retired and their pg_cron dispatches unscheduled. The
+six-domain decisions below are historical; the deterministic live weight audit and the
+interactive `/oc` door remain._
+
 ## Context
 
 The generic Issue Planner reviewed the whole repository once a day and filed three
