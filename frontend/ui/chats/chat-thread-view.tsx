@@ -72,6 +72,7 @@ import { assistantNameIn, assistantNameOr } from '@/frontend/ui/assistant/assist
 import { AssistantComposer } from './chat-assistant-composer';
 import { ChatComposer, type ChatComposerMode } from './chat-composer';
 import {
+  isOfflineAttachmentError,
   removeChatAttachmentObjects,
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
@@ -718,7 +719,11 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         saved.push(attachment);
         savedFiles.push(file);
       } catch (error) {
-        failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+        // A pick made offline stays on this device and uploads on the send;
+        // only a real refusal earns the warning banner.
+        if (!isOfflineAttachmentError(error)) {
+          failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+        }
       }
     }
 

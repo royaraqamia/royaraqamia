@@ -8,6 +8,7 @@ import { CircleAlert } from 'lucide-react';
 
 import { getChatAssistant, getChatStoredFileUrl, startAssistantChat } from '@/frontend/api/chats';
 import {
+  isOfflineAttachmentError,
   removeChatAttachmentObjects,
   uploadChatAttachment,
 } from '@/frontend/transport/supabase/chat-attachments';
@@ -626,7 +627,7 @@ export function AssistantPanel({
       startingRef.current = startAssistantChat()
         .then((result) => {
           if (!result.conversationId) {
-            setFailure(result.error ?? ASSISTANT_PANEL_COPY.failed);
+            if (isOnlineNow()) setFailure(result.error ?? ASSISTANT_PANEL_COPY.failed);
             return null;
           }
           draftThreadRef.current = result.conversationId;
@@ -634,7 +635,7 @@ export function AssistantPanel({
           return result.conversationId;
         })
         .catch(() => {
-          setFailure(ASSISTANT_PANEL_COPY.failed);
+          if (isOnlineNow()) setFailure(ASSISTANT_PANEL_COPY.failed);
           return null;
         })
         .finally(() => {
@@ -670,7 +671,11 @@ export function AssistantPanel({
         saved.push(attachment);
         savedFiles.push(file);
       } catch (error) {
-        failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+        // A pick made offline stays on this device and uploads on the send;
+        // only a real refusal earns the warning banner.
+        if (!isOfflineAttachmentError(error)) {
+          failure = error instanceof Error ? error.message : CHAT_THREAD_COPY.sendFailed;
+        }
       }
     }
 

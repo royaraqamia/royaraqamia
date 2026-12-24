@@ -127,11 +127,16 @@ const transport = vi.hoisted(() => ({
   removeChatAttachmentObjects: vi.fn(),
 }));
 
-vi.mock('@/frontend/transport/supabase/chat-attachments', () => ({
-  isChatAttachmentTooLarge: () => false,
-  uploadChatAttachment: transport.uploadChatAttachment,
-  removeChatAttachmentObjects: transport.removeChatAttachmentObjects,
-}));
+vi.mock('@/frontend/transport/supabase/chat-attachments', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@/frontend/transport/supabase/chat-attachments')>();
+  return {
+    ...actual,
+    isChatAttachmentTooLarge: () => false,
+    uploadChatAttachment: transport.uploadChatAttachment,
+    removeChatAttachmentObjects: transport.removeChatAttachmentObjects,
+  };
+});
 
 /**
  * The draft's server seam (#2419, #2421). The device store is not opened in
@@ -1147,6 +1152,25 @@ describe('ChatThreadView assistant', () => {
     await waitFor(() => expect(api.streamChatAgentTurn).toHaveBeenCalled());
     expect(api.streamChatAgentTurn.mock.calls[0]?.[3]).toEqual([uploaded]);
     expect(transport.uploadChatAttachment).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an offline pick staged without a failure banner', async () => {
+    const { ChatAttachmentUploadError } =
+      await import('@/frontend/transport/supabase/chat-attachments');
+    transport.uploadChatAttachment.mockRejectedValue(
+      new ChatAttachmentUploadError('تعذّر رفع الملف', { network: true })
+    );
+    drafts.read.mockResolvedValue(null);
+    render(<ChatThreadView conversationId="c-1" />);
+    await screen.findByRole('textbox', { name: 'اكتب سؤالك...' });
+
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['abc'], 'offline.pdf', { type: 'application/pdf' });
+    fireEvent.change(input, { target: { files: [file] } });
+
+    await waitFor(() => expect(transport.uploadChatAttachment).toHaveBeenCalledWith('c-1', file));
+    expect(await screen.findByRole('button', { name: 'إزالة offline.pdf' })).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('keeps a single tile while the draft save is still in flight', async () => {

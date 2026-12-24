@@ -26,10 +26,26 @@ import { logger } from '@/frontend/shared/logger';
 export const CHAT_ATTACHMENT_TOO_LARGE = 'حجم الملف يتجاوز 25 ميغابايت، اختر ملفاً أصغر';
 
 export class ChatAttachmentUploadError extends Error {
-  constructor(message: string) {
-    super(message);
+  /** True when the request never reached storage, so the pick can wait for the send. */
+  readonly network: boolean;
+
+  constructor(message: string, options: { network?: boolean; cause?: unknown } = {}) {
+    super(message, { cause: options.cause });
     this.name = 'ChatAttachmentUploadError';
+    this.network = options.network === true;
   }
+}
+
+/** Whether a failed upload is the connection, not a refusal of the file. */
+export function isOfflineAttachmentError(error: unknown): boolean {
+  if (error instanceof ChatAttachmentUploadError) return error.network;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const name = error instanceof Error ? error.name : '';
+  const message = error instanceof Error ? error.message : String(error ?? '');
+  return (
+    name === 'StorageUnknownError' ||
+    /failed to fetch|network|offline|timed? out|load failed/i.test(message)
+  );
 }
 
 /**
@@ -120,13 +136,39 @@ export async function uploadChatAttachmentBlob(
   const size = await chatAttachmentImageSize(blob, mimeType);
 
   const supabase = await createClient();
-  const { error } = await supabase.storage
-    .from(CHAT_ATTACHMENTS_BUCKET)
-    .upload(storagePath, blob, { cacheControl: '3600', upsert: false, contentType: mimeType });
+  let uploadError: { name?: string; message?: string } | null = null;
+  try {
+    const { error } = await supabase.storage
+      .from(CHAT_ATTACHMENTS_BUCKET)
+      .upload(storagePath, blob, { cacheControl: '3600', upsert: false, contentType: mimeType });
+    if (error) uploadError = error;
+  } catch (cause) {
+    uploadError =
+      cause instanceof Error
+        ? { name: cause.name, message: cause.message }
+        : { message: String(cause) };
+  }
 
-  if (error) {
-    logger.error('chat attachment upload failed', { conversationId, cause: error.message });
-    throw new ChatAttachmentUploadError('تعذّر رفع الملف');
+  if (uploadError) {
+    const network =
+      uploadError.name === 'StorageUnknownError' ||
+      /failed to fetch|network|offline|timed? out|load failed/i.test(uploadError.message ?? '') ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false);
+    if (network) {
+      logger.warn('chat attachment upload deferred offline', {
+        conversationId,
+        cause: uploadError.message,
+      });
+    } else {
+      logger.error('chat attachment upload failed', {
+        conversationId,
+        cause: uploadError.message,
+      });
+    }
+    throw new ChatAttachmentUploadError('تعذّر رفع الملف', {
+      network,
+      cause: uploadError,
+    });
   }
 
   // The shape is computed before the message lands, so the bubble never has to

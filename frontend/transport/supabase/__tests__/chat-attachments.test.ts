@@ -1,16 +1,31 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ChatAttachmentUploadError,
   chatAttachmentExtension,
   chatAttachmentFileName,
   chatAttachmentObjectPath,
   isChatAttachmentTooLarge,
+  isOfflineAttachmentError,
 } from '@/frontend/transport/supabase/chat-attachments';
 import { CHAT_ATTACHMENT_MAX_BYTES } from '@/shared/contracts/chat';
 
 const sized = (size: number) => ({ size }) as File;
 /** The uuid folder is the upload's own; only its shape is the contract's. */
 const shape = (path: string) => path.replace(/\/([0-9a-f-]{36})\//, '/<uuid>/');
+
+describe('isOfflineAttachmentError', () => {
+  it('separates a dropped connection from a refusal of the file', () => {
+    expect(
+      isOfflineAttachmentError(new ChatAttachmentUploadError('تعذّر رفع الملف', { network: true }))
+    ).toBe(true);
+    expect(isOfflineAttachmentError(new ChatAttachmentUploadError('مساحة المرفقات ممتلئة'))).toBe(
+      false
+    );
+    expect(isOfflineAttachmentError(new Error('Failed to fetch'))).toBe(true);
+    expect(isOfflineAttachmentError(new Error('طلب غير صالح'))).toBe(false);
+  });
+});
 
 describe('isChatAttachmentTooLarge', () => {
   it('accepts exactly 25 MB and refuses one byte more', () => {
