@@ -101,12 +101,12 @@ async function transcribeGemini(audio, apiKey) {
   const started = Date.now();
   // The operator chose the local test clip and this harness exists to send it
   // to the configured provider; the bytes never come from an HTTP request.
-  // codeql[js/file-access-to-http]
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
     {
       method: 'POST',
       headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
+      // codeql[js/file-access-to-http]
       body: JSON.stringify({
         contents: [
           {
@@ -146,7 +146,6 @@ async function transcribeWhisper(audio, accountId, apiToken) {
   const started = Date.now();
   // Same operator-owned clip sink as transcribeGemini: no server input reaches
   // this process, and the provider URL is fixed to the configured endpoint.
-  // codeql[js/file-access-to-http]
   const response = await fetch(
     `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/run/${WHISPER_MODEL}`,
     {
@@ -155,6 +154,7 @@ async function transcribeWhisper(audio, accountId, apiToken) {
         Authorization: `Bearer ${apiToken}`,
         'Content-Type': 'application/json',
       },
+      // codeql[js/file-access-to-http]
       body: JSON.stringify({
         audio: audio.toString('base64'),
         task: 'transcribe',

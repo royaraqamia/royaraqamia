@@ -198,7 +198,6 @@ export class ChatTurnRunnerService {
     let terminal = false;
     let answer = '';
     let answerMedia: ChatMedia[] | undefined;
-    let settled = false;
 
     const flush = async (): Promise<void> => {
       if (!pending) return;
@@ -241,7 +240,6 @@ export class ChatTurnRunnerService {
           partialText: '',
         });
         await this.notifySettled(turn, { ok: false, text: '' });
-        settled = true;
         return 'failed';
       }
 
@@ -250,13 +248,12 @@ export class ChatTurnRunnerService {
         text: answer,
         ...(answerMedia && answerMedia.length > 0 ? { media: answerMedia } : {}),
       });
-      settled = true;
       return 'ran';
     } catch (error) {
       this.providerFailures += 1;
       pending = '';
       await this.endFailed(turn, error instanceof Error ? error.message : String(error));
-      if (!settled) await this.notifySettled(turn, { ok: false, text: '' });
+      await this.notifySettled(turn, { ok: false, text: '' });
       logger.warn('Assistant turn runner failed', { turn: turn.id, error: String(error) });
       return 'failed';
     }

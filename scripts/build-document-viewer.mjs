@@ -11,7 +11,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const VITE = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
 const OUT = path.join(ROOT, 'android', 'fileviewer', 'src', 'main', 'assets', 'document');
 
 export function buildDocumentViewer(root = ROOT) {
