@@ -105,7 +105,7 @@ describe('AudioScrubber', () => {
     );
     const slider = screen.getByRole('slider');
     const bars = Array.from(slider.querySelectorAll('span'), (bar) => bar.style.height);
-    expect(bars).toEqual(['16%', '100%']);
+    expect(bars).toEqual(['22%', '100%']);
   });
 
   it('moves by five seconds from the keyboard and one with Shift', () => {

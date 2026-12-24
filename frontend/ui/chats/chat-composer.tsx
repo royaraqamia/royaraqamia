@@ -17,7 +17,12 @@ import {
 import { formatRecordingDuration, formatVoiceDuration, VOICE_COPY } from './voice-copy';
 import { voiceDrag, type InwardSign } from './voice-drag';
 import { VoiceRecordingPreview } from './voice-recording-preview';
-import { WAVE_BARS, waveformBars } from './voice-waveform';
+import {
+  WAVE_BARS,
+  WAVEFORM_BAR_GAP,
+  WAVEFORM_BAR_MIN_PERCENT,
+  waveformBars,
+} from './voice-waveform';
 import { ChatAttachButton, ChatStagedFiles } from './chat-attach-control';
 import { ChatField, type ChatFieldHandle, type ChatFieldLabels } from './chat-field';
 import { EmojiTray } from './emoji-tray';
@@ -633,15 +638,25 @@ export function ChatComposer({
                   >
                     {formatRecordingDuration(recorder.elapsedMs)}
                   </span>
-                  <span aria-hidden className="flex h-5 flex-1 items-end gap-0.5 overflow-hidden">
+                  <span
+                    aria-hidden
+                    className="grid h-7 min-w-0 flex-1 items-center overflow-hidden"
+                    style={{
+                      gridTemplateColumns: `repeat(${shownBars.length}, minmax(0, 1fr))`,
+                      columnGap: WAVEFORM_BAR_GAP,
+                    }}
+                  >
                     {shownBars.map((level, index) => (
                       <span
                         key={index}
                         className={cn(
-                          'w-1 shrink-0 rounded-full',
+                          'block h-full w-full min-w-0 rounded-full',
                           recorder.isPaused ? 'bg-muted-foreground/40' : 'bg-destructive/70'
                         )}
-                        style={{ height: `${Math.max(20, Math.round(level * 100))}%` }}
+                        style={{
+                          height: `${Math.max(WAVEFORM_BAR_MIN_PERCENT, Math.round(level * 100))}%`,
+                          minHeight: '4px',
+                        }}
                       />
                     ))}
                   </span>

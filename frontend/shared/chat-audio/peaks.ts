@@ -46,28 +46,46 @@ export function fromWirePeaks(peaks: readonly number[] | null | undefined): numb
   return peaks.map((peak) => Math.max(0, Math.min(1, peak / WIRE_PEAKS_MAX)));
 }
 
-/** Readings below this share of the loudest bar are room noise, not speech. */
-const PEAK_NOISE_FLOOR = 0.04;
+/**
+ * A loud click or plosive is one bar, not the whole clip's scale. Normalise
+ * against the loudest tenth's energy instead of the single highest bar, while
+ * never falling below a quarter of the peak so a truly noisy clip still reads
+ * as noisy rather than a wall of full-height bars.
+ */
+const PEAK_REFERENCE_PERCENTILE = 0.9;
+const PEAK_REFERENCE_FLOOR = 0.25;
+
+/** Below this share of the clip's peak is silence, not a syllable. */
+const PEAK_SILENCE_RATIO = 0.005;
 
 /** A perceptual curve: quiet syllables stay visible without a flat line. */
-const PEAK_CURVE = 0.65;
+const PEAK_CURVE = 0.55;
 
 /**
  * Turn raw energy readings into the rounded shape a voice bubble draws.
  *
  * Absolute peaks made one click or plosive the tallest bar and flattened every
- * syllable around it. RMS removes that single-sample spike; the gate drops room
- * noise, the curve keeps quiet speech readable, and one light smoothing pass
- * removes the comb without erasing pauses.
+ * syllable around it. RMS removes that single-sample spike; percentile
+ * normalisation keeps the rest of the speech from collapsing into dots, the
+ * curve keeps quiet syllables readable, and one light smoothing pass removes
+ * the comb without erasing pauses.
  */
 function shapePeaks(raw: readonly number[]): number[] {
   let loudest = 0;
   for (const value of raw) if (value > loudest) loudest = value;
   if (loudest <= 0) return raw.map(() => 0);
 
+  const sorted = [...raw].sort((left, right) => left - right);
+  const at = Math.min(
+    sorted.length - 1,
+    Math.max(0, Math.ceil(sorted.length * PEAK_REFERENCE_PERCENTILE) - 1)
+  );
+  const reference = Math.max(sorted[at] ?? 0, loudest * PEAK_REFERENCE_FLOOR);
+  const silence = loudest * PEAK_SILENCE_RATIO;
+
   const shaped = raw.map((value) => {
-    const relative = value / loudest;
-    return relative < PEAK_NOISE_FLOOR ? 0 : Math.pow(relative, PEAK_CURVE);
+    if (value <= silence) return 0;
+    return Math.pow(Math.min(1, value / reference), PEAK_CURVE);
   });
   const smoothed = shaped.map((value, index) => {
     const previous = shaped[index - 1] ?? value;

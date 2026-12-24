@@ -14,10 +14,10 @@ describe('voice-note peaks', () => {
     const normal = peaksOf(new Float32Array([0.5, 0.5, 0.25, 0.25]), 2);
     const wire = toWirePeaks(normal);
 
-    expect(wire).toEqual([100, 80]);
+    expect(wire).toEqual([100, 83]);
     expect(wire.every(Number.isInteger)).toBe(true);
     expect(fromWirePeaks(wire)[0]).toBeCloseTo(1);
-    expect(fromWirePeaks(wire)[1]).toBeCloseTo(0.8, 1);
+    expect(fromWirePeaks(wire)[1]).toBeCloseTo(0.83, 2);
   });
 
   it('follows RMS energy instead of one loud sample in a bar', () => {
@@ -28,6 +28,25 @@ describe('voice-note peaks', () => {
     const peaks = peaksOf(samples, 2);
 
     expect(peaks[0]).toBeGreaterThan(peaks[1]!);
+  });
+
+  it('keeps quieter speech visible beside one loud burst', () => {
+    const samples = new Float32Array(1_000);
+    // Ten 100-sample bars: speech at 5% everywhere, one full-scale burst in
+    // the middle. Scaling by the burst alone turned the rest into dots.
+    for (let bar = 0; bar < 10; bar += 1) {
+      const amplitude = bar === 5 ? 1 : 0.05;
+      samples.fill(amplitude, bar * 100, (bar + 1) * 100);
+    }
+    const peaks = peaksOf(samples, 10);
+
+    expect(peaks[5]).toBeCloseTo(1, 1);
+    expect(peaks[0]).toBeGreaterThan(0.35);
+    expect(peaks[9]).toBeGreaterThan(0.35);
+  });
+
+  it('keeps true silence at zero', () => {
+    expect(peaksOf(new Float32Array(400), 4)).toEqual([0, 0, 0, 0]);
   });
 
   it('produces a shape the attachment schema accepts', () => {
