@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import './global.css';
@@ -30,6 +31,7 @@ import { AppPerfObserver } from '@/frontend/ui/AppPerfObserver';
 import { WebVitalsReporter } from '@/frontend/ui/WebVitalsReporter';
 import { ScrollbarReveal } from '@/frontend/ui/ScrollbarReveal';
 import { AssistantLauncher } from '@/frontend/ui/assistant/assistant-launcher';
+import { ScreenContextPublisher } from '@/frontend/ui/ScreenContextPublisher';
 import { LastSeenHeartbeat } from '@/frontend/ui/presence/last-seen-heartbeat';
 import { APPEARANCE_BOOTSTRAP, APPEARANCE_THEME_COLOR } from '@/frontend/state/appearance';
 
@@ -211,6 +213,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                             mount here puts it on every screen the member can
                             reach, including the ones added later (ADR-0143). */}
                             <AssistantLauncher />
+                            {/* The assistant's eyes record where the member is
+                            from the shell, before the panel's lazy chunk loads
+                            (ADR-0181, decision 2). */}
+                            <Suspense fallback={null}>
+                              <ScreenContextPublisher />
+                            </Suspense>
                           </PWAProvider>
                           <RoyaToaster />
                         </NotificationProvider>

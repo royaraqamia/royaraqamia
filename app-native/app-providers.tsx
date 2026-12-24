@@ -11,6 +11,7 @@ import { QuranPlayerProvider } from '@/frontend/state/quran/player-context';
 import { SessionProvider } from '@/frontend/state/session-provider';
 import { UIProvider } from '@/frontend/state/UIContext';
 import { AssistantLauncher } from '@/frontend/ui/assistant/assistant-launcher';
+import { ScreenContextPublisher } from '@/frontend/ui/ScreenContextPublisher';
 import { ChatAudioFloat } from '@/frontend/ui/chat-audio/chat-audio-bar';
 import { Navbar } from '@/frontend/ui/Navbar';
 import { BottomTabBar } from '@/frontend/ui/navbar/BottomTabBar';
@@ -60,6 +61,7 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
                         <GlobalPlayer />
                         <ChatAudioFloat />
                         <AssistantLauncher />
+                        <ScreenContextPublisher />
                       </PWAProvider>
                       <RoyaToaster />
                     </NotificationProvider>

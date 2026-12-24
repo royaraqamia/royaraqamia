@@ -4,11 +4,11 @@ import type { ScreenFieldCandidate } from '@/shared/contracts/screen-context-fie
 /**
  * What a surface registers while it is on screen (ADR-0181, decision 2).
  *
- * The registry lives in its own module, apart from the composer, for the reason
- * the publisher is not in the site shell: a page that registers a scope must not
- * pay for the allowlist and the denylist, which only the panel's chunk applies.
- * Everything here is the surface's own model — the fields it hands over are
- * candidates, and nothing in this module decides whether they may be read.
+ * The registry lives in its own module, apart from the composer: a page that
+ * registers a scope hands over candidates and does not pay for the allowlist and
+ * the denylist, which only the panel's chunk applies. Everything here is the
+ * surface's own model — nothing in this module decides whether fields may be
+ * read.
  *
  * The registry is a stack rather than a store because a sheet opened over a list
  * is the top of it, and closing the sheet must restore the list without the
@@ -88,7 +88,7 @@ export function screenScopes(): readonly ScreenScope[] {
   return scopes;
 }
 
-/** The publisher re-settles whenever a surface opens, closes or edits a field. */
+/** Called whenever a surface opens, closes or edits a field. */
 export function subscribeScreenScopes(listener: () => void): () => void {
   listeners.add(listener);
   return () => {
