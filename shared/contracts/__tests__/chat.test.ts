@@ -15,6 +15,8 @@ import {
   CreateGroupChatSchema,
   canEditChatMessage,
   chatAttachmentIsInlineImage,
+  chatAttachmentIsSupportedVideo,
+  chatAttachmentIsVideo,
   chatAttachmentIsVoiceNote,
   chatTitle,
   chatVoiceNoteMaxMs,
@@ -491,6 +493,16 @@ describe('ChatAttachmentInputSchema', () => {
     expect(
       ChatAttachmentInputSchema.safeParse({ ...audio, peaks: new Array(65).fill(0) }).success
     ).toBe(false);
+  });
+
+  it('recognises the video containers the assistant can read (ADR-0307)', () => {
+    expect(chatAttachmentIsVideo('video/mp4')).toBe(true);
+    expect(chatAttachmentIsVideo('video/quicktime')).toBe(true);
+    expect(chatAttachmentIsSupportedVideo('video/mp4')).toBe(true);
+    expect(chatAttachmentIsSupportedVideo('video/webm')).toBe(true);
+    expect(chatAttachmentIsSupportedVideo('video/ogg')).toBe(true);
+    expect(chatAttachmentIsSupportedVideo('video/quicktime')).toBe(false);
+    expect(chatAttachmentIsVideo('audio/mpeg')).toBe(false);
   });
 });
 
