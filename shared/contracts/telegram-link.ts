@@ -1,15 +1,9 @@
-import { z } from 'zod';
-
-/** The one delivery preference a linked member can change from the row. */
-export const TelegramLinkPreferenceSchema = z.strictObject({
-  deliverReminders: z.boolean(),
-});
-
 /**
  * The member Telegram link as the account route and the account row read it
  * (ADR 0301). A link is a server-side row, never a client preference: `off` is
  * no row, `pending` is an unexpired one-time code waiting for `/start`, and
- * `linked` is the confirmed one-to-one row.
+ * `linked` is the confirmed one-to-one row. A linked chat receives reminders
+ * and scheduled results with no separate preference (ADR 0308).
  */
 export type TelegramLinkState = 'off' | 'pending' | 'linked';
 
@@ -21,8 +15,6 @@ export interface TelegramLinkStatus {
   username?: string | null;
   /** Present while `linked`: when the link was confirmed. */
   linkedAt?: string;
-  /** Present while `linked`: whether reminders and scheduled results go here too. */
-  deliverReminders?: boolean;
   /** Present on the POST that started linking: the bot's one-time deep link. */
   deepLink?: string;
 }

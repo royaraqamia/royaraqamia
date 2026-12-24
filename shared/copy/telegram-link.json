@@ -28,9 +28,6 @@
     "telegramError": "تعذّر حفظ حالة الربط. حاول مرة أخرى.",
     "telegramLoadError": "تعذّر تحميل حالة الربط.",
     "telegramNotConfigured": "ربط Telegram غير متاح حالياً.",
-    "cancel": "إلغاء",
-    "deliverReminders": "إرسال التذكيرات والنتائج إلى Telegram",
-    "deliveryError": "تعذّر حفظ إشعارات Telegram. حاول مرة أخرى.",
-    "notLinked": "لا يوجد ربط Telegram نشط."
+    "cancel": "إلغاء"
   }
 }

@@ -5,7 +5,6 @@ const api = vi.hoisted(() => ({
   getTelegramLink: vi.fn(),
   startTelegramLink: vi.fn(),
   unlinkTelegram: vi.fn(),
-  setTelegramDelivery: vi.fn(),
 }));
 
 vi.mock('@/frontend/api/telegram-link', () => api);
@@ -27,7 +26,6 @@ beforeEach(() => {
   api.getTelegramLink.mockReset();
   api.startTelegramLink.mockReset();
   api.unlinkTelegram.mockReset();
-  api.setTelegramDelivery.mockReset();
   window.open = vi.fn();
 });
 
@@ -40,7 +38,7 @@ describe('TelegramLinkRow', () => {
     expect(api.getTelegramLink).not.toHaveBeenCalled();
   });
 
-  it('shows the server-confirmed linked handle', async () => {
+  it('shows the server-confirmed linked handle with no delivery toggle', async () => {
     api.getTelegramLink.mockResolvedValue({
       state: 'linked',
       username: 'member',
@@ -48,6 +46,8 @@ describe('TelegramLinkRow', () => {
     });
     render(<TelegramLinkRow signedIn />);
     expect(await screen.findByText('مرتبط بـ @member')).toBeTruthy();
+    expect(screen.getAllByRole('switch')).toHaveLength(1);
+    expect(screen.queryByText('إرسال التذكيرات والنتائج إلى Telegram')).toBeNull();
   });
 
   it('shows no status text when the linked account has no username', async () => {
@@ -55,10 +55,9 @@ describe('TelegramLinkRow', () => {
       state: 'linked',
       username: null,
       linkedAt: '2026-12-23T12:00:00.000Z',
-      deliverReminders: true,
     });
     render(<TelegramLinkRow signedIn />);
-    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2));
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(1));
     expect(screen.queryByText(/مرتبط/)).toBeNull();
   });
 
@@ -87,45 +86,5 @@ describe('TelegramLinkRow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       TELEGRAM_LINK_COPY.telegramLoadError
     );
-  });
-});
-
-describe('TelegramLinkRow delivery preference', () => {
-  it('shows the linked delivery switch and updates it', async () => {
-    api.getTelegramLink.mockResolvedValue({
-      state: 'linked',
-      username: 'member',
-      linkedAt: '2026-12-23T12:00:00.000Z',
-      deliverReminders: true,
-    });
-    api.setTelegramDelivery.mockResolvedValue({
-      state: 'linked',
-      username: 'member',
-      linkedAt: '2026-12-23T12:00:00.000Z',
-      deliverReminders: false,
-    });
-    render(<TelegramLinkRow signedIn />);
-    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2));
-    const switches = screen.getAllByRole('switch');
-    expect(switches[0]).toBeChecked();
-    expect(switches[1]).toBeChecked();
-
-    fireEvent.click(switches[1]!);
-    await waitFor(() => expect(api.setTelegramDelivery).toHaveBeenCalledWith(false));
-    await waitFor(() => expect(screen.getAllByRole('switch')[1]).not.toBeChecked());
-  });
-
-  it('shows the delivery error when the update fails', async () => {
-    api.getTelegramLink.mockResolvedValue({
-      state: 'linked',
-      username: 'member',
-      linkedAt: '2026-12-23T12:00:00.000Z',
-      deliverReminders: true,
-    });
-    api.setTelegramDelivery.mockRejectedValue(new Error(TELEGRAM_LINK_COPY.deliveryError));
-    render(<TelegramLinkRow signedIn />);
-    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2));
-    fireEvent.click(screen.getAllByRole('switch')[1]!);
-    expect(await screen.findByRole('alert')).toHaveTextContent(TELEGRAM_LINK_COPY.deliveryError);
   });
 });

@@ -4738,7 +4738,6 @@ export type Database = {
       telegram_links: {
         Row: {
           chat_id: number;
-          deliver_reminders: boolean;
           linked_at: string;
           telegram_user_id: number;
           user_id: string;
@@ -4746,7 +4745,6 @@ export type Database = {
         };
         Insert: {
           chat_id: number;
-          deliver_reminders?: boolean;
           linked_at?: string;
           telegram_user_id: number;
           user_id: string;
@@ -4754,7 +4752,6 @@ export type Database = {
         };
         Update: {
           chat_id?: number;
-          deliver_reminders?: boolean;
           linked_at?: string;
           telegram_user_id?: number;
           user_id?: string;

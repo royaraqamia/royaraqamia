@@ -138,3 +138,11 @@ deep links land in later pull requests, each with its own tests and gates.
   instant revoke.
 - The ops bot and its workflow are untouched; the member bot has its own
   token, secret names and setup checklist, set by the owner outside the repo.
+
+## Amendment (2026-12-24): delivery is always on for a linked chat
+
+Decision 5's opt-in delivery clause and the Phase 1 opt-in reminder scope are
+superseded by [ADR 0308](0308-telegram-reminder-delivery-is-always-on.md): a
+linked chat always receives reminders and scheduled results, with the toggle,
+`PATCH` preference and `deliver_reminders` column removed. Unlinking stays the
+way to stop delivery.
