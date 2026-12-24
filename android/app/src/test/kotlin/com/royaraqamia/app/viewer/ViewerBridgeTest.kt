@@ -149,6 +149,33 @@ class ViewerBridgeTest {
     }
 
     @Test
+    fun `pending sessions stream chunks and become ready only after finish`() {
+        val cache = temporary.newFolder("pending-cache")
+        val pending =
+            ViewerBridge.beginPending(cache, "voice.wav", "audio/wav", 5)
+                ?: throw AssertionError("pending session")
+        assertTrue(pending.file.exists())
+        assertFalse(ViewerBridge.pendingReady(pending.token))
+        assertTrue(ViewerBridge.appendPending(pending.token, "aGVs"))
+        assertTrue(ViewerBridge.appendPending(pending.token, "bG8="))
+        assertFalse(ViewerBridge.pendingReady(pending.token))
+        assertTrue(ViewerBridge.markPendingReady(pending.token))
+        assertTrue(ViewerBridge.pendingReady(pending.token))
+        assertEquals("hello", pending.file.readText())
+
+        val mismatch =
+            ViewerBridge.beginPending(cache, "photo.png", "image/png", 10)
+                ?: throw AssertionError("pending mismatch session")
+        assertTrue(ViewerBridge.appendPending(mismatch.token, "AQID"))
+        assertFalse(ViewerBridge.markPendingReady(mismatch.token))
+        assertTrue(ViewerBridge.pendingFailed(mismatch.token))
+
+        ViewerBridge.cleanupAll(cache)
+        assertFalse(pending.file.exists())
+        assertNull(ViewerBridge.pendingInfo(pending.token))
+    }
+
+    @Test
     fun `expired sessions are removed and cleanupAll clears the bridge cache`() {
         val cache = temporary.newFolder("cache")
         val old = ViewerBridge.createSession(cache)

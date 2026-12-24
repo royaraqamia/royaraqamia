@@ -267,6 +267,37 @@ describe('ChatStagedFiles previews', () => {
     expect(screen.getByRole('img', { name: 'kept.png' })).toBeInTheDocument();
   });
 
+  it('opens a restored draft tile through the signed path route', async () => {
+    mocks.fetch.mockResolvedValue(
+      new Response(JSON.stringify({ success: true, url: 'data:image/png;base64,AAAA' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    );
+    render(
+      <ChatStagedFiles
+        files={[]}
+        uploaded={[
+          {
+            storagePath: 'c-1/uuid/file.png',
+            fileName: 'saved.png',
+            mimeType: 'image/png',
+            byteSize: 64,
+          },
+        ]}
+        onRemoveFile={vi.fn()}
+        onRemoveUploaded={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'فتح saved.png' }));
+    expect(await screen.findByRole('dialog', { name: 'saved.png' })).toBeInTheDocument();
+    expect(mocks.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/api/chats/media?'),
+      expect.anything()
+    );
+  });
+
   it('returns the reader URL when the reader closes, but not while it is open', async () => {
     const file = image('picture.png');
     const { unmount } = render(<ChatStagedFiles files={[file]} onRemoveFile={vi.fn()} />);

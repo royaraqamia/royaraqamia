@@ -47,7 +47,7 @@ import { FILE_VIEWER_COPY } from './file-viewer-copy';
 import { useViewerGestures } from './use-viewer-gestures';
 import { ViewerGalleryStrip } from './viewer-gallery-strip';
 import { ViewerAudio, type ViewerAudioQueueItem } from './renderers/audio';
-import { ViewerImage } from './renderers/image';
+import { rememberLoadedImage, ViewerImage } from './renderers/image';
 import { ViewerPdf } from './renderers/pdf';
 import { ViewerText } from './renderers/text';
 import { ViewerVideo } from './renderers/video';
@@ -251,6 +251,7 @@ export function FileViewer({
           if (cancelled || !resolved) return;
           const image = new Image();
           image.decoding = 'async';
+          image.onload = () => rememberLoadedImage(resolved);
           image.src = resolved;
         })
         .catch(() => {
@@ -465,6 +466,7 @@ export function FileViewer({
             key={item.id}
             url={url!}
             name={item.fileName}
+            byteSize={item.byteSize}
             resolvePreviewUrl={item.resolvePreviewUrl}
             onError={() => setFailed(true)}
             onCancel={() => onOpenChange(false)}

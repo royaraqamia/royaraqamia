@@ -51,6 +51,7 @@ describe('the bundled shell chrome', () => {
       'logo.webp',
       'catalogue.json',
       'catalogue',
+      'pdfjs',
       'pdf.worker.min.mjs',
       'zxing_reader.wasm',
     ]) {

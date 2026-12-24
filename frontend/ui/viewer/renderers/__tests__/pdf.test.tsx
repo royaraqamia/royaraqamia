@@ -176,7 +176,27 @@ describe('ViewerPdf', () => {
       expect(screen.getByRole('img', { name: 'صفحة 2' })).toBeInTheDocument();
       expect(screen.getByRole('img', { name: 'صفحة 3' })).toBeInTheDocument();
     });
-    expect(pdf.getDocument).toHaveBeenCalledWith({ url: 'https://example.test/manual.pdf' });
+    expect(pdf.getDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: 'https://example.test/manual.pdf',
+        disableFontFace: true,
+        useSystemFonts: false,
+        standardFontDataUrl: '/pdfjs/standard_fonts/',
+      })
+    );
+    expect(pdf.getDocument.mock.calls[0]?.[0]).not.toHaveProperty('disableAutoFetch');
+  });
+
+  it('fetches large documents by range only when visible pages need bytes', async () => {
+    pdf.getDocument.mockReturnValue(makeTask([makePage()]));
+    renderViewer({ byteSize: 50 * 1024 * 1024 });
+    await screen.findByRole('toolbar');
+    expect(pdf.getDocument).toHaveBeenCalledWith(
+      expect.objectContaining({
+        disableAutoFetch: true,
+        disableStream: true,
+      })
+    );
   });
 
   it('jumps with the page input and the thumbnail rail', async () => {
@@ -416,7 +436,7 @@ describe('ViewerPdf', () => {
     expect(screen.getByRole('img', { name: 'صفحة 2' })).toBeInTheDocument();
   });
 
-  it('starts on server-rendered pictures and can switch back to the vector document', async () => {
+  it('starts on client-drawn vector pages and keeps server pictures one tap away', async () => {
     const pages = [makePage({ items: ['One'] }), makePage({ items: ['Two'] })];
     pdf.getDocument.mockReturnValue(makeTask(pages));
     renderViewer({
@@ -424,6 +444,15 @@ describe('ViewerPdf', () => {
     });
     const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
 
+    await waitFor(() => {
+      expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('CANVAS');
+      expect(screen.getByRole('img', { name: 'صفحة 2' }).tagName).toBe('CANVAS');
+    });
+    const toggle = within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(within(toolbar).getByRole('button', { name: 'ابحث في المستند' })).toBeEnabled();
+
+    fireEvent.click(toggle);
     await waitFor(() => {
       expect(screen.getByRole('img', { name: 'صفحة 1' })).toHaveAttribute(
         'src',
@@ -434,18 +463,13 @@ describe('ViewerPdf', () => {
         '/api/preview?page=2&rotation=0'
       );
     });
-    const toggle = within(toolbar).getByRole('button', { name: 'عرض المستند' });
-    expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(within(toolbar).getByRole('button', { name: 'ابحث في المستند' })).toBeEnabled();
-
-    fireEvent.click(toggle);
-    await waitFor(() =>
-      expect(within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' })).toHaveAttribute(
-        'aria-pressed',
-        'false'
-      )
+    expect(within(toolbar).getByRole('button', { name: 'عرض المستند' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
     );
-    expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('CANVAS');
+
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض المستند' }));
+    await waitFor(() => expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('CANVAS'));
   });
 
   it('rotates picture pages through their preview URLs', async () => {
@@ -454,6 +478,8 @@ describe('ViewerPdf', () => {
       resolvePreviewUrl: (page, rotation = 0) => `/api/preview?page=${page}&rotation=${rotation}`,
     });
 
+    const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' }));
     await waitFor(() => expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('IMG'));
     expect(screen.getByRole('img', { name: 'صفحة 1' })).toHaveAttribute(
       'src',
@@ -476,8 +502,7 @@ describe('ViewerPdf', () => {
     ];
     pdf.getDocument.mockReturnValue(makeTask(pages));
     renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
-    const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
-    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض المستند' }));
+    await screen.findByRole('toolbar', { name: 'أدوات المستند' });
 
     await waitFor(() =>
       expect(screen.getByRole('img', { name: 'صفحة 2' })).toHaveAttribute(
@@ -495,6 +520,8 @@ describe('ViewerPdf', () => {
     );
     renderViewer({ resolvePreviewUrl: (page) => `/api/preview?page=${page}` });
     const toolbar = await screen.findByRole('toolbar', { name: 'أدوات المستند' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: 'عرض الصفحات كصور' }));
+    await waitFor(() => expect(screen.getByRole('img', { name: 'صفحة 1' }).tagName).toBe('IMG'));
     fireEvent.click(within(toolbar).getByRole('button', { name: 'ابحث في المستند' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'ابحث في المستند' }), {
       target: { value: 'alpha' },

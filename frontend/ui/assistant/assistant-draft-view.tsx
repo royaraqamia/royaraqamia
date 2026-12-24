@@ -1,13 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { ArrowRight } from 'lucide-react';
 
 import {
   createAssistantChat,
   getChatAssistant,
+  getChatStoredFileUrl,
   getTeamSpecialists,
   startChatAgentTurn,
   startSpecialistThread,
@@ -37,8 +39,14 @@ import { LastSeenLine } from '@/frontend/ui/chats/last-seen';
 import { assistantOnlineLabels } from '@/frontend/ui/chats/last-seen-labels';
 import { SpecialistMark } from '@/frontend/ui/chats/specialist-mark';
 import { CHAT_THREAD_COPY } from '@/frontend/ui/chats/chat-thread-copy';
+import {
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
+import type { FileViewerItem } from '@/shared/contracts/file-viewer';
 import type {
   ChatAgentAllowance,
+  ChatAttachment,
   ChatAttachmentInput,
   ChatLocationInput,
 } from '@/shared/contracts/chat';
@@ -52,6 +60,11 @@ import { ASSISTANT_PANEL_COPY } from './assistant-panel-copy';
 
 /** A fresh array for a draft with no files, so the render does not allocate one per tick. */
 const NO_UPLOADED: ChatAttachmentInput[] = [];
+
+const FileViewer = dynamic(
+  () => import('@/frontend/ui/viewer/file-viewer').then((module) => module.FileViewer),
+  { ssr: false }
+);
 
 /**
  * The empty chat a «محادثة جديدة» button opens. Words are written on the first
@@ -82,6 +95,9 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
   /** The first turn painted before its hidden thread exists. */
   const [draftPending, setDraftPending] = useState<PendingTurn | null>(null);
   const draftPreviewsRef = useRef<Record<string, string>>({});
+  /** Pending first-message attachment id -> the draft-restored file it came from. */
+  const draftUploadSourcesRef = useRef<Record<string, ChatAttachmentInput>>({});
+  const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const draftResumeRef = useRef<{
     body: string;
     files: File[];
@@ -327,7 +343,17 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
       : assistantName;
   }
 
-  function paintPreviews(pending: PendingTurn, files: File[], uploadedCount: number) {
+  function paintPreviews(
+    pending: PendingTurn,
+    files: File[],
+    uploadedCount: number,
+    restored: ChatAttachmentInput[] = []
+  ) {
+    draftUploadSourcesRef.current = {};
+    restored.forEach((attachment, index) => {
+      const pendingAttachment = pending.message.attachments[index];
+      if (pendingAttachment) draftUploadSourcesRef.current[pendingAttachment.id] = attachment;
+    });
     for (const [index, attachment] of pending.message.attachments.entries()) {
       if (index < uploadedCount) continue;
       const file = files[index - uploadedCount];
@@ -346,7 +372,7 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     location?: ChatLocationInput
   ) {
     const pending = createPendingTurn(threadRef.current ?? '', body, files, restored, location);
-    paintPreviews(pending, files, restored.length);
+    paintPreviews(pending, files, restored.length, restored);
     draftResumeRef.current = {
       body,
       files,
@@ -442,6 +468,41 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     return true;
   }
 
+  const pendingViewerItems = useMemo<FileViewerItem[]>(() => {
+    const message = draftPending?.message;
+    if (!message) return [];
+    return message.attachments.map((attachment) => ({
+      id: attachment.id,
+      fileName: attachment.fileName,
+      mimeType: attachment.mimeType,
+      byteSize: attachment.byteSize,
+      conversationId: message.conversationId || threadRef.current || '',
+      messageId: message.id,
+      createdAt: message.createdAt,
+      ...(attachment.width ? { width: attachment.width } : {}),
+      ...(attachment.height ? { height: attachment.height } : {}),
+      resolveUrl: async () => {
+        const preview = draftPreviewsRef.current[attachment.id];
+        if (preview) return preview;
+        const source = draftUploadSourcesRef.current[attachment.id];
+        return source ? getChatStoredFileUrl(source.storagePath, source.fileName) : null;
+      },
+    }));
+  }, [draftPending]);
+
+  function openPendingAttachment(attachment: ChatAttachment) {
+    const index = pendingViewerItems.findIndex((item) => item.id === attachment.id);
+    if (index < 0) return;
+    const item = pendingViewerItems[index]!;
+    if (!hasNativeFileViewer()) {
+      setViewerIndex(index);
+      return;
+    }
+    void tryOpenInNativeViewer(item).then((opened) => {
+      if (!opened) setViewerIndex(index);
+    });
+  }
+
   if (sessionLoading) {
     return <div className="p-6 text-sm text-muted-foreground">{ASSISTANT_HOME_COPY.loading}</div>;
   }
@@ -474,95 +535,110 @@ export function AssistantDraftView({ specialistKey }: { specialistKey: string | 
     : '/assistant';
 
   return (
-    <ChatFrame
-      header={
-        <header className="flex shrink-0 items-center gap-3 border-b border-border/40 bg-card px-3 py-3">
-          <button
-            type="button"
-            onClick={goBack}
-            aria-label={CHAT_THREAD_COPY.backToChats}
-            className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-ring"
-          >
-            <ArrowRight className="size-5" aria-hidden="true" />
-          </button>
+    <>
+      <ChatFrame
+        header={
+          <header className="flex shrink-0 items-center gap-3 border-b border-border/40 bg-card px-3 py-3">
+            <button
+              type="button"
+              onClick={goBack}
+              aria-label={CHAT_THREAD_COPY.backToChats}
+              className="inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground focus-ring"
+            >
+              <ArrowRight className="size-5" aria-hidden="true" />
+            </button>
 
-          <Link
-            href={headingHref}
-            aria-label={assistantNameIn(
-              specialistKey ? ASSISTANT_HOME_COPY.openSpecialist : ASSISTANT_HOME_COPY.openPage,
-              label
-            )}
-            className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition-safe hover:bg-muted/40 focus-ring"
-          >
-            {specialistKey ? (
-              <SpecialistMark variant={1} name={label} className="size-9" online />
-            ) : (
-              <AssistantOrb className="size-9" online />
-            )}
-            <div className="min-w-0 flex-1 text-start">
-              <p className="truncate text-sm font-bold text-foreground">{label}</p>
-              {/* One slot, two lines: the avatar fixes the height, as in the
+            <Link
+              href={headingHref}
+              aria-label={assistantNameIn(
+                specialistKey ? ASSISTANT_HOME_COPY.openSpecialist : ASSISTANT_HOME_COPY.openPage,
+                label
+              )}
+              className="-mx-1 flex min-w-0 flex-1 items-center gap-3 rounded-xl px-1 py-1 transition-safe hover:bg-muted/40 focus-ring"
+            >
+              {specialistKey ? (
+                <SpecialistMark variant={1} name={label} className="size-9" online />
+              ) : (
+                <AssistantOrb className="size-9" online />
+              )}
+              <div className="min-w-0 flex-1 text-start">
+                <p className="truncate text-sm font-bold text-foreground">{label}</p>
+                {/* One slot, two lines: the avatar fixes the height, as in the
                   accepted thread's header (ADR-0212, ADR-0242). */}
-              <LastSeenLine
-                labels={assistantOnlineLabels(voice)}
-                alwaysOnline
-                className="text-xs"
-              />
-            </div>
-          </Link>
-        </header>
-      }
-      footer={
-        <AssistantComposer
-          assistant={{
-            available,
-            allowance,
-            error: null,
-            isStreaming: false,
-            stop: () => undefined,
-          }}
-          quota={FIRST_SCREEN_QUOTA}
-          draft={draft}
-          onDraft={setDraft}
-          onAsk={(body, files) => void ask(body, files)}
-          uploaded={restoredUploaded}
-          onRemoveUploaded={(index) => void removeUploaded(index)}
-          onFileRemoved={removeFile}
-          onStageFiles={(files) => void stagePicked(files)}
-          onSendLocation={sendLocation}
-          resolveConversationId={ensureThread}
-          placeholder={ASSISTANT_PANEL_COPY.placeholder}
-          sendLabel={ASSISTANT_PANEL_COPY.send}
-          stopLabel={ASSISTANT_PANEL_COPY.stop}
-          disabled={sending}
-        />
-      }
-    >
-      <div className="dialog-scrollbar-touch-none flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
-        {failure && !draftPending && (
-          <p
-            role="alert"
-            className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
-          >
-            {failure}
-          </p>
-        )}
-        {draftPending ? (
-          <PendingMessageRow
-            message={draftPending.message}
-            status={{
-              status: draftPending.status === 'failed' ? 'failed' : 'queued',
+                <LastSeenLine
+                  labels={assistantOnlineLabels(voice)}
+                  alwaysOnline
+                  className="text-xs"
+                />
+              </div>
+            </Link>
+          </header>
+        }
+        footer={
+          <AssistantComposer
+            assistant={{
+              available,
+              allowance,
+              error: null,
+              isStreaming: false,
+              stop: () => undefined,
             }}
-            error={failure}
-            onRetry={retryDraft}
+            quota={FIRST_SCREEN_QUOTA}
+            draft={draft}
+            onDraft={setDraft}
+            onAsk={(body, files) => void ask(body, files)}
+            uploaded={restoredUploaded}
+            onRemoveUploaded={(index) => void removeUploaded(index)}
+            onFileRemoved={removeFile}
+            onStageFiles={(files) => void stagePicked(files)}
+            onSendLocation={sendLocation}
+            resolveConversationId={ensureThread}
+            placeholder={ASSISTANT_PANEL_COPY.placeholder}
+            sendLabel={ASSISTANT_PANEL_COPY.send}
+            stopLabel={ASSISTANT_PANEL_COPY.stop}
+            disabled={sending}
           />
-        ) : null}
-        {!available ? (
-          <p role="status" className="text-center text-xs text-muted-foreground">
-            {ASSISTANT_PANEL_COPY.unavailable}
-          </p>
-        ) : null}
-      </div>
-    </ChatFrame>
+        }
+      >
+        <div className="dialog-scrollbar-touch-none flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+          {failure && !draftPending && (
+            <p
+              role="alert"
+              className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive"
+            >
+              {failure}
+            </p>
+          )}
+          {draftPending ? (
+            <PendingMessageRow
+              message={draftPending.message}
+              status={{
+                status: draftPending.status === 'failed' ? 'failed' : 'queued',
+              }}
+              error={failure}
+              onRetry={retryDraft}
+              previewUrls={draftPreviewsRef.current}
+              onOpenAttachment={openPendingAttachment}
+            />
+          ) : null}
+          {!available ? (
+            <p role="status" className="text-center text-xs text-muted-foreground">
+              {ASSISTANT_PANEL_COPY.unavailable}
+            </p>
+          ) : null}
+        </div>
+      </ChatFrame>
+      {viewerIndex !== null && pendingViewerItems.length > 0 && (
+        <FileViewer
+          open
+          onOpenChange={(next) => {
+            if (!next) setViewerIndex(null);
+          }}
+          items={pendingViewerItems}
+          index={viewerIndex}
+          onIndexChange={setViewerIndex}
+        />
+      )}
+    </>
   );
 }

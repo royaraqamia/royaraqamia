@@ -362,6 +362,43 @@ a:focus-visible {
   margin: 0 0 10px;
   font-size: 1.15rem;
 }
+.pdf-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 12px 40px;
+}
+.pdf-page {
+  position: relative;
+  width: min(100%, 980px);
+  min-height: 120px;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 25%);
+  overflow: hidden;
+}
+.pdf-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.pdf-canvas-ready {
+  opacity: 1;
+}
+.pdf-page-note {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  color: #475569;
+  font-size: 0.85rem;
+  text-align: center;
+  background: rgb(255 255 255 / 80%);
+}
 .office-paragraphs p {
   margin: 0 0 0.8em;
   overflow-wrap: anywhere;

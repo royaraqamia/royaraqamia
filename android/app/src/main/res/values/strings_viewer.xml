@@ -152,6 +152,8 @@
     <string name="viewer_pdf_search_result_item">صفحة %1$s: %2$s</string>
     <string name="viewer_pdf_searching">جاري البحث…</string>
     <string name="viewer_pdf_outline_item">%1$s — صفحة %2$s</string>
+    <string name="viewer_pdf_fallback">فتح بعارض المستندات</string>
+    <string name="viewer_pdf_page_failed">تعذَّر عرض هذه الصفحة</string>
     <string name="viewer_document_preview_hint">يُفتح المستند في عارض معزول مع وضع آمن افتراضيًّا.</string>
     <string name="viewer_document_open">فتح المعاينة</string>
     <string name="viewer_document_failed">تعذَّر فتح عارض المستندات.</string>

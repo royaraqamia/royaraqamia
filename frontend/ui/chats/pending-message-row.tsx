@@ -3,7 +3,7 @@
 import { CircleAlert } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
-import type { ChatMessage } from '@/shared/contracts/chat';
+import type { ChatAttachment, ChatMessage } from '@/shared/contracts/chat';
 import { CHAT_THREAD_COPY } from './chat-thread-copy';
 
 /**
@@ -17,22 +17,58 @@ export function PendingMessageRow({
   status,
   error,
   onRetry,
+  previewUrls,
+  onOpenAttachment,
 }: {
   message: ChatMessage;
   status: ChatMessageState | undefined;
   error?: string | null;
   onRetry: () => void;
+  /** Local object URLs for the files this device staged before sending. */
+  previewUrls?: Readonly<Record<string, string>>;
+  /** Opens one attachment in the same native/React door as a sent message. */
+  onOpenAttachment?: (attachment: ChatAttachment) => void;
 }) {
   return (
     <div data-chat-message={message.id} className="flex w-full flex-col items-end gap-1">
       <div className="max-w-[85%] rounded-2xl rounded-br-md bg-selected px-3 py-2 text-sm leading-relaxed text-selected-foreground shadow-xs">
         {message.attachments.length > 0 ? (
           <ul className="space-y-1">
-            {message.attachments.map((attachment) => (
-              <li key={attachment.id} className="truncate rounded-lg bg-black/10 px-2 py-1 text-xs">
-                {attachment.fileName}
-              </li>
-            ))}
+            {message.attachments.map((attachment) => {
+              const preview = previewUrls?.[attachment.id];
+              const isImage =
+                Boolean(preview) && attachment.mimeType.toLowerCase().startsWith('image/');
+              const body = (
+                <>
+                  {isImage ? (
+                    <img
+                      src={preview}
+                      alt={attachment.fileName}
+                      className="size-9 shrink-0 rounded object-cover"
+                    />
+                  ) : null}
+                  <span className="min-w-0 flex-1 truncate">{attachment.fileName}</span>
+                </>
+              );
+              return (
+                <li key={attachment.id}>
+                  {onOpenAttachment ? (
+                    <button
+                      type="button"
+                      onClick={() => onOpenAttachment(attachment)}
+                      title={attachment.fileName}
+                      className="flex w-full items-center gap-1.5 rounded-lg bg-black/10 px-2 py-1 text-start text-xs hover:bg-black/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                    >
+                      {body}
+                    </button>
+                  ) : (
+                    <span className="flex items-center gap-1.5 rounded-lg bg-black/10 px-2 py-1 text-xs">
+                      {body}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         ) : null}
         {message.location ? (

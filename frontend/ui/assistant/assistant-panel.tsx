@@ -6,7 +6,7 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { CircleAlert } from 'lucide-react';
 
-import { getChatAssistant, startAssistantChat } from '@/frontend/api/chats';
+import { getChatAssistant, getChatStoredFileUrl, startAssistantChat } from '@/frontend/api/chats';
 import {
   removeChatAttachmentObjects,
   uploadChatAttachment,
@@ -187,6 +187,8 @@ export function AssistantPanel({
   /** The first turn painted before its thread exists, then handed to the hook. */
   const [draftPending, setDraftPending] = useState<PendingTurn | null>(null);
   const draftPreviewsRef = useRef<Record<string, string>>({});
+  /** Pending first-message attachment id -> the draft-restored file it came from. */
+  const draftUploadSourcesRef = useRef<Record<string, ChatAttachmentInput>>({});
   const draftResumeRef = useRef<{
     body: string;
     files: File[];
@@ -289,6 +291,8 @@ export function AssistantPanel({
 
   /** The panel's thread is the same one the route draws, so its files get the same gallery. */
   const viewerItems = useMemo<FileViewerItem[]>(() => {
+    const pending = assistant.pending;
+    const pendingUrl = assistant.pendingUrl;
     const items = new Map<string, FileViewerItem>();
     const assistantSenderName = assistantNameOr(sessionAssistantName);
     for (const message of messages) {
@@ -373,16 +377,50 @@ export function AssistantPanel({
         resolveDownloadUrl: () => mediaDownloadUrl(media),
       });
     }
+    // A pending first line or a running turn paints its own attachments; they
+    // open in the same viewer before the server row replaces the local one.
+    const pendingMessages = [assistant.pending?.message, draftPending?.message].filter(
+      (message): message is ChatMessage => Boolean(message)
+    );
+    for (const message of pendingMessages) {
+      for (const attachment of message.attachments) {
+        if (items.has(attachment.id)) continue;
+        items.set(attachment.id, {
+          id: attachment.id,
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          byteSize: attachment.byteSize,
+          conversationId: message.conversationId || thread?.id || '',
+          messageId: message.id,
+          createdAt: message.createdAt,
+          ...(attachment.width ? { width: attachment.width } : {}),
+          ...(attachment.height ? { height: attachment.height } : {}),
+          resolveUrl: async () => {
+            if (message.id === pending?.message.id) {
+              return pendingUrl(attachment);
+            }
+            const preview = draftPreviewsRef.current[attachment.id];
+            if (preview) return preview;
+            const source = draftUploadSourcesRef.current[attachment.id];
+            return source ? getChatStoredFileUrl(source.storagePath, source.fileName) : null;
+          },
+        });
+      }
+    }
     return [...items.values()];
   }, [
     messages,
     assistant.media,
+    assistant.pending,
+    assistant.pendingUrl,
+    draftPending,
     attachmentUrl,
     mediaUrl,
     mediaDownloadUrl,
     sessionAssistantName,
     userId,
     thread?.title,
+    thread?.id,
   ]);
 
   // The shell's floating player steps aside for this sheet: the sheet draws its
@@ -440,6 +478,7 @@ export function AssistantPanel({
     draftResumeRef.current = null;
     for (const url of Object.values(draftPreviewsRef.current)) URL.revokeObjectURL(url);
     draftPreviewsRef.current = {};
+    draftUploadSourcesRef.current = {};
     setFailure(null);
     setNotice(null);
     setRemembered(null);
@@ -755,6 +794,11 @@ export function AssistantPanel({
     const restored = held.filter((attachment) => !mapped.has(attachment));
     const target = threadIdRef.current ?? draftThreadRef.current ?? '';
     const pending = createPendingTurn(target, body, files, restored, location);
+    draftUploadSourcesRef.current = {};
+    restored.forEach((attachment, index) => {
+      const pendingAttachment = pending.message.attachments[index];
+      if (pendingAttachment) draftUploadSourcesRef.current[pendingAttachment.id] = attachment;
+    });
     for (const [index, attachment] of pending.message.attachments.entries()) {
       if (index < restored.length) continue;
       const file = files[index - restored.length];
@@ -1133,6 +1177,11 @@ export function AssistantPanel({
                 }}
                 error={draftPending ? failure : assistant.error}
                 onRetry={draftPending ? retryDraft : assistant.retryPending}
+                previewUrls={draftPreviewsRef.current}
+                onOpenAttachment={(attachment) => {
+                  const index = viewerItems.findIndex((item) => item.id === attachment.id);
+                  openViewerAt(index);
+                }}
               />
             ) : null}
           </div>

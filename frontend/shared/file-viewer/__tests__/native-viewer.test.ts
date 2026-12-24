@@ -22,7 +22,9 @@ function item(overrides: Partial<FileViewerItem> = {}): FileViewerItem {
 
 const ENABLED: NativeViewerCapabilities = { ...NATIVE_VIEWER_CAPABILITIES, nativeDoors: true };
 
-function setNative(plugin: { open: (options: unknown) => Promise<unknown> } | undefined) {
+function setNative(
+  plugin: { open?: (options: unknown) => Promise<unknown>; [key: string]: unknown } | undefined
+) {
   (globalThis as typeof globalThis & { Capacitor?: unknown }).Capacitor = {
     isNativePlatform: () => true,
     Plugins: plugin ? { FileViewer: plugin } : {},
@@ -136,15 +138,9 @@ describe('native viewer doors', () => {
     ).resolves.toBe(false);
   });
 
-  it('does not switch the React viewer for unsupported kinds, credentials or failures', async () => {
+  it('does not switch the React viewer for credentials or failures', async () => {
     const open = vi.fn(async () => ({ opened: true }));
     setNative({ open });
-
-    await expect(
-      openInNativeFileViewer(item({ fileName: 'icon.svg', mimeType: 'image/svg+xml' }), {
-        capabilities: ENABLED,
-      })
-    ).resolves.toBe(false);
 
     expect(absoluteNativeSource('https://user:pass@example.test/a.png')).toBeNull();
     expect(absoluteNativeSource('file:///sdcard/a.png')).toBeNull();
@@ -161,26 +157,79 @@ describe('native viewer doors', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps PDFs with a server page fallback on the React reader', async () => {
+  it('sends every kind including unknown files and chat PDFs to the native door', async () => {
     const open = vi.fn(async () => ({ opened: true }));
     setNative({ open });
+
+    await expect(
+      openInNativeFileViewer(item({ fileName: 'icon.svg', mimeType: 'image/svg+xml' }), {
+        capabilities: ENABLED,
+      })
+    ).resolves.toBe(true);
+    await expect(
+      openInNativeFileViewer(item({ fileName: 'archive.zip', mimeType: 'application/zip' }), {
+        capabilities: ENABLED,
+      })
+    ).resolves.toBe(true);
     const pdf = item({
       fileName: 'broken.pdf',
       mimeType: 'application/pdf',
       resolveUrl: async () => 'https://cdn.example.test/broken.pdf?sig=abc',
       resolvePreviewUrl: (page) => `/api/preview?page=${page}`,
     });
+    await expect(openInNativeFileViewer(pdf, { capabilities: ENABLED })).resolves.toBe(true);
+    expect(open).toHaveBeenCalledTimes(3);
+  });
 
-    await expect(openInNativeFileViewer(pdf, { capabilities: ENABLED })).resolves.toBe(false);
+  it('streams a local blob through begin, append and finish in bounded chunks', async () => {
+    const begin = vi.fn(
+      async (_options: { fileName: string; mimeType: string; byteSize: number }) => ({
+        opened: true,
+        token: 'a'.repeat(32),
+      })
+    );
+    const append = vi.fn(async (_options: { token: string; data: string }) => ({ ok: true }));
+    const finish = vi.fn(async (_options: { token: string; failed?: boolean }) => ({ ok: true }));
+    const open = vi.fn(async (_options: unknown) => ({ opened: true }));
+    const plugin = { open, begin, append, finish };
+    (globalThis as typeof globalThis & { Capacitor?: unknown }).Capacitor = {
+      isNativePlatform: () => true,
+      Plugins: { FileViewer: plugin },
+    };
+    const bytes = new Uint8Array(600 * 1024).fill(7);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({
+        ok: true,
+        body: null,
+        blob: async () => ({
+          size: bytes.byteLength,
+          type: 'application/octet-stream',
+          arrayBuffer: async () => bytes.buffer,
+        }),
+      }))
+    );
+
+    await expect(
+      openInNativeFileViewer(
+        item({
+          fileName: 'voice.wav',
+          mimeType: 'audio/wav',
+          byteSize: bytes.byteLength,
+          resolveUrl: async () => 'blob:https://localhost/big',
+        }),
+        { capabilities: ENABLED }
+      )
+    ).resolves.toBe(true);
     expect(open).not.toHaveBeenCalled();
-
-    const plainPdf = item({
-      fileName: 'plain.pdf',
-      mimeType: 'application/pdf',
-      resolveUrl: async () => 'https://cdn.example.test/plain.pdf?sig=abc',
+    expect(begin).toHaveBeenCalledWith({
+      fileName: 'voice.wav',
+      mimeType: 'audio/wav',
+      byteSize: bytes.byteLength,
     });
-    await expect(openInNativeFileViewer(plainPdf, { capabilities: ENABLED })).resolves.toBe(true);
-    expect(open).toHaveBeenCalledTimes(1);
+    expect(append).toHaveBeenCalledTimes(2);
+    expect(append.mock.calls[0]?.[0]).toMatchObject({ token: 'a'.repeat(32) });
+    expect(finish).toHaveBeenCalledWith({ token: 'a'.repeat(32) });
   });
 
   it('returns false outside the shell or without the plugin', async () => {

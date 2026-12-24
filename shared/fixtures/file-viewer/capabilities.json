@@ -34,7 +34,7 @@
       "nativeKinds": ["TEXT", "ENV", "DOCUMENT"]
     },
     "file": {
-      "door": false,
+      "door": true,
       "nativeKinds": ["UNKNOWN", "DOCUMENT", "APK", "IMAGE"]
     }
   },

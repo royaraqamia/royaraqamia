@@ -46,6 +46,8 @@ import { ViewerPdfThumbnails } from './pdf-thumbnails';
 
 const EMPTY_PAGE_MATCHES: readonly PdfPageMatch[] = [];
 const SEARCH_DEBOUNCE_MS = 120;
+/** Above this size PDF.js fetches only the byte ranges the visible page needs. */
+const LARGE_PDF_BYTES = 8 * 1024 * 1024;
 const ICON_BUTTON =
   'grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 
@@ -103,12 +105,15 @@ function ToolbarButton({ label, pressed, disabled, onClick, children }: ToolbarB
 export function ViewerPdf({
   url,
   name,
+  byteSize = 0,
   resolvePreviewUrl,
   onError,
   onCancel,
 }: {
   url: string;
   name: string;
+  /** The file's size, so huge documents fetch by range instead of eagerly. */
+  byteSize?: number;
   resolvePreviewUrl?: (page: number, rotation?: number) => string | null;
   onError?: () => void;
   onCancel?: () => void;
@@ -136,7 +141,9 @@ export function ViewerPdf({
   const [zoom, setZoom] = useState<PdfZoom>({ mode: 'fit-width' });
   const [rotation, setRotation] = useState(0);
   const [thumbsOpen, setThumbsOpen] = useState(false);
-  const [imageMode, setImageMode] = useState(() => Boolean(resolvePreviewUrl));
+  // Vector rendering is the fast default; server page pictures stay one tap
+  // away and catch any page that PDF.js cannot draw (broken fonts, bad data).
+  const [imageMode, setImageMode] = useState(false);
 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -167,6 +174,13 @@ export function ViewerPdf({
         pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
         task = pdfjs.getDocument({
           url,
+          // malformed embedded subsets (overlapping Arabic glyphs or dropped
+          // narrow glyphs) draw through the built-in glyph path renderer rather
+          // than browser FontFace — the same path Node's preview uses.
+          disableFontFace: true,
+          useSystemFonts: false,
+          standardFontDataUrl: '/pdfjs/standard_fonts/',
+          ...(byteSize > LARGE_PDF_BYTES ? { disableAutoFetch: true, disableStream: true } : {}),
           ...(attempt.password !== undefined ? { password: attempt.password } : {}),
         });
         task.onProgress = (progress: { loaded: number; total: number }) => {
@@ -212,7 +226,7 @@ export function ViewerPdf({
       cancelled = true;
       if (task) void Promise.resolve(task.destroy()).catch(() => {});
     };
-  }, [url, attempt]);
+  }, [url, byteSize, attempt]);
 
   const getPage = useCallback(
     (pageNumber: number): Promise<PDFPageProxy> => {

@@ -146,6 +146,9 @@ function copyAssets(root) {
   if (existsSync(catalogueDir)) {
     cpSync(catalogueDir, path.join(root, 'capacitor-web', 'catalogue'), { recursive: true });
   }
+  const pdfjs = path.join(root, 'public', 'pdfjs');
+  if (existsSync(pdfjs))
+    cpSync(pdfjs, path.join(root, 'capacitor-web', 'pdfjs'), { recursive: true });
   for (const file of ['pdf.worker.min.mjs', 'zxing_reader.wasm']) {
     const source = path.join(root, 'public', file);
     if (existsSync(source)) cpSync(source, path.join(root, 'capacitor-web', file));

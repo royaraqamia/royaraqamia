@@ -35,6 +35,19 @@ export interface NativeViewerOpenOptions {
 
 export interface NativeFileViewerPlugin {
   open(options: NativeViewerOpenOptions): Promise<{ opened?: boolean } | void>;
+  /**
+   * Chunked transfer for local `File`/Blob picks: the native loading screen
+   * opens immediately, the page streams bounded base64 chunks into the same
+   * transient session, and finish publishes it to the viewer. Optional only
+   * for older installed shells.
+   */
+  begin?(options: {
+    fileName: string;
+    mimeType: string;
+    byteSize: number;
+  }): Promise<{ opened?: boolean; token?: string } | void>;
+  append?(options: { token: string; data: string }): Promise<{ ok?: boolean } | void>;
+  finish?(options: { token: string; failed?: boolean }): Promise<{ ok?: boolean } | void>;
 }
 
 export const NATIVE_VIEWER_CAPABILITIES = capabilities as unknown as NativeViewerCapabilities;
@@ -115,6 +128,106 @@ async function blobDataUrl(
  * unsupported kind or missing plugin returns false so the caller keeps the
  * React viewer fallback (ADR-0246).
  */
+/** Bounded slices keep each Capacitor call small and memory flat. */
+const TRANSFER_CHUNK_BYTES = 512 * 1024;
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let offset = 0; offset < bytes.length; offset += 8_192) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8_192));
+  }
+  return btoa(binary);
+}
+
+/**
+ * Streams a blob's bytes into the native viewer's transient session. Returns
+ * `opened` once the viewer owns the transfer (even if a later chunk fails, the
+ * viewer shows the native error rather than a second React viewer opening
+ * underneath it), or `unsupported` when the shell lacks the chunk methods so
+ * the caller can keep the legacy data-URL path.
+ */
+async function openChunked(
+  plugin: NativeFileViewerPlugin,
+  item: FileViewerItem,
+  resolvedUrl: string,
+  byteSize: number,
+  caps: NativeViewerCapabilities
+): Promise<'opened' | 'unsupported' | 'failed'> {
+  if (
+    typeof plugin.begin !== 'function' ||
+    typeof plugin.append !== 'function' ||
+    typeof plugin.finish !== 'function'
+  ) {
+    return 'unsupported';
+  }
+  if (Number.isFinite(byteSize) && byteSize > caps.limits.urlBytes) return 'failed';
+  let begun: { opened?: boolean; token?: string } | void;
+  try {
+    begun = await plugin.begin({
+      fileName: item.fileName,
+      mimeType: item.mimeType,
+      byteSize,
+    });
+  } catch {
+    return 'unsupported';
+  }
+  const token =
+    begun && typeof begun === 'object' && typeof begun.token === 'string' ? begun.token : null;
+  if (!token) return 'unsupported';
+
+  const append = plugin.append.bind(plugin);
+  const finish = plugin.finish.bind(plugin);
+  try {
+    const response = await fetch(resolvedUrl);
+    if (!response.ok) throw new Error('blob read failed');
+    const body = response.body as
+      | { getReader?: () => { read: () => Promise<{ done: boolean; value?: Uint8Array }> } }
+      | null
+      | undefined;
+    if (body && typeof body.getReader === 'function') {
+      const reader = body.getReader();
+      let carry = new Uint8Array(0);
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value || value.byteLength === 0) continue;
+        const merged = new Uint8Array(carry.length + value.byteLength);
+        merged.set(carry, 0);
+        merged.set(value, carry.length);
+        let offset = 0;
+        while (merged.byteLength - offset >= TRANSFER_CHUNK_BYTES) {
+          await append({
+            token,
+            data: bytesToBase64(merged.subarray(offset, offset + TRANSFER_CHUNK_BYTES)),
+          });
+          offset += TRANSFER_CHUNK_BYTES;
+        }
+        carry = merged.slice(offset);
+      }
+      if (carry.byteLength > 0) await append({ token, data: bytesToBase64(carry) });
+    } else {
+      const blob = await response.blob();
+      if (blob.size > caps.limits.urlBytes) throw new Error('too large');
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      for (let offset = 0; offset < bytes.byteLength; offset += TRANSFER_CHUNK_BYTES) {
+        await append({
+          token,
+          data: bytesToBase64(bytes.subarray(offset, offset + TRANSFER_CHUNK_BYTES)),
+        });
+      }
+    }
+    await finish({ token });
+    return 'opened';
+  } catch {
+    try {
+      await finish({ token, failed: true });
+    } catch {
+      // The viewer's pending-wait timeout still lands on the same error state.
+    }
+    return 'opened';
+  }
+}
+
 export async function openInNativeFileViewer(
   item: FileViewerItem,
   options: { capabilities?: NativeViewerCapabilities } = {}
@@ -127,10 +240,6 @@ export async function openInNativeFileViewer(
 
   const kind = fileViewerKind(item.mimeType, item.fileName);
   if (!canUseNativeViewer(kind, caps)) return false;
-  // A chat/generated PDF with a server page fallback keeps the React PDF.js
-  // reader inside the shell: PDFium draws broken font subsets literally, while
-  // that reader can switch to the server-rendered page pictures.
-  if (kind === 'pdf' && item.resolvePreviewUrl) return false;
 
   let resolved: string | null;
   try {
@@ -143,8 +252,26 @@ export async function openInNativeFileViewer(
   const byteSize = Number.isFinite(item.byteSize) ? Math.max(0, item.byteSize) : 0;
   let source: NativeViewerSource | null;
   if (resolved.startsWith('blob:')) {
+    if (!nativeFileViewerDoorsEnabled(caps)) return false;
+    const chunked = await openChunked(plugin, item, resolved, byteSize, caps);
+    if (chunked === 'opened') return true;
+    if (chunked === 'failed') return false;
     const data = await blobDataUrl(resolved, item.mimeType, caps);
     source = data ? { type: 'data', value: data } : null;
+  } else if (resolved.startsWith('data:')) {
+    // A locally generated data URL is usually small; stream it in chunks when
+    // it has grown past the single-call data ceiling.
+    if (
+      resolved.length > caps.limits.dataUrlChars &&
+      typeof plugin.begin === 'function' &&
+      typeof plugin.append === 'function' &&
+      typeof plugin.finish === 'function'
+    ) {
+      const chunked = await openChunked(plugin, item, resolved, byteSize, caps);
+      if (chunked === 'opened') return true;
+      if (chunked === 'failed') return false;
+    }
+    source = nativeViewerSource(resolved, byteSize, caps);
   } else {
     source = nativeViewerSource(resolved, byteSize, caps);
   }

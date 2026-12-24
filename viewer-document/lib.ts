@@ -98,6 +98,8 @@ export const DOCUMENT_TEXT = {
     diagramLoading: 'جاري رسم المخطط…',
     diagramError: 'تعذّر رسم المخطط؛ يظهر المصدر.',
     mathError: 'صيغة رياضية غير صالحة',
+    pdfError: 'تعذّر عرض مستند PDF.',
+    pdfLabel: 'عارض PDF',
   },
   en: {
     rendered: 'Rendered',
@@ -120,6 +122,8 @@ export const DOCUMENT_TEXT = {
     diagramLoading: 'Drawing diagram…',
     diagramError: 'Couldn’t draw the diagram; showing its source.',
     mathError: 'Invalid math expression',
+    pdfError: 'This PDF couldn’t be displayed.',
+    pdfLabel: 'PDF viewer',
   },
 } as const;
 

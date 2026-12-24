@@ -1,6 +1,6 @@
 {
-  "files": 740,
-  "rawBytes": 17162777,
-  "gzipBytes": 5104827,
-  "why": "The ceiling npm run check:native-budget enforces. Measured in CI for the single-shell app (ADR-0287); raised by 983 raw / 383 gzip for the #2609 boot payload. Local symlinked node_modules can emit a different chunk layout, so the CI number is the ceiling."
+  "files": 756,
+  "rawBytes": 17960823,
+  "gzipBytes": 5653677,
+  "why": "The ceiling npm run check:native-budget enforces. Measured in CI for the single-shell app (ADR-0287); raised by 16 files / 798,046 raw / 548,850 gzip for the bundled PDF.js standard-font data (ADR-0304). Local symlinked node_modules can emit a different chunk layout, so the CI number is the ceiling."
 }

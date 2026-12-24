@@ -11,6 +11,7 @@ enum class DocumentMode {
     SVG,
     MARKDOWN,
     OFFICE,
+    PDF,
 }
 
 data class DocumentSchemeColors(
@@ -127,7 +128,7 @@ object DocumentViewerContract {
         val rawUri = intent.getStringExtra(EXTRA_URI)?.trim().orEmpty()
         if (!isContentUri(rawUri)) return null
         val kind = intent.getStringExtra(EXTRA_KIND)?.trim()?.uppercase(Locale.US).orEmpty()
-        if (kind != "DOCUMENT" && kind != "OFFICE") return null
+        if (kind != "DOCUMENT" && kind != "OFFICE" && kind != "PDF") return null
         val colors = DocumentSchemeColors.fromIntArray(intent.getIntArrayExtra(EXTRA_COLORS)) ?: return null
         val name = sanitizeDisplayName(intent.getStringExtra(EXTRA_NAME))
         val mime = normalizeMime(intent.getStringExtra(EXTRA_MIME))
@@ -175,6 +176,7 @@ object DocumentViewerContract {
         val extension =
             displayName.substringAfterLast('.', "").lowercase(Locale.US)
         return when {
+            kind == "PDF" || extension == "pdf" || mime == "application/pdf" -> DocumentMode.PDF
             extension == "md" || extension == "markdown" || mime == "text/markdown" -> DocumentMode.MARKDOWN
             extension == "svg" || mime == "image/svg+xml" -> DocumentMode.SVG
             extension in OFFICE_EXTENSIONS || mime in OFFICE_MIMES -> DocumentMode.OFFICE
@@ -194,7 +196,7 @@ object DocumentViewerContract {
                 val query = if (webMode) "?web=1" else ""
                 "$base/raw/document$query"
             }
-            DocumentMode.MARKDOWN, DocumentMode.OFFICE -> {
+            DocumentMode.MARKDOWN, DocumentMode.OFFICE, DocumentMode.PDF -> {
                 val query =
                     "mode=${request.mode.name.lowercase(Locale.US)}" +
                         "&lang=${if (request.english) "en" else "ar"}" +
@@ -229,16 +231,20 @@ sealed interface DocumentRange {
 /** Pure HTTP, CSP, MIME and URL rules the streamer and tests share. */
 object DocumentSecurity {
     const val MAX_DOCUMENT_BYTES = 16 * 1024 * 1024
+    const val MAX_PDF_BYTES = 32 * 1024 * 1024
     const val MIN_WEBVIEW_MAJOR = 111
+
+    fun maxDocumentBytes(mode: DocumentMode): Long =
+        if (mode == DocumentMode.PDF) MAX_PDF_BYTES.toLong() else MAX_DOCUMENT_BYTES.toLong()
 
     const val CSP_SAFE_DOCUMENT =
         "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
             "font-src 'self' data:; media-src 'self' data:; base-uri 'none'; form-action 'none'; " +
             "frame-src 'none'; object-src 'none'"
     const val CSP_RENDERER =
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; " +
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
             "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; " +
-            "media-src 'self' data: blob:; base-uri 'none'; form-action 'none'; " +
+            "media-src 'self' data: blob:; worker-src 'self'; base-uri 'none'; form-action 'none'; " +
             "frame-src 'none'; object-src 'none'"
     const val CSP_WEB =
         "default-src 'self' https: http: data: blob:; script-src 'self' https: http: " +

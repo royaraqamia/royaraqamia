@@ -328,6 +328,32 @@ export async function getChatAttachmentUrl(
  * signed storage URL as the media route, signed with an attachment disposition
  * and its display name so no webview or browser needs to render it.
  */
+/**
+ * A draft attachment's signed URL. The bytes already sit in the bucket under
+ * `{conversationId}/...` from the moment a pick starts uploading (#2419), but
+ * no message row exists yet to name it. The same membership-checked generated
+ * media route signs the path (it pins the path to its conversation), so the
+ * restored composer tile can open the native/viewer door before the send.
+ */
+export async function getChatStoredFileUrl(
+  storagePath: string,
+  fileName?: string
+): Promise<string | null> {
+  const conversationId = storagePath.split('/')[0];
+  if (!conversationId || !storagePath.startsWith(`${conversationId}/`)) return null;
+  const query = new URLSearchParams({
+    conversationId,
+    path: storagePath,
+    download: '1',
+  });
+  if (fileName) query.set('name', fileName);
+  const result = await request<{ success: boolean; url?: string }>(
+    `/api/chats/media?${query.toString()}`,
+    { cache: 'no-store' }
+  );
+  return result.url ?? null;
+}
+
 export async function getChatMediaDownloadUrl(media: ChatMedia): Promise<string | null> {
   const location = chatMediaLocation(media.url);
   if (!location.conversationId || !location.path) return null;
