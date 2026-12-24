@@ -5,6 +5,7 @@ const api = vi.hoisted(() => ({
   getTelegramLink: vi.fn(),
   startTelegramLink: vi.fn(),
   unlinkTelegram: vi.fn(),
+  setTelegramDelivery: vi.fn(),
 }));
 
 vi.mock('@/frontend/api/telegram-link', () => api);
@@ -26,6 +27,7 @@ beforeEach(() => {
   api.getTelegramLink.mockReset();
   api.startTelegramLink.mockReset();
   api.unlinkTelegram.mockReset();
+  api.setTelegramDelivery.mockReset();
   window.open = vi.fn();
 });
 
@@ -73,5 +75,45 @@ describe('TelegramLinkRow', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       TELEGRAM_LINK_COPY.telegramLoadError
     );
+  });
+});
+
+describe('TelegramLinkRow delivery preference', () => {
+  it('shows the linked delivery switch and updates it', async () => {
+    api.getTelegramLink.mockResolvedValue({
+      state: 'linked',
+      username: 'member',
+      linkedAt: '2026-12-23T12:00:00.000Z',
+      deliverReminders: true,
+    });
+    api.setTelegramDelivery.mockResolvedValue({
+      state: 'linked',
+      username: 'member',
+      linkedAt: '2026-12-23T12:00:00.000Z',
+      deliverReminders: false,
+    });
+    render(<TelegramLinkRow signedIn />);
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2));
+    const switches = screen.getAllByRole('switch');
+    expect(switches[0]).toBeChecked();
+    expect(switches[1]).toBeChecked();
+
+    fireEvent.click(switches[1]!);
+    await waitFor(() => expect(api.setTelegramDelivery).toHaveBeenCalledWith(false));
+    await waitFor(() => expect(screen.getAllByRole('switch')[1]).not.toBeChecked());
+  });
+
+  it('shows the delivery error when the update fails', async () => {
+    api.getTelegramLink.mockResolvedValue({
+      state: 'linked',
+      username: 'member',
+      linkedAt: '2026-12-23T12:00:00.000Z',
+      deliverReminders: true,
+    });
+    api.setTelegramDelivery.mockRejectedValue(new Error(TELEGRAM_LINK_COPY.deliveryError));
+    render(<TelegramLinkRow signedIn />);
+    await waitFor(() => expect(screen.getAllByRole('switch')).toHaveLength(2));
+    fireEvent.click(screen.getAllByRole('switch')[1]!);
+    expect(await screen.findByRole('alert')).toHaveTextContent(TELEGRAM_LINK_COPY.deliveryError);
   });
 });

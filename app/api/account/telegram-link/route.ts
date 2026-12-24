@@ -2,6 +2,7 @@ import {
   getTelegramLink,
   startTelegramLink,
   unlinkTelegram,
+  updateTelegramDelivery,
 } from '@/backend/controllers/account-telegram';
 import { defineRoute } from '@/backend/transport/route';
 
@@ -24,5 +25,14 @@ export const DELETE = defineRoute(
   { who: 'member', limiter: 'none', body: 'none', telemetry: 'none' },
   {
     handler: async ({ identity, request }) => unlinkTelegram(identity, request.headers),
+  }
+);
+
+/** `PATCH /api/account/telegram-link`: toggle reminder/scheduled delivery to Telegram. */
+export const PATCH = defineRoute(
+  { who: 'member', limiter: 'none', body: 'json', telemetry: 'none' },
+  {
+    handler: async ({ identity, body, request }) =>
+      updateTelegramDelivery(identity, (body ?? {}) as Record<string, unknown>, request.headers),
   }
 );

@@ -34,7 +34,12 @@ function newCode(): string {
 export interface TelegramLinkDeps {
   repo: Pick<
     TelegramRepository,
-    'findLinkByUser' | 'pendingCodeExpiry' | 'replaceCode' | 'redeemCode' | 'deleteLink'
+    | 'findLinkByUser'
+    | 'pendingCodeExpiry'
+    | 'replaceCode'
+    | 'redeemCode'
+    | 'setDeliverReminders'
+    | 'deleteLink'
   >;
   /** The product bot's username (without `@`); absent disables linking. */
   botUsername?: string;
@@ -61,6 +66,7 @@ export class TelegramLinkService {
         state: 'linked',
         username: link.username,
         linkedAt: link.linkedAt,
+        deliverReminders: link.deliverReminders,
       };
     }
     const expiry = await this.deps.repo.pendingCodeExpiry(userId, this.now().toISOString());
@@ -96,6 +102,15 @@ export class TelegramLinkService {
   async unlink(userId: string): Promise<TelegramLinkStatus> {
     await this.deps.repo.deleteLink(userId);
     return { state: 'off' };
+  }
+
+  /** Turns reminder and scheduled-result delivery on or off for a linked chat. */
+  async setDelivery(userId: string, deliverReminders: boolean): Promise<TelegramLinkStatus> {
+    const updated = await this.deps.repo.setDeliverReminders(userId, deliverReminders);
+    if (!updated) {
+      throw new TelegramLinkError(409, 'not_linked', TELEGRAM_LINK_SERVER_COPY.notLinked);
+    }
+    return this.status(userId);
   }
 
   async redeem(

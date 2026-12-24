@@ -25,6 +25,9 @@ export const TELEGRAM_LINK_COPY = {
   telegramLoadError: 'تعذّر تحميل حالة الربط.',
   telegramNotConfigured: 'ربط تيليجرام غير متاح حالياً.',
   cancel: 'إلغاء',
+  deliverReminders: 'إرسال التذكيرات والنتائج إلى تيليجرام',
+  deliveryError: 'تعذّر حفظ إشعارات تيليجرام. حاول مرة أخرى.',
+  notLinked: 'لا يوجد ربط تيليجرام نشط.',
 } as const;
 
 export type TelegramLinkCopyStrings = typeof TELEGRAM_LINK_COPY;

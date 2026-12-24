@@ -3,7 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Send } from 'lucide-react';
 
-import { getTelegramLink, startTelegramLink, unlinkTelegram } from '@/frontend/api/telegram-link';
+import {
+  getTelegramLink,
+  setTelegramDelivery,
+  startTelegramLink,
+  unlinkTelegram,
+} from '@/frontend/api/telegram-link';
 import { cn } from '@/frontend/shared/cn';
 import { Switch } from '@/frontend/ui/primitives/switch';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -73,6 +78,20 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
     } catch (error) {
       setFailed(
         error instanceof Error && error.message ? error.message : TELEGRAM_LINK_COPY.telegramError
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateDelivery(next: boolean) {
+    setBusy(true);
+    setFailed(null);
+    try {
+      setStatus(await setTelegramDelivery(next));
+    } catch (error) {
+      setFailed(
+        error instanceof Error && error.message ? error.message : TELEGRAM_LINK_COPY.deliveryError
       );
     } finally {
       setBusy(false);
@@ -153,6 +172,18 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
             >
               {TELEGRAM_LINK_COPY.telegramRegenerate}
             </button>
+          </span>
+        )}
+
+        {status?.state === 'linked' && (
+          <span className="flex w-full items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
+            <span>{TELEGRAM_LINK_COPY.deliverReminders}</span>
+            <Switch
+              checked={status.deliverReminders !== false}
+              label={TELEGRAM_LINK_COPY.deliverReminders}
+              onChange={(next) => void updateDelivery(next)}
+              disabled={busy}
+            />
           </span>
         )}
 
