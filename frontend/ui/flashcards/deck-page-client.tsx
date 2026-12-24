@@ -15,6 +15,7 @@ import {
 import { stripMarkdown } from '@/shared/reading-time';
 import { FlashcardStoreRejected } from '@/frontend/api/flashcards/local-store';
 import { useFlashcards } from '@/frontend/state/flashcards/use-flashcards';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { Button } from '@/frontend/ui/primitives/button';
@@ -31,6 +32,12 @@ import { FabButton } from '@/frontend/ui/shared/fab-button';
 import { tolerateChunkFailure } from '@/frontend/ui/shared/lazy-chunk';
 import { SyncStatusPill } from '@/frontend/ui/shared/sync-status-pill';
 import { clozePrompt } from './cloze';
+import {
+  flashcardsCardEditScope,
+  flashcardsDeckEditScope,
+  flashcardsDeckPageScope,
+  flashcardsShareScope,
+} from './flashcards-screen-scope';
 import { ImportReport, takeImportReport } from './import-report';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 
@@ -137,6 +144,10 @@ export function DeckPageClient({ deckId }: { deckId: string }) {
   const [shareOpen, setShareOpen] = useState(false);
   const [importReport, setImportReport] = useState<FlashcardImportReport | null>(null);
   const fabRef = useRef<HTMLButtonElement | null>(null);
+  useScreenScope(flashcardsDeckPageScope(deckId));
+  useScreenScope(flashcardsDeckEditScope(deckDialogOpen, deck?.id ?? null));
+  useScreenScope(flashcardsCardEditScope(cardDialog.open, cardDialog.card?.id ?? null));
+  useScreenScope(flashcardsShareScope(shareOpen, deck?.id ?? null));
 
   // An import lands on the deck it created, with the report it wrote carried
   // across the one navigation. The ref keeps Strict Mode's second effect run

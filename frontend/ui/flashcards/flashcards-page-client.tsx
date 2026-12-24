@@ -9,6 +9,7 @@ import { APKG_MAX_BYTES } from '@/shared/contracts/flashcards-constants';
 import { importFlashcards } from '@/frontend/api/flashcards';
 import { uuidv7 } from '@/frontend/shared/local-store/uuid';
 import { useFlashcards } from '@/frontend/state/flashcards/use-flashcards';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { showActionError } from '@/frontend/ui/plans/show-plan-error';
 import { whenGuardDropped } from '@/frontend/ui/primitives/overlay-back';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
@@ -16,6 +17,7 @@ import { FabButton } from '@/frontend/ui/shared/fab-button';
 import { SyncStatusPill } from '@/frontend/ui/shared/sync-status-pill';
 import { DeckDialog } from './deck-dialog';
 import { DeckList, type DeckCounts } from './deck-list';
+import { flashcardsNewDeckScope, flashcardsScreenScope } from './flashcards-screen-scope';
 import { rememberImportReport } from './import-report';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 
@@ -65,6 +67,8 @@ export function FlashcardsPageClient() {
   const fabRef = useRef<HTMLButtonElement | null>(null);
   /** The deck the composer just wrote, opened once the sheet's guard is gone. */
   const createdDeckId = useRef<string | null>(null);
+  useScreenScope(flashcardsScreenScope());
+  useScreenScope(flashcardsNewDeckScope(deckDialogOpen));
 
   // The deck list's badges: what is due and what has never been graded. A card
   // in learning is neither, which is why the two reads are separate.

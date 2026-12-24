@@ -7,7 +7,9 @@ import { fileViewerTextFits } from '@/shared/contracts/file-viewer';
 import { decideCodingStep, getCodingTask, type CodingTaskWithUsage } from '@/frontend/api/coding';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { ViewerTextLink } from '@/frontend/ui/viewer/viewer-launcher';
+import { codingTaskScope } from './coding-screen-scope';
 import {
   CODING_FAILURE_LABELS,
   CODING_MODE_LABELS,
@@ -33,6 +35,7 @@ const POLL_MS = 5_000;
  */
 export function CodingTaskDetail({ taskId }: { taskId: string }) {
   const { identity } = useLocalIdentity();
+  useScreenScope(codingTaskScope(taskId));
   const taskRead = useCachedRead<CodingTaskWithUsage>({
     identity,
     key: `coding:task:${taskId}`,

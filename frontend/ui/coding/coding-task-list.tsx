@@ -5,7 +5,9 @@ import { useCallback, useState } from 'react';
 import { deleteCodingTask, getCodingTasks, type CodingTaskWithUsage } from '@/frontend/api/coding';
 import { useCachedRead } from '@/frontend/state/cached-read';
 import { useLocalIdentity } from '@/frontend/state/use-local-identity';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { formatCodingDate, isCodingTaskActive, CODING_MODE_LABELS } from './coding-labels';
+import { codingTasksScope } from './coding-screen-scope';
 import { CodingStatusLabel } from './coding-status-label';
 
 interface TaskPage {
@@ -28,6 +30,7 @@ const EMPTY_PAGE: TaskPage = { tasks: [], nextCursor: null };
  */
 export function CodingTaskList() {
   const { identity } = useLocalIdentity();
+  useScreenScope(codingTasksScope());
   const tasks = useCachedRead<TaskPage>({
     identity,
     key: 'coding:tasks',

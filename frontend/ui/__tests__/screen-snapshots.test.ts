@@ -6,11 +6,21 @@ import type { ScreenContext } from '@/shared/contracts/screen-context';
 import { resolveScreen } from '@/shared/contracts/screens';
 import { athkarScreenScope } from '@/frontend/ui/athkar/athkar-screen-scope';
 import { accountScreenScope } from '@/frontend/ui/account/account-screen-scope';
+import { calculatorScreenScope } from '@/frontend/ui/calculator/calculator-screen-scope';
+import { codingTaskScope, codingTasksScope } from '@/frontend/ui/coding/coding-screen-scope';
 import {
   communityComposerScope,
   communityFeedScope,
   communityPostScope,
 } from '@/frontend/ui/community/community-screen-scope';
+import { consultationBookingScope } from '@/frontend/ui/consultation/consultation-screen-scope';
+import {
+  flashcardsCardEditScope,
+  flashcardsDeckPageScope,
+  flashcardsReviewScope,
+  flashcardsScreenScope,
+  flashcardsSharedScope,
+} from '@/frontend/ui/flashcards/flashcards-screen-scope';
 import {
   habitflowHabitScope,
   habitflowScreenScope,
@@ -20,6 +30,7 @@ import {
   linksnapUnlockScope,
 } from '@/frontend/ui/linksnap/linksnap-screen-scope';
 import { newsScreenScope } from '@/frontend/ui/news/news-screen-scope';
+import { notificationsScreenScope } from '@/frontend/ui/notifications/notifications-screen-scope';
 import { notesEditorScope, notesScreenScope } from '@/frontend/ui/notes/notes-screen-scope';
 import {
   quranScreenScope,
@@ -178,6 +189,78 @@ const APPS: readonly AppFixture[] = [
     scopes: [accountScope('/account')],
     expect: { focus: null, fields: {}, overlays: [] },
   },
+  {
+    app: 'notifications',
+    route: '/notifications',
+    screenId: 'notifications',
+    title: 'الإشعارات',
+    scopes: [notificationsScreenScope()],
+    expect: { tab: null, focus: null, fields: {}, overlays: [] },
+  },
+  {
+    app: 'calculator',
+    route: '/calculator',
+    screenId: 'calculator',
+    title: 'الحاسبة',
+    scopes: [calculatorScreenScope({ expression: '12×3', scientific: true }, { result: '36' })],
+    expect: { tab: 'scientific', fields: { expression: '12×3', result: '36' } },
+  },
+  {
+    app: 'flashcards',
+    route: '/cards',
+    screenId: 'flashcards',
+    title: 'بطاقات الاستذكار',
+    scopes: [flashcardsScreenScope()],
+    expect: { focus: null, fields: {}, overlays: [] },
+  },
+  {
+    app: 'flashcards-deck',
+    route: '/cards/deck-1',
+    screenId: 'flashcards-deck',
+    title: 'مجموعة',
+    scopes: [flashcardsDeckPageScope('deck-1')],
+    expect: { focus: { kind: 'deck', id: 'deck-1' }, fields: {} },
+  },
+  {
+    app: 'flashcards-review',
+    route: '/cards/deck-1/review',
+    screenId: 'flashcards-review',
+    title: 'مراجعة بطاقات',
+    scopes: [flashcardsReviewScope('card-1')],
+    expect: { focus: { kind: 'card', id: 'card-1' }, fields: {} },
+  },
+  {
+    app: 'flashcards-shared',
+    route: '/cards/shared/abc123',
+    screenId: 'flashcards-shared',
+    title: 'مجموعة مشتركة',
+    scopes: [flashcardsSharedScope()],
+    expect: { focus: null, fields: {}, overlays: [] },
+  },
+  {
+    app: 'consultation',
+    route: '/consultation/book',
+    screenId: 'consultation',
+    title: 'حجز استشارة',
+    scopes: [consultationBookingScope('slots', 'pkg-1')],
+    expect: { tab: 'slots', focus: { kind: 'package', id: 'pkg-1' }, fields: {} },
+  },
+  {
+    app: 'coding',
+    route: '/coding',
+    screenId: 'coding',
+    title: 'مهام البرمجة',
+    scopes: [codingTasksScope()],
+    expect: { focus: null, fields: {}, overlays: [] },
+  },
+  {
+    app: 'coding-task',
+    route: '/coding/task-1',
+    screenId: 'coding',
+    title: 'تفاصيل المهمة',
+    scopes: [codingTaskScope('task-1')],
+    expect: { focus: { kind: 'task', id: 'task-1' }, fields: {} },
+  },
 ];
 
 /** The route provider's half of the snapshot, for one fixture. */
@@ -192,7 +275,7 @@ function baseOf(fixture: AppFixture): ScreenBase {
   };
 }
 
-describe('the nine app roots', () => {
+describe('the app roots', () => {
   for (const fixture of APPS) {
     it(`${fixture.app} answers with its screen id and title`, () => {
       const snapshot = composeScreenContext(baseOf(fixture), fixture.scopes);
@@ -300,5 +383,36 @@ describe('the records a surface puts in hand', () => {
 
   it('registers nothing while the composer is closed', () => {
     expect(communityComposerScope(false, 'مسودَّة')).toBeNull();
+  });
+
+  it('names the open card dialog without its unsent draft', () => {
+    const snapshot = composeScreenContext(
+      baseOf(APPS.find(({ app }) => app === 'flashcards-deck') as AppFixture),
+      [flashcardsDeckPageScope('deck-1'), flashcardsCardEditScope(true, 'card-1') as ScreenScope]
+    );
+
+    expect(snapshot.overlays).toEqual([{ id: 'flashcards-deck.card-edit', kind: 'dialog' }]);
+    expect(snapshot.focus).toEqual({ kind: 'card', id: 'card-1' });
+    expect(snapshot.fields).toEqual({});
+  });
+
+  it('keeps the deck in hand when a new card dialog has no card yet', () => {
+    const snapshot = composeScreenContext(
+      baseOf(APPS.find(({ app }) => app === 'flashcards-deck') as AppFixture),
+      [flashcardsDeckPageScope('deck-1'), flashcardsCardEditScope(true, null) as ScreenScope]
+    );
+
+    expect(snapshot.overlays).toEqual([{ id: 'flashcards-deck.card-edit', kind: 'dialog' }]);
+    expect(snapshot.focus).toEqual({ kind: 'deck', id: 'deck-1' });
+  });
+
+  it('publishes the calculator expression and result, and nothing from a credential', () => {
+    const snapshot = composeScreenContext(
+      baseOf(APPS.find(({ app }) => app === 'calculator') as AppFixture),
+      [calculatorScreenScope({ expression: '12×3', scientific: true }, { result: '36' })]
+    );
+
+    expect(snapshot.fields).toEqual({ expression: '12×3', result: '36' });
+    expect(snapshot.text).toBe('');
   });
 });
