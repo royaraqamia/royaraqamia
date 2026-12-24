@@ -88,11 +88,51 @@ const UPLOADED = {
   byteSize: 3,
 };
 
+/**
+ * A synchronous channel per test: a clear announced by one test must never
+ * land in the next one's draft after its remote read has already restored it.
+ */
+const channels: TestBroadcastChannel[] = [];
+const realBroadcastChannel = globalThis.BroadcastChannel;
+class TestBroadcastChannel {
+  readonly name: string;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+
+  constructor(name: string) {
+    this.name = name;
+    channels.push(this);
+  }
+
+  postMessage(data: unknown) {
+    for (const peer of [...channels]) {
+      if (peer !== this && peer.name === this.name) {
+        peer.onmessage?.(new MessageEvent('message', { data }));
+      }
+    }
+  }
+
+  close() {
+    const at = channels.indexOf(this);
+    if (at >= 0) channels.splice(at, 1);
+  }
+}
+
 afterEach(() => {
   Object.defineProperty(navigator, 'onLine', { configurable: true, value: true });
+  Object.defineProperty(globalThis, 'BroadcastChannel', {
+    value: realBroadcastChannel,
+    configurable: true,
+    writable: true,
+  });
 });
 
 beforeEach(() => {
+  channels.length = 0;
+  Object.defineProperty(globalThis, 'BroadcastChannel', {
+    value: TestBroadcastChannel,
+    configurable: true,
+    writable: true,
+  });
   // The draft hook opens its device store before it reads the server's row.
   Object.defineProperty(globalThis, 'indexedDB', {
     value: new IDBFactory(),
@@ -261,7 +301,7 @@ describe('AssistantDraftView composer', () => {
     await waitFor(() =>
       expect(screen.getByRole('textbox', { name: 'اكتب سؤالك...' })).toHaveTextContent('كيف حالك؟')
     );
-    fireEvent.click(screen.getByRole('button', { name: 'إرسال السؤال' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'إرسال السؤال' }));
 
     expect(await screen.findByText('كيف حالك؟')).toBeInTheDocument();
     expect(api.startChatAgentTurn).not.toHaveBeenCalled();
