@@ -26,3 +26,12 @@ export async function unlinkTelegram(): Promise<TelegramLinkStatus> {
   });
   return response.status;
 }
+
+export async function setTelegramDelivery(deliverReminders: boolean): Promise<TelegramLinkStatus> {
+  const response = await request<TelegramLinkResponse>('/api/account/telegram-link', {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ deliverReminders }),
+  });
+  return response.status;
+}

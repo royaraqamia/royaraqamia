@@ -10,21 +10,23 @@
  * A `{name}` is a placeholder the caller substitutes, not a format string.
  */
 export const TELEGRAM_LINK_COPY = {
-  telegramTitle: 'ربط تيليجرام',
+  telegramTitle: 'ربط Telegram',
   telegramOff: 'غير مرتبط',
-  telegramPending: 'بانتظار التأكيد في تيليجرام — ينتهي الرابط بعد {minutes} دقيقة',
+  telegramPending: 'بانتظار التأكيد في Telegram — ينتهي الرابط بعد {minutes} دقيقة',
   telegramPendingExpired: 'انتهت صلاحية الرابط. أعد المحاولة.',
-  telegramOpen: 'افتح تيليجرام',
+  telegramOpen: 'افتح Telegram',
   telegramRegenerate: 'تجديد الرابط',
   telegramLinked: 'مرتبط بـ {handle}',
-  telegramLinkedNoHandle: 'مرتبط بحساب تيليجرام',
   telegramDisconnect: 'قطع الربط',
-  telegramDisconnectTitle: 'قطع ربط تيليجرام',
-  telegramDisconnectMessage: 'لن تصلك رسائل تيليجرام بعد الآن. هل تريد قطع الربط؟',
+  telegramDisconnectTitle: 'قطع ربط Telegram',
+  telegramDisconnectMessage: 'لن تصلك رسائل Telegram بعد الآن. هل تريد قطع الربط؟',
   telegramError: 'تعذّر حفظ حالة الربط. حاول مرة أخرى.',
   telegramLoadError: 'تعذّر تحميل حالة الربط.',
-  telegramNotConfigured: 'ربط تيليجرام غير متاح حالياً.',
+  telegramNotConfigured: 'ربط Telegram غير متاح حالياً.',
   cancel: 'إلغاء',
+  deliverReminders: 'إرسال التذكيرات والنتائج إلى Telegram',
+  deliveryError: 'تعذّر حفظ إشعارات Telegram. حاول مرة أخرى.',
+  notLinked: 'لا يوجد ربط Telegram نشط.',
 } as const;
 
 export type TelegramLinkCopyStrings = typeof TELEGRAM_LINK_COPY;
