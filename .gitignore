@@ -90,6 +90,9 @@ public/zxing_reader.wasm
 # Copied out of pdfjs-dist by scripts/copy-pdf-worker.mjs: the CSP only loads
 # workers from our own origin, and the installed version owns the bytes.
 public/pdf.worker.min.mjs
+# Copied from pdfjs-dist's standard_fonts so the path-glyph PDF renderer can
+# resolve the built-in fonts without a CDN (issue Web viewer performance).
+/public/pdfjs/
 
 # Sentry Config File
 .env.sentry-build-plugin

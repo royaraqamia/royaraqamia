@@ -148,6 +148,8 @@
     <string name="viewer_pdf_search_result_item">Page %1$s: %2$s</string>
     <string name="viewer_pdf_searching">Searching…</string>
     <string name="viewer_pdf_outline_item">%1$s — page %2$s</string>
+    <string name="viewer_pdf_fallback">Open in document viewer</string>
+    <string name="viewer_pdf_page_failed">This page couldn’t be displayed</string>
     <string name="viewer_document_preview_hint">Opens in the isolated document host with safe mode by default.</string>
     <string name="viewer_document_open">Open preview</string>
     <string name="viewer_document_failed">Couldn’t open the document viewer.</string>

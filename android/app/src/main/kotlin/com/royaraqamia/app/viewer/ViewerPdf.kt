@@ -420,6 +420,7 @@ fun ViewerPdfPage(
     onRetry: () -> Unit,
     chromeVisible: Boolean = true,
     onToggleChrome: () -> Unit = {},
+    onFallback: (() -> Unit)? = null,
 ) {
     if (file.loadError != null) {
         FileLoadError(file = file, onRetry = onRetry)
@@ -431,11 +432,21 @@ fun ViewerPdfPage(
     var session by remember(file.uri) { mutableStateOf<PdfDocumentSession?>(null) }
     var loading by remember(file.uri) { mutableStateOf(true) }
     var failed by remember(file.uri) { mutableStateOf(false) }
+    var pageFallback by remember(file.uri) { mutableStateOf(false) }
     var passwordRequired by remember(file.uri) { mutableStateOf(false) }
     var passwordWrong by remember(file.uri) { mutableStateOf(false) }
     var password by remember(file.uri) { mutableStateOf("") }
     var submittedPassword by remember(file.uri) { mutableStateOf<String?>(null) }
     var openAttempt by remember(file.uri) { mutableStateOf(0) }
+
+    // A failed PDFium open or page hands the file to the isolated offline
+    // PDF.js renderer automatically; the button below stays as a second path.
+    LaunchedEffect(failed, pageFallback) {
+        if ((failed || pageFallback) && onFallback != null) {
+            delay(250)
+            onFallback()
+        }
+    }
 
     LaunchedEffect(file.uri, submittedPassword, openAttempt) {
         loading = true
@@ -503,6 +514,12 @@ fun ViewerPdfPage(
                 )
                 Spacer(Modifier.height(16.dp))
                 Button(onClick = { openAttempt += 1 }) { Text(vstr(R.string.viewer_retry)) }
+                if (onFallback != null) {
+                    Spacer(Modifier.height(6.dp))
+                    TextButton(onClick = onFallback) {
+                        Text(vstr(R.string.viewer_pdf_fallback))
+                    }
+                }
             }
         }
         else -> {
@@ -515,6 +532,8 @@ fun ViewerPdfPage(
                     scope = scope,
                     chromeVisible = chromeVisible,
                     onToggleChrome = onToggleChrome,
+                    onFallback = onFallback,
+                    onPageFailed = { pageFallback = true },
                 )
             } else {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -572,6 +591,8 @@ private fun PdfDocumentContent(
     scope: kotlinx.coroutines.CoroutineScope,
     chromeVisible: Boolean,
     onToggleChrome: () -> Unit,
+    onFallback: (() -> Unit)? = null,
+    onPageFailed: () -> Unit = {},
 ) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -789,6 +810,8 @@ private fun PdfDocumentContent(
                                     rotation = rotation,
                                     night = night,
                                     modifier = Modifier.width(widthDp).padding(vertical = 4.dp),
+                                    onFailed = onPageFailed,
+                                    onFallback = onFallback,
                                 )
                             }
                         }
@@ -807,6 +830,8 @@ private fun PdfDocumentContent(
                             rotation = rotation,
                             night = night,
                             modifier = Modifier.width(widthDp).padding(horizontal = 4.dp),
+                            onFailed = onPageFailed,
+                            onFallback = onFallback,
                         )
                     }
                 }
@@ -881,6 +906,11 @@ private fun PdfDocumentContent(
                         }
                     ) {
                         Text(vstr(R.string.viewer_pdf_text))
+                    }
+                    if (onFallback != null) {
+                        TextButton(onClick = { toolsOpen = false; onFallback() }) {
+                            Text(vstr(R.string.viewer_pdf_fallback))
+                        }
                     }
                 }
             },
@@ -1113,13 +1143,24 @@ private fun PdfPageImage(
     rotation: Int,
     night: Boolean,
     modifier: Modifier = Modifier,
+    onFailed: () -> Unit = {},
+    onFallback: (() -> Unit)? = null,
 ) {
     var bitmap by remember(session, page, rotation, night) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(session, page, widthPx, rotation, night) {
+    var failed by remember(session, page, rotation, night) { mutableStateOf(false) }
+    var retryKey by remember(session, page, rotation, night) { mutableStateOf(0) }
+    LaunchedEffect(session, page, widthPx, rotation, night, retryKey) {
         // Keep the previous page visible while pinch gestures settle, then
         // render the final width once instead of flashing the loading state.
         if (bitmap != null) delay(90)
-        bitmap = session.renderPage(page, widthPx, rotation, night)
+        val rendered = session.renderPage(page, widthPx, rotation, night)
+        if (rendered == null) {
+            failed = true
+            onFailed()
+        } else {
+            failed = false
+            bitmap = rendered
+        }
     }
     DisposableEffect(bitmap) {
         val held = bitmap
@@ -1128,12 +1169,37 @@ private fun PdfPageImage(
         }
     }
     val current = bitmap
-    if (current != null) {
+    if (current != null && !failed) {
         Image(
             bitmap = current.asImageBitmap(),
             contentDescription = vstr(R.string.viewer_pdf_page, (page + 1).toString(), session.pageCount.toString()),
             modifier = modifier,
         )
+    } else if (failed) {
+        Box(
+            modifier = modifier.height(240.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = vstr(R.string.viewer_pdf_page_failed),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row {
+                    TextButton(
+                        onClick = {
+                            failed = false
+                            retryKey += 1
+                        }
+                    ) { Text(vstr(R.string.viewer_retry)) }
+                    if (onFallback != null) {
+                        TextButton(onClick = onFallback) {
+                            Text(vstr(R.string.viewer_pdf_fallback))
+                        }
+                    }
+                }
+            }
+        }
     } else {
         Box(
             modifier = modifier.height(240.dp),

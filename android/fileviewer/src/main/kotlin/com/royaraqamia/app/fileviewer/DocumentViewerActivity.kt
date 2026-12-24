@@ -756,7 +756,7 @@ private fun applyHardenedSettings(webView: WebView, safeMode: Boolean) {
 private fun javaScriptAllowed(mode: DocumentMode, webMode: Boolean): Boolean =
     when (mode) {
         DocumentMode.HTML, DocumentMode.SVG -> webMode
-        DocumentMode.MARKDOWN, DocumentMode.OFFICE -> true
+        DocumentMode.MARKDOWN, DocumentMode.OFFICE, DocumentMode.PDF -> true
     }
 
 private fun localizedDocumentContext(context: Context, english: Boolean): Context {

@@ -343,6 +343,8 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
     [messages, assistantSenderName, peerName, user?.id]
   );
   const viewerItems = useMemo<FileViewerItem[]>(() => {
+    const pending = assistant.pending;
+    const pendingUrl = assistant.pendingUrl;
     const items = new Map<string, FileViewerItem>();
     for (const {
       attachment,
@@ -424,11 +426,33 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
         resolveDownloadUrl: () => mediaDownloadUrl(item),
       });
     }
+    // A line still on its way owns local previews and draft-restored files;
+    // its bubble opens the same viewer as a settled message.
+    if (pending) {
+      for (const attachment of pending.message.attachments) {
+        if (items.has(attachment.id)) continue;
+        items.set(attachment.id, {
+          id: attachment.id,
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          byteSize: attachment.byteSize,
+          conversationId: pending.message.conversationId || conversationId,
+          messageId: pending.message.id,
+          createdAt: pending.message.createdAt,
+          ...(attachment.width ? { width: attachment.width } : {}),
+          ...(attachment.height ? { height: attachment.height } : {}),
+          resolveUrl: () => pendingUrl(attachment),
+        });
+      }
+    }
     return [...items.values()];
   }, [
     threadAttachments,
     messages,
     assistant.media,
+    assistant.pending,
+    assistant.pendingUrl,
+    conversationId,
     assistantSenderName,
     peerName,
     user?.id,

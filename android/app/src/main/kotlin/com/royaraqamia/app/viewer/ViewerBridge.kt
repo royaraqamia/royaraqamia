@@ -7,6 +7,7 @@ import java.io.FileOutputStream
 import java.net.URI
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 sealed interface ViewerBridgeSource {
     data class Url(val url: String) : ViewerBridgeSource
@@ -33,6 +34,20 @@ sealed interface ViewerBridgeResult {
 }
 
 /**
+ * A transient bridge file the web door is still filling. The viewer opens on
+ * this token immediately (showing its native loading state) and waits for the
+ * ready marker; chunked JS transfer or the native URL download completes it.
+ */
+data class ViewerBridgePending(
+    val token: String,
+    val sessionDir: File,
+    val file: File,
+    val displayName: String,
+    val mimeType: String,
+    val expectedBytes: Long?,
+)
+
+/**
  * The transient half of the Phase 6 Capacitor bridge (ADR-0297). Web doors
  * hand over a signed http(s) URL, a generated data URL or a short text export;
  * bytes live only in an app-private cache session long enough for the native
@@ -43,6 +58,7 @@ sealed interface ViewerBridgeResult {
 object ViewerBridge {
     const val CACHE_DIR = "viewer-bridge"
     const val PLUGIN_NAME = "FileViewer"
+    const val EXTRA_PENDING_TOKEN = "com.royaraqamia.app.viewer.bridge_token"
     const val MAX_URL_BYTES = ViewerRemote.MAX_REMOTE_BYTES
     const val MAX_DATA_URL_CHARS = 16 * 1024 * 1024
     const val MAX_DATA_BYTES = 8 * 1024 * 1024
@@ -50,7 +66,10 @@ object ViewerBridge {
     const val MAX_URL_CHARS = 16 * 1024
     private const val MAX_NAME = 200
     private const val MAX_AGE_MS = 24L * 60 * 60 * 1000
+    private const val READY_MARKER = ".ready"
+    private const val FAILED_MARKER = ".failed"
     private val SAFE_TOKEN = Regex("[0-9a-f]{32}")
+    private val pending = ConcurrentHashMap<String, ViewerBridgePending>()
 
     fun isTrustedOrigin(url: String?): Boolean {
         val parsed = runCatching { URI(url.orEmpty()) }.getOrNull() ?: return false
@@ -248,6 +267,134 @@ object ViewerBridge {
         return session
     }
 
+    /**
+     * Opens a fresh transient session for a pending transfer. The viewer gets
+     * the FileProvider URI of the empty target at once (so its first frame is
+     * the native loading state); bytes arrive through [appendPending] or the
+     * native URL download and [markPendingReady] makes the file readable.
+     */
+    fun beginPending(
+        cacheDir: File,
+        fileName: String?,
+        mimeType: String?,
+        byteSize: Long? = null,
+    ): ViewerBridgePending? {
+        cleanupExpired(cacheDir)
+        val expected = byteSize?.takeIf { it > 0L }
+        if (expected != null && expected > MAX_URL_BYTES) return null
+        val mime = ViewerRemote.normalizeMime(mimeType) ?: "application/octet-stream"
+        val safeName = sanitizeFileName(fileName, mime)
+        val session = createSession(cacheDir)
+        val target = File(session, safeName)
+        val created =
+            try {
+                target.createNewFile()
+            } catch (_: Exception) {
+                false
+            }
+        if (!created && !target.exists()) {
+            cleanupSession(session)
+            return null
+        }
+        val token = session.name
+        val entry = ViewerBridgePending(token, session, target, safeName, mime, expected)
+        pending[token] = entry
+        return entry
+    }
+
+    fun pendingInfo(token: String?): ViewerBridgePending? =
+        token?.let { pending[it] }
+
+    fun appendPending(token: String?, base64: String?): Boolean {
+        val entry = token?.let { pending[it] } ?: return false
+        if (base64 == null) return false
+        val bytes =
+            try {
+                Base64.getDecoder().decode(base64)
+            } catch (_: Exception) {
+                return false
+            }
+        if (bytes.isEmpty()) return true
+        val current = entry.file.length()
+        if (current < 0L || current + bytes.size > MAX_URL_BYTES) {
+            markPendingFailed(entry.token)
+            return false
+        }
+        return try {
+            FileOutputStream(entry.file, true).use { output ->
+                output.write(bytes)
+                output.flush()
+            }
+            true
+        } catch (_: Exception) {
+            markPendingFailed(entry.token)
+            false
+        }
+    }
+
+    /** Swap a natively downloaded temp file into the pending target. */
+    fun completePending(token: String?, downloaded: File): Boolean {
+        val entry = token?.let { pending[it] } ?: return false
+        if (downloaded.length() > MAX_URL_BYTES) {
+            markPendingFailed(token)
+            return false
+        }
+        if (downloaded.absolutePath == entry.file.absolutePath) {
+            return markPendingReady(token)
+        }
+        val moved =
+            try {
+                if (entry.file.exists()) entry.file.delete()
+                if (downloaded.renameTo(entry.file)) {
+                    true
+                } else {
+                    downloaded.copyTo(entry.file, overwrite = true)
+                    downloaded.delete()
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+        if (!moved) {
+            markPendingFailed(token)
+            return false
+        }
+        return markPendingReady(token)
+    }
+
+    fun markPendingReady(token: String?): Boolean {
+        val entry = token?.let { pending[it] } ?: return false
+        val expected = entry.expectedBytes
+        val size = entry.file.length()
+        if (expected != null && expected > 0L && size != expected) {
+            markPendingFailed(token)
+            return false
+        }
+        return try {
+            File(entry.sessionDir, READY_MARKER).writeText(size.toString())
+            true
+        } catch (_: Exception) {
+            markPendingFailed(token)
+            false
+        }
+    }
+
+    fun markPendingFailed(token: String?) {
+        val entry = token?.let { pending[it] } ?: return
+        runCatching { File(entry.sessionDir, FAILED_MARKER).writeText("1") }
+    }
+
+    fun pendingReady(token: String?): Boolean {
+        val entry = token?.let { pending[it] } ?: return false
+        return File(entry.sessionDir, READY_MARKER).exists() &&
+            !File(entry.sessionDir, FAILED_MARKER).exists()
+    }
+
+    fun pendingFailed(token: String?): Boolean {
+        val entry = token?.let { pending[it] } ?: return true
+        return File(entry.sessionDir, FAILED_MARKER).exists() || !entry.file.exists()
+    }
+
     fun cleanupExpired(
         cacheDir: File,
         maxAgeMs: Long = MAX_AGE_MS,
@@ -259,16 +406,21 @@ object ViewerBridge {
         for (child in children) {
             if (!child.isDirectory || !SAFE_TOKEN.matches(child.name)) continue
             val stamp = child.lastModified()
-            if (stamp > 0 && stamp < cutoff) runCatching { child.deleteRecursively() }
+            if (stamp > 0 && stamp < cutoff) {
+                pending.remove(child.name)
+                runCatching { child.deleteRecursively() }
+            }
         }
     }
 
     fun cleanupAll(cacheDir: File) {
+        pending.clear()
         runCatching { File(cacheDir, CACHE_DIR).deleteRecursively() }
     }
 
     fun cleanupSession(session: File?) {
         if (session == null) return
+        pending.remove(session.name)
         runCatching { if (session.isDirectory) session.deleteRecursively() else session.delete() }
     }
 

@@ -7,6 +7,32 @@ import { FILE_VIEWER_COPY } from '../file-viewer-copy';
 import { BlurhashCanvas } from '../blurhash-canvas';
 
 /**
+ * The URLs this session has already painted. Re-opening a picture the thread
+ * already drew must not flash a spinner over the same bytes: the browser has
+ * them decoded, so the viewer starts in the painted state instead of waiting
+ * for an onLoad event that fires a frame later. Bounded so a long session
+ * cannot pin every signed URL it ever saw.
+ */
+const REMEMBERED_IMAGES_MAX = 80;
+const rememberedImages = new Set<string>();
+
+export function isImageRemembered(url: string): boolean {
+  return rememberedImages.has(url);
+}
+
+export function rememberLoadedImage(url: string): void {
+  rememberedImages.delete(url);
+  rememberedImages.add(url);
+  if (rememberedImages.size <= REMEMBERED_IMAGES_MAX) return;
+  const oldest = rememberedImages.values().next().value;
+  if (oldest !== undefined) rememberedImages.delete(oldest);
+}
+
+export function resetRememberedImages(): void {
+  rememberedImages.clear();
+}
+
+/**
  * A picture opened from a chat, drawn at its natural size inside the stage,
  * with the progressive state a big-brand photo viewer shows: a blurhash or
  * dimension-sized neutral placeholder behind the image, a visible loading
@@ -40,10 +66,10 @@ export function ViewerImage({
   imageRef: RefObject<HTMLImageElement | null>;
   onError?: () => void;
 }) {
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(() => isImageRemembered(url));
 
   useEffect(() => {
-    setLoaded(false);
+    setLoaded(isImageRemembered(url));
   }, [url]);
 
   return (
@@ -101,9 +127,13 @@ export function ViewerImage({
         alt={name}
         draggable={false}
         decoding="async"
+        fetchPriority="high"
         width={width ?? undefined}
         height={height ?? undefined}
-        onLoad={() => setLoaded(true)}
+        onLoad={() => {
+          rememberLoadedImage(url);
+          setLoaded(true);
+        }}
         onError={onError}
         className={`relative max-h-full max-w-full select-none object-contain transition-opacity duration-200 motion-reduce:transition-none ${
           loaded ? 'opacity-100' : 'opacity-0'

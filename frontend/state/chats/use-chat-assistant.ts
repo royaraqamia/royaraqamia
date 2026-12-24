@@ -213,6 +213,8 @@ export function useChatAssistant(
     /** The draft's stored files the retry sends again, never re-uploads (#2421). */
     attachments: ChatAttachmentInput[];
     previews: Record<string, string>;
+    /** Pending attachment id -> the stored draft file it came from. */
+    storedSources: Record<string, ChatAttachmentInput>;
     location?: ChatLocationInput | null;
   } | null>(null);
   /** The request in flight, so a stop reaches the fetch and a follow-up can interrupt it. */
@@ -353,7 +355,19 @@ export function useChatAssistant(
           if (file) previews[attachment.id] = URL.createObjectURL(file);
         });
       }
-      stagedRef.current = { body: question, files, attachments: held, previews, location };
+      const storedSources: Record<string, ChatAttachmentInput> = {};
+      held.forEach((input, index) => {
+        const attachment = pending.message.attachments[index];
+        if (attachment) storedSources[attachment.id] = input;
+      });
+      stagedRef.current = {
+        body: question,
+        files,
+        attachments: held,
+        previews,
+        storedSources,
+        location,
+      };
 
       const sink: AssistantFrameSink = {
         conversationId: target,
@@ -420,7 +434,17 @@ export function useChatAssistant(
   );
 
   const pendingUrl = useCallback(async (attachment: ChatAttachment) => {
-    return stagedRef.current?.previews[attachment.id] ?? null;
+    const staged = stagedRef.current;
+    if (!staged) return null;
+    const preview = staged.previews[attachment.id];
+    if (preview) return preview;
+    const stored = staged.storedSources[attachment.id];
+    if (!stored) return null;
+    try {
+      return await chatApi.getChatStoredFileUrl(stored.storagePath, stored.fileName);
+    } catch {
+      return null;
+    }
   }, []);
 
   const retryPending = useCallback(() => {

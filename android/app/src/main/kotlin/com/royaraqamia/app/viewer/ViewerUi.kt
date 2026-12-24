@@ -1058,6 +1058,7 @@ fun ViewerContentScreen(
                         onRetry = onRetry,
                         chromeVisible = chromeShown,
                         onToggleChrome = { chromeVisible = !chromeVisible },
+                        onFallback = { onOpenDocument(current) },
                     )
                 ViewerKind.DOCUMENT, ViewerKind.OFFICE ->
                     DocumentPage(file = current, onOpen = { onOpenDocument(current) })

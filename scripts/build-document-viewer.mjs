@@ -6,7 +6,7 @@
  * android:sync` and `npm run document:build` keep it fresh before Gradle.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, statSync } from 'node:fs';
+import { cpSync, existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -31,6 +31,10 @@ export function buildDocumentViewer(root = ROOT) {
     'index.html'
   );
   if (!existsSync(index)) throw new Error('document viewer build emitted no index.html');
+  const fonts = path.join(root, 'node_modules', 'pdfjs-dist', 'standard_fonts');
+  if (existsSync(fonts)) {
+    cpSync(fonts, path.join(OUT, 'pdfjs', 'standard_fonts'), { recursive: true });
+  }
   return { index, bytes: statSync(index).size };
 }
 

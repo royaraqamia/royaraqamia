@@ -62,7 +62,7 @@ export const AudioScrubber = memo(function AudioScrubber({
   const shownMs = draftMs ?? positionMs;
   const ratio = seekable ? Math.min(1, Math.max(0, shownMs / durationMs)) : 0;
 
-  const shape =
+  const resampled =
     peaks.length === 0
       ? Array.from({ length: bars }, () => 0.12)
       : Array.from({ length: bars }, (_, index) => {
@@ -80,6 +80,12 @@ export const AudioScrubber = memo(function AudioScrubber({
           }
           return count > 0 ? sum / count : 0;
         });
+  // A stored shape that was never normalised (older rows, quiet recordings)
+  // still fills the control; normal shapes stay as stored. The placeholder
+  // keeps its flat baseline.
+  const loudest = peaks.length === 0 ? 0 : Math.max(...resampled);
+  const shape =
+    loudest > 0 && loudest < 0.5 ? resampled.map((peak) => Math.min(1, peak / loudest)) : resampled;
 
   function seekTo(clientX: number): void {
     const element = trackRef.current;
@@ -172,11 +178,12 @@ export const AudioScrubber = memo(function AudioScrubber({
         }}
         onKeyDown={onKeyDown}
         className={cn(
-          'flex min-w-0 touch-none select-none items-center gap-px overflow-hidden rounded-full outline-none',
+          'grid min-w-0 touch-none select-none items-center gap-0.5 overflow-hidden rounded-full outline-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           seekable ? (dragging ? 'cursor-grabbing' : 'cursor-pointer') : 'cursor-default',
           height
         )}
+        style={{ gridTemplateColumns: `repeat(${shape.length}, minmax(0, 1fr))` }}
       >
         {shape.map((peak, index) => {
           const reached = index / shape.length < ratio;
@@ -185,11 +192,16 @@ export const AudioScrubber = memo(function AudioScrubber({
               key={index}
               aria-hidden
               className={cn(
-                'w-0.5 min-w-0 shrink rounded-full transition-opacity duration-75',
+                'block h-full w-full min-w-0 shrink rounded-full transition-opacity duration-75',
                 tone === 'onPrimary' ? 'bg-primary-foreground' : 'bg-foreground',
                 reached ? 'opacity-100' : 'opacity-35'
               )}
-              style={{ height: `${Math.max(10, Math.round(peak * 100))}%` }}
+              style={{
+                // A quarter-height floor keeps even pauses as readable bars,
+                // never two-pixel dots that read as a broken progress line.
+                height: `${Math.max(16, Math.round(peak * 100))}%`,
+                minHeight: '3px',
+              }}
             />
           );
         })}

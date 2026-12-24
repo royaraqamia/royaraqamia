@@ -50,6 +50,7 @@ import com.royaraqamia.app.theme.royColorScheme
 import com.royaraqamia.app.theme.royLightColorScheme
 import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -99,6 +100,10 @@ private sealed interface RemoteOpenOutcome {
  * the app's Capacitor WebView.
  */
 class FileViewerActivity : ComponentActivity() {
+    private companion object {
+        const val PENDING_BRIDGE_TIMEOUT_MS = 120_000L
+    }
+
     private lateinit var store: ViewerStore
     private lateinit var shelf: ViewerOfflineShelf
 
@@ -401,6 +406,22 @@ class FileViewerActivity : ComponentActivity() {
             return
         }
 
+        val pendingToken = intent.getStringExtra(ViewerBridge.EXTRA_PENDING_TOKEN)
+        if (pendingToken != null) {
+            val pending = ViewerBridge.pendingInfo(pendingToken)
+            if (pending == null) {
+                setSensitive(false)
+                uiState =
+                    ViewerUiState.Message(
+                        R.string.viewer_unable_title,
+                        R.string.viewer_invalid_request,
+                    )
+            } else {
+                loadPendingBridge(pendingToken, pending)
+            }
+            return
+        }
+
         val streams = mutableListOf<String>()
         if (intent.action == Intent.ACTION_SEND) {
             singleStream(intent)?.let { streams += it.toString() }
@@ -472,6 +493,53 @@ class FileViewerActivity : ComponentActivity() {
                     }
                 uiState = ViewerUiState.Message(R.string.viewer_unable_title, detail)
             }
+        }
+    }
+
+    private fun loadPendingBridge(token: String, pending: ViewerBridgePending) {
+        cleanupApkStaging()
+        cleanupRemoteSession()
+        remoteGeneration += 1
+        val generation = ++loadGeneration
+        setSensitive(false)
+        uiState = ViewerUiState.Loading
+        lifecycleScope.launch {
+            val ready =
+                withContext(Dispatchers.IO) {
+                    val deadline = System.currentTimeMillis() + PENDING_BRIDGE_TIMEOUT_MS
+                    while (System.currentTimeMillis() < deadline) {
+                        if (ViewerBridge.pendingFailed(token)) return@withContext false
+                        if (ViewerBridge.pendingReady(token)) return@withContext true
+                        delay(50)
+                    }
+                    false
+                }
+            if (generation != loadGeneration) return@launch
+            if (!ready) {
+                uiState =
+                    ViewerUiState.Message(
+                        R.string.viewer_unable_title,
+                        R.string.viewer_remote_failed,
+                    )
+                return@launch
+            }
+            val uri =
+                runCatching {
+                    FileProvider.getUriForFile(
+                        applicationContext,
+                        "$packageName.fileprovider",
+                        pending.file,
+                    ).toString()
+                }.getOrNull()
+            if (uri == null) {
+                uiState =
+                    ViewerUiState.Message(
+                        R.string.viewer_unable_title,
+                        R.string.viewer_remote_failed,
+                    )
+                return@launch
+            }
+            loadFiles(listOf(uri), pending.mimeType)
         }
     }
 
@@ -1076,7 +1144,12 @@ class FileViewerActivity : ComponentActivity() {
     }
 
     private fun openDocument(file: ViewerFile) {
-        if (file.kind != ViewerKind.DOCUMENT && file.kind != ViewerKind.OFFICE) return
+        if (file.kind != ViewerKind.DOCUMENT &&
+            file.kind != ViewerKind.OFFICE &&
+            file.kind != ViewerKind.PDF
+        ) {
+            return
+        }
         val dark = currentDarkTheme()
         val scheme = if (dark) royColorScheme() else royLightColorScheme()
         val colors =

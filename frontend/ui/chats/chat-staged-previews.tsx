@@ -4,8 +4,13 @@ import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { cn } from '@/frontend/shared/cn';
+import { getChatStoredFileUrl } from '@/frontend/api/chats';
 import { peaksOf } from '@/frontend/state/chats/use-voice-recorder';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
+import {
+  hasNativeFileViewer,
+  tryOpenInNativeViewer,
+} from '@/frontend/shared/file-viewer/native-viewer-door';
 import { fileViewerKind, type FileViewerItem } from '@/shared/contracts/file-viewer';
 import { CHAT_VOICE_NOTE_SAMPLE_RATE } from '@/shared/contracts/chat-constants';
 import type { ChatAttachmentInput } from '@/shared/contracts/chat';
@@ -230,22 +235,40 @@ export function StagedFilePreview({
 }
 
 /**
+ * A draft file that only lives in the bucket (restored from another device):
+ * the same signing route a sent attachment uses, pinned to its conversation.
+ */
+function uploadedViewerItem(attachment: ChatAttachmentInput): FileViewerItem {
+  return {
+    id: `uploaded-${attachment.storagePath}`,
+    fileName: attachment.fileName,
+    mimeType: attachment.mimeType,
+    byteSize: attachment.byteSize,
+    ...(attachment.width ? { width: attachment.width } : {}),
+    ...(attachment.height ? { height: attachment.height } : {}),
+    resolveUrl: () => getChatStoredFileUrl(attachment.storagePath, attachment.fileName),
+  };
+}
+
+/**
  * The staged gallery in the same reader a sent file uses. A URL is minted only
  * when the viewer asks for one and every URL it made is returned on close —
  * the preview's own URL is owned by `usePreviewUrl` above, not by this cache.
  */
 export function StagedFileViewer({
   files,
+  uploaded = [],
   index,
   onIndexChange,
   onClose,
-  onRemoveFile,
+  onRemoveAt,
 }: {
   files: File[];
+  uploaded?: ChatAttachmentInput[];
   index: number;
   onIndexChange: (index: number) => void;
   onClose: () => void;
-  onRemoveFile: (index: number) => void;
+  onRemoveAt: (index: number) => void;
 }) {
   const created = useRef<string[]>([]);
 
@@ -261,8 +284,8 @@ export function StagedFileViewer({
   );
 
   const items = useMemo<FileViewerItem[]>(
-    () =>
-      files.map((file, at) => ({
+    () => [
+      ...files.map((file, at) => ({
         id: `staged-${at}-${file.name}-${file.size}`,
         fileName: file.name,
         mimeType: file.type,
@@ -274,7 +297,9 @@ export function StagedFileViewer({
           return url;
         },
       })),
-    [files]
+      ...uploaded.map(uploadedViewerItem),
+    ],
+    [files, uploaded]
   );
 
   return (
@@ -288,10 +313,7 @@ export function StagedFileViewer({
       onIndexChange={onIndexChange}
       onRemove={(item) => {
         const at = items.findIndex((candidate) => candidate.id === item.id);
-        if (at < 0) return;
-        onRemoveFile(at);
-        if (files.length === 1) onClose();
-        else if (index >= files.length - 1) onIndexChange(files.length - 2);
+        if (at >= 0) onRemoveAt(at);
       }}
     />
   );
@@ -401,12 +423,51 @@ export function StagedAttachmentList({
     }
   }, [total]);
 
-  function remove(index: number) {
-    onRemoveFile(index);
+  async function openStagedAt(index: number) {
+    if (!hasNativeFileViewer()) {
+      setViewerIndex(index);
+      return;
+    }
+    const temporary: string[] = [];
+    const item: FileViewerItem =
+      index < files.length
+        ? (() => {
+            const file = files[index]!;
+            return {
+              id: `staged-${index}-${file.name}-${file.size}`,
+              fileName: file.name,
+              mimeType: file.type,
+              byteSize: file.size,
+              resolveUrl: async () => {
+                if (typeof URL.createObjectURL !== 'function') return null;
+                const url = URL.createObjectURL(file);
+                temporary.push(url);
+                return url;
+              },
+            };
+          })()
+        : uploadedViewerItem(uploaded[index - files.length]!);
+    let opened: boolean;
+    try {
+      opened = await tryOpenInNativeViewer(item);
+    } catch {
+      opened = false;
+    } finally {
+      if (typeof URL.revokeObjectURL === 'function') {
+        for (const url of temporary) URL.revokeObjectURL(url);
+      }
+    }
+    if (!opened) setViewerIndex(index);
+  }
+
+  function removeAt(index: number) {
+    const total = files.length + uploaded.length;
+    if (index < files.length) onRemoveFile(index);
+    else onRemoveUploaded?.(index - files.length);
     if (viewerIndex === null) return;
-    if (index < viewerIndex) setViewerIndex(viewerIndex - 1);
-    else if (files.length === 1) setViewerIndex(null);
-    else setViewerIndex(Math.min(viewerIndex, files.length - 2));
+    if (total <= 1) setViewerIndex(null);
+    else if (index < viewerIndex) setViewerIndex(viewerIndex - 1);
+    else if (index === viewerIndex) setViewerIndex(Math.min(viewerIndex, total - 2));
   }
 
   return (
@@ -419,10 +480,14 @@ export function StagedAttachmentList({
       >
         {files.map((file, index) => (
           <li key={`${file.name}-${index}`} className="relative shrink-0">
-            <StagedFilePreview file={file} icon={icon(file)} onOpen={() => setViewerIndex(index)} />
+            <StagedFilePreview
+              file={file}
+              icon={icon(file)}
+              onOpen={() => void openStagedAt(index)}
+            />
             <button
               type="button"
-              onClick={() => remove(index)}
+              onClick={() => removeAt(index)}
               aria-label={removeLabel(file.name)}
               className="absolute top-0.5 start-0.5 z-10 grid size-5 place-items-center rounded-full bg-background/95 text-foreground/70 shadow-sm ring-1 ring-border/60 transition-safe hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary/40"
             >
@@ -434,11 +499,14 @@ export function StagedAttachmentList({
           const extension = extensionOf(attachment.fileName);
           return (
             <li key={attachment.storagePath} className="relative shrink-0">
-              <span
+              <button
+                type="button"
+                onClick={() => void openStagedAt(files.length + index)}
+                aria-label={`${FILE_VIEWER_INLINE_COPY.open} ${attachment.fileName}`}
                 title={attachment.fileName}
                 className={cn(
                   TILE,
-                  'relative flex items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-muted/40 text-muted-foreground'
+                  'relative flex items-center justify-center overflow-hidden rounded-xl border border-border/60 bg-muted/40 text-muted-foreground transition-safe hover:bg-muted/70 focus-visible:ring-2 focus-visible:ring-primary/40'
                 )}
               >
                 <span aria-hidden className="translate-y-[-5px]">
@@ -452,11 +520,11 @@ export function StagedAttachmentList({
                     {extension}
                   </span>
                 ) : null}
-              </span>
+              </button>
               {onRemoveUploaded ? (
                 <button
                   type="button"
-                  onClick={() => onRemoveUploaded(index)}
+                  onClick={() => removeAt(files.length + index)}
                   aria-label={removeLabel(attachment.fileName)}
                   className="absolute top-0.5 start-0.5 z-10 grid size-5 place-items-center rounded-full bg-background/95 text-foreground/70 shadow-sm ring-1 ring-border/60 transition-safe hover:text-destructive focus-visible:ring-2 focus-visible:ring-primary/40"
                 >
@@ -467,13 +535,14 @@ export function StagedAttachmentList({
           );
         })}
       </ul>
-      {viewerIndex !== null && viewerIndex < files.length && (
+      {viewerIndex !== null && viewerIndex < files.length + uploaded.length && (
         <StagedFileViewer
           files={files}
+          uploaded={uploaded}
           index={viewerIndex}
           onIndexChange={setViewerIndex}
           onClose={() => setViewerIndex(null)}
-          onRemoveFile={remove}
+          onRemoveAt={removeAt}
         />
       )}
     </>

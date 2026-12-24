@@ -138,8 +138,13 @@ class DocumentSecurityTest {
         val withoutColors = Intent(base).apply { removeExtra(DocumentViewerContract.EXTRA_COLORS) }
         assertNull(DocumentViewerContract.readRequest(withoutColors, "token123"))
         assertEquals(DocumentMode.OFFICE, DocumentViewerContract.modeFor("report.docx", "", "OFFICE"))
+        assertEquals(DocumentMode.PDF, DocumentViewerContract.modeFor("paper.pdf", "application/pdf", "PDF"))
         assertEquals(DocumentMode.SVG, DocumentViewerContract.modeFor("icon.svg", "text/plain", "DOCUMENT"))
         assertEquals(DocumentMode.HTML, DocumentViewerContract.modeFor("page.html", "", "DOCUMENT"))
+        assertTrue(
+            DocumentSecurity.maxDocumentBytes(DocumentMode.PDF) >
+                DocumentSecurity.maxDocumentBytes(DocumentMode.MARKDOWN)
+        )
     }
 
     @Test

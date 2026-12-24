@@ -68,8 +68,10 @@ describe('AudioScrubber', () => {
 
     const slider = screen.getByRole('slider');
     expect(slider).toHaveClass('items-center');
-    const heights = Array.from(slider.querySelectorAll('span'), (bar) => bar.style.height);
-    expect(heights).toEqual(['50%', '50%']);
+    expect(slider).toHaveClass('grid');
+    const bars = Array.from(slider.querySelectorAll('span'));
+    expect(bars.map((bar) => bar.style.height)).toEqual(['50%', '50%']);
+    expect(slider.style.gridTemplateColumns).toMatch(/^repeat\(2, minmax\(0(px)?, 1fr\)\)$/);
   });
 
   it('keeps the time label on the dragged position even before playback catches up', () => {
@@ -87,6 +89,23 @@ describe('AudioScrubber', () => {
     fireEvent.pointerDown(slider, { clientX: 90, pointerId: 1 });
     expect(slider).toHaveAttribute('aria-valuetext', '0:09 / 0:18');
     expect(screen.getByText('0:09 / 0:18')).toBeInTheDocument();
+  });
+
+  it('keeps quiet peaks readable instead of drawing 2px dots', () => {
+    render(
+      <AudioScrubber
+        peaks={[0, 0.1]}
+        positionMs={0}
+        durationMs={18_000}
+        onSeek={() => {}}
+        label="رسالة صوتيَّة"
+        bars={2}
+        showTime={false}
+      />
+    );
+    const slider = screen.getByRole('slider');
+    const bars = Array.from(slider.querySelectorAll('span'), (bar) => bar.style.height);
+    expect(bars).toEqual(['16%', '100%']);
   });
 
   it('moves by five seconds from the keyboard and one with Shift', () => {

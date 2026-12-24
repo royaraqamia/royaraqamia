@@ -123,6 +123,7 @@ class DocumentStreamer(
                     DocumentMode.SVG -> "image/svg+xml"
                     DocumentMode.MARKDOWN -> "text/plain"
                     DocumentMode.OFFICE -> "application/octet-stream"
+                    DocumentMode.PDF -> "application/pdf"
                 }
             } else {
                 val byExtension = DocumentSecurity.mimeForAsset(relative.orEmpty())
@@ -140,6 +141,7 @@ class DocumentStreamer(
                     DocumentMode.HTML, DocumentMode.SVG ->
                         if (allowNetwork() && webMode) DocumentSecurity.CSP_WEB
                         else DocumentSecurity.CSP_SAFE_DOCUMENT
+                    DocumentMode.PDF -> DocumentSecurity.CSP_RENDERER
                     else -> if (uri.path.orEmpty().endsWith("/raw/document")) {
                         DocumentSecurity.CSP_RENDERER
                     } else null
@@ -147,14 +149,15 @@ class DocumentStreamer(
             } else {
                 null
             }
+        val limit = DocumentSecurity.maxDocumentBytes(request.mode)
         val size = querySize(uri)
-        if (size != null && size > DocumentSecurity.MAX_DOCUMENT_BYTES) return tooLarge()
+        if (size != null && size > limit) return tooLarge()
         val rangeHeader = findRange(requestHeaders)
         if (size == null) {
             val bytes =
-                resolver.openInputStream(uri)?.use { readBounded(it, DocumentSecurity.MAX_DOCUMENT_BYTES + 1) }
+                resolver.openInputStream(uri)?.use { readBounded(it, (limit + 1).toInt()) }
                     ?: return notFound()
-            if (bytes.size > DocumentSecurity.MAX_DOCUMENT_BYTES) return tooLarge()
+            if (bytes.size > limit) return tooLarge()
             return byteRangeResponse(
                 bytes = bytes,
                 mime = mime,

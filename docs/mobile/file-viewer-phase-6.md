@@ -145,6 +145,45 @@ Reference device: Realme C25 (**RMX3195**, Android 13), release **1.20.4**
 - **Remaining viewer doors:** remote Office `sample1.docx` opened in the isolated native preview, and remote `manifest.json` opened in the native text/code viewer; Back returned to the chat from both. Together with the 1.20.3 pass, every supported native door class — images, audio, video, PDF, Office preview, code/`.env`, JSON/text, remote HTML and Markdown — has been checked on the reference device.
 - **Open visual item and deferred gates:** the ColorOS full-screen navigation-bar item and the physical 16 KB, TalkBack/200% and formal timing/jank gates remain as recorded above.
 
+## Convergence follow-up — 2026-12-24
+
+The owner's 2026-12-24 review found four attachment gaps after the device passes:
+a chat PDF drew overlapping Arabic text on one renderer and an Android PDF page
+ended on «تعذّر عرض هذه الصفحة»; files felt heavy and flashed loading states;
+composer picks and restored/pending/draft bubbles did not reach the native
+viewer; and the floating audio waveform drew low peaks as dots. The follow-up
+follows [ADR-0304](../adr/0304-attachment-viewer-performance-and-native-fallback.md):
+
+- **All kinds, all surfaces.** The capability table now enables the `file` door
+  too; composer local and restored draft tiles, pending/draft bubbles, member,
+  assistant and specialist threads, generated files and Community media share
+  the native door on Android and keep the React reader in browsers. Restored
+  draft uploads open through the existing membership-checked signed-path route.
+- **Chunked, immediate bridge.** `FileViewerPlugin` now streams local
+  `File`/Blob picks in bounded 512 KiB base64 chunks with `begin`/`append`/
+  `finish` into a transient app-private session, opens `FileViewerActivity` on
+  the pending token with its native loading screen, and completes URL opens in
+  the background. The old 8 MiB single data-URL ceiling no longer limits
+  composer files; sessions still clean up on close/expiry/trim. No new
+  persistent copy of private bytes was added.
+- **PDF on Android.** Chat and generated PDFs no longer stay on the React
+  reader inside the shell. PDFium remains primary; when PDFium cannot open or
+  render a page, the viewer opens the isolated `:fileviewer` document host with
+  bundled offline PDF.js path-glyph rendering (standard fonts included), with
+  prefixed polyfills for the WebView 111 floor.
+- **PDF on the website.** `ViewerPdf` starts on client-drawn vector pages with
+  `disableFontFace` and same-origin standard fonts; server page pictures remain
+  the per-page automatic fallback and explicit toolbar toggle. Documents over
+  8 MiB fetch by range without eager auto-fetch. Re-opened images initialise as
+  painted from a bounded in-memory URL set instead of flashing a spinner.
+- **Waveform.** `AudioScrubber` uses equal-width grid columns that fill the
+  card, normalises unnormalised stored shapes and floors bars at a readable
+  height, removing the 2 px dot row seen in the floating player.
+
+Verification for this follow-up is recorded with the pull request and in the
+test suites beside these files; owner device verification remains the final
+phone pass.
+
 ## Open gates
 
 - **Door parity device verification is complete for the supported classes.** `nativeDoors` stays
