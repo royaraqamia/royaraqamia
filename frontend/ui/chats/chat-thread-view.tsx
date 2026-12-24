@@ -335,7 +335,9 @@ export function ChatThreadView({ conversationId }: { conversationId: string }) {
               : message.senderId === user?.id
                 ? FILE_VIEWER_INLINE_COPY.selfSender
                 : peerName,
-          transcript: chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null,
+          transcript: chatAttachmentIsVoiceNote(attachment.mimeType, attachment.fileName)
+            ? message.body
+            : null,
         }))
       ),
     [messages, assistantSenderName, peerName, user?.id]

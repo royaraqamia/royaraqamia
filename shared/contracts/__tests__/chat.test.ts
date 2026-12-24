@@ -15,6 +15,7 @@ import {
   CreateGroupChatSchema,
   canEditChatMessage,
   chatAttachmentIsInlineImage,
+  chatAttachmentIsVoiceNote,
   chatTitle,
   chatVoiceNoteMaxMs,
   normalizeChatBody,
@@ -455,6 +456,12 @@ describe('ChatAttachmentInputSchema', () => {
     // A normal upload is a file, not a voice note: the 60 s bound belongs to
     // the transcriber, not to the attachment.
     expect(ChatAttachmentInputSchema.safeParse(audio).success).toBe(true);
+  });
+
+  it('treats a generic Telegram voice.ogg as a voice note, not a named audio file', () => {
+    expect(chatAttachmentIsVoiceNote('audio/ogg', 'voice.ogg')).toBe(true);
+    expect(chatAttachmentIsVoiceNote('audio/ogg', 'recording.ogg')).toBe(false);
+    expect(chatAttachmentIsVoiceNote('audio/mpeg', 'song.mp3')).toBe(false);
   });
 
   it('refuses a WAV past the recorder’s one-minute ceiling', () => {

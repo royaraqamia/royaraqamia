@@ -261,7 +261,6 @@ export function ChatAudioCard({
           onSeek={active ? seek : () => {}}
           disabled={!active}
           label={attachment.fileName}
-          bars={28}
           tone={mine ? 'onPrimary' : 'default'}
           className="min-w-0 flex-1"
         />

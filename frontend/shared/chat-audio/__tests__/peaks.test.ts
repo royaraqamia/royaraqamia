@@ -14,10 +14,20 @@ describe('voice-note peaks', () => {
     const normal = peaksOf(new Float32Array([0.5, 0.5, 0.25, 0.25]), 2);
     const wire = toWirePeaks(normal);
 
-    expect(wire).toEqual([100, 50]);
+    expect(wire).toEqual([100, 80]);
     expect(wire.every(Number.isInteger)).toBe(true);
     expect(fromWirePeaks(wire)[0]).toBeCloseTo(1);
-    expect(fromWirePeaks(wire)[1]).toBeCloseTo(0.5);
+    expect(fromWirePeaks(wire)[1]).toBeCloseTo(0.8, 1);
+  });
+
+  it('follows RMS energy instead of one loud sample in a bar', () => {
+    const samples = new Float32Array(200);
+    // First bar: steady speech. Second bar: one click in otherwise silence.
+    samples.fill(0.5, 0, 100);
+    samples[150] = 1;
+    const peaks = peaksOf(samples, 2);
+
+    expect(peaks[0]).toBeGreaterThan(peaks[1]!);
   });
 
   it('produces a shape the attachment schema accepts', () => {

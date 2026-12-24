@@ -53,6 +53,25 @@ describe('AudioScrubber', () => {
     expect(onSeek).toHaveBeenLastCalledWith(18_000);
   });
 
+  it('resamples by averaging bars instead of duplicating source indices', () => {
+    render(
+      <AudioScrubber
+        peaks={[0, 1, 1, 0]}
+        positionMs={0}
+        durationMs={18_000}
+        onSeek={() => {}}
+        label="رسالة صوتيَّة"
+        bars={2}
+        showTime={false}
+      />
+    );
+
+    const slider = screen.getByRole('slider');
+    expect(slider).toHaveClass('items-center');
+    const heights = Array.from(slider.querySelectorAll('span'), (bar) => bar.style.height);
+    expect(heights).toEqual(['50%', '50%']);
+  });
+
   it('keeps the time label on the dragged position even before playback catches up', () => {
     render(
       <AudioScrubber

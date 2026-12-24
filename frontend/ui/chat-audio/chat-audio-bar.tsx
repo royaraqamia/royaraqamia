@@ -84,7 +84,6 @@ export function ChatAudioBar({
           durationMs={durationMs}
           onSeek={seek}
           label={clipLabel}
-          bars={36}
           height="h-5"
           className="min-w-0"
         />

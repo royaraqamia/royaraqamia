@@ -293,7 +293,9 @@ export function AssistantPanel({
     const assistantSenderName = assistantNameOr(sessionAssistantName);
     for (const message of messages) {
       for (const attachment of message.attachments) {
-        const transcript = chatAttachmentIsVoiceNote(attachment.mimeType) ? message.body : null;
+        const transcript = chatAttachmentIsVoiceNote(attachment.mimeType, attachment.fileName)
+          ? message.body
+          : null;
         const senderName =
           message.senderKind === 'agent'
             ? assistantSenderName

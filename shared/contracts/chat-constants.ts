@@ -140,9 +140,19 @@ export function chatAttachmentIsAudio(mimeType: string): boolean {
  * The preview and the server's length guard must agree on the list, so it lives
  * here rather than in either.
  */
-export function chatAttachmentIsVoiceNote(mimeType: string): boolean {
-  const mime = mimeType.trim().toLowerCase().split(';')[0];
-  return mime === CHAT_VOICE_NOTE_MIME || mime === 'audio/x-wav' || mime === 'audio/wave';
+export function chatAttachmentIsVoiceNote(mimeType: string, fileName?: string): boolean {
+  const mime = mimeType.trim().toLowerCase().split(';')[0] ?? '';
+  if (mime === CHAT_VOICE_NOTE_MIME || mime === 'audio/x-wav' || mime === 'audio/wave') {
+    return true;
+  }
+  if (!fileName || !chatAttachmentIsAudio(mime)) return false;
+  const leaf = fileName.trim().toLowerCase().split(/[\\/]/).pop() ?? '';
+  // Telegram stores voice notes as OGG/Opus under a generic `voice.*` name;
+  // the container is not a WAV, but the bubble still belongs to the voice
+  // player rather than to a named audio file.
+  return /^voice(?:-note(?:-\d{4}-\d{2}-\d{2}-\d{6})?)?\.(?:ogg|oga|opus|webm|m4a|mp3|aac|wav)$/.test(
+    leaf
+  );
 }
 
 /**

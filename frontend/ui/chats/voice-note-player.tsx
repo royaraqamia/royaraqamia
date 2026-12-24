@@ -171,7 +171,6 @@ export function VoiceNotePlayer({
           onSeek={active ? seek : () => {}}
           disabled={!active}
           label={VOICE_COPY.voiceNote}
-          bars={32}
           tone={mine ? 'onPrimary' : 'default'}
           className="min-w-0 flex-1"
         />

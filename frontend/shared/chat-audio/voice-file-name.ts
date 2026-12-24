@@ -17,11 +17,19 @@ export function isPlaceholderVoiceNoteName(fileName: string): boolean {
   return fileName.trim().toLowerCase() === 'voice-note.wav';
 }
 
-/** Whether a stored name is the recorder's old shared placeholder. */
+const VOICE_EXTENSION = '(?:wav|x-wav|wave|ogg|oga|opus|webm|m4a|mp3|aac)';
+
+/**
+ * Whether a stored name is a placeholder rather than a name the member chose:
+ * the recorder's `voice-note*.wav`, or a Telegram voice note's `voice.ogg`.
+ * A music file or a forwarded recording keeps its own name.
+ */
 export function isGenericVoiceNoteName(fileName: string): boolean {
-  const leaf = fileName.trim().toLowerCase();
+  const leaf = fileName.trim().toLowerCase().split(/[\\/]/).pop() ?? '';
   return (
-    isPlaceholderVoiceNoteName(leaf) || /^voice-note(-\d{4}-\d{2}-\d{2}-\d{6})?\.wav$/.test(leaf)
+    isPlaceholderVoiceNoteName(leaf) ||
+    new RegExp(`^voice-note(?:-\\d{4}-\\d{2}-\\d{2}-\\d{6})?\\.${VOICE_EXTENSION}$`).test(leaf) ||
+    new RegExp(`^voice\\.${VOICE_EXTENSION}$`).test(leaf)
   );
 }
 

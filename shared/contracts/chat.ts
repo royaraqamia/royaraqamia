@@ -601,7 +601,7 @@ export const ChatAttachmentInputSchema = z
     // longer WAV is a voice note that outgrew the transcriber's input, not an
     // audio message; an MP3/M4A/OGG of any length stays an audio message.
     if (
-      chatAttachmentIsVoiceNote(value.mimeType) &&
+      chatAttachmentIsVoiceNote(value.mimeType, value.fileName) &&
       value.byteSize > CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES
     ) {
       ctx.addIssue({
