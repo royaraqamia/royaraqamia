@@ -2,6 +2,17 @@
 export const WAVE_BARS = 40;
 
 /**
+ * The shortest a bar may draw, as a share of the track height.
+ *
+ * A quiet or silent bar still needs to read as a vertical pill, not a 3px dot:
+ * at 28px tall this is about 6px, taller than a 3-4px column is wide.
+ */
+export const WAVEFORM_BAR_MIN_PERCENT = 22;
+
+/** Keep bars narrow enough to look like bars even on the smallest player. */
+export const WAVEFORM_BAR_GAP = 'clamp(1px, 1.4%, 3px)';
+
+/**
  * A capture's readings, as the fixed number of bars the bar has room for.
  *
  * The recorder ticks every 100 ms and keeps the whole history, so the raw list

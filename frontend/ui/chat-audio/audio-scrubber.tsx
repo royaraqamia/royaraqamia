@@ -4,6 +4,7 @@ import { memo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'r
 
 import { CHAT_AUDIO_BARS } from '@/frontend/shared/chat-audio/peaks';
 import { cn } from '@/frontend/shared/cn';
+import { WAVEFORM_BAR_GAP, WAVEFORM_BAR_MIN_PERCENT } from '@/frontend/ui/chats/voice-waveform';
 import { formatVoiceDuration } from '../chats/voice-copy';
 
 /** One arrow press moves five seconds; Shift makes it one. */
@@ -28,7 +29,7 @@ export const AudioScrubber = memo(function AudioScrubber({
   onSeek,
   label,
   bars = CHAT_AUDIO_BARS,
-  height = 'h-6',
+  height = 'h-7',
   tone = 'default',
   disabled = false,
   showTime = true,
@@ -178,12 +179,15 @@ export const AudioScrubber = memo(function AudioScrubber({
         }}
         onKeyDown={onKeyDown}
         className={cn(
-          'grid min-w-0 touch-none select-none items-center gap-0.5 overflow-hidden rounded-full outline-none',
+          'grid min-w-0 touch-none select-none items-center overflow-hidden rounded-full outline-none',
           'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
           seekable ? (dragging ? 'cursor-grabbing' : 'cursor-pointer') : 'cursor-default',
           height
         )}
-        style={{ gridTemplateColumns: `repeat(${shape.length}, minmax(0, 1fr))` }}
+        style={{
+          gridTemplateColumns: `repeat(${shape.length}, minmax(0, 1fr))`,
+          columnGap: WAVEFORM_BAR_GAP,
+        }}
       >
         {shape.map((peak, index) => {
           const reached = index / shape.length < ratio;
@@ -197,10 +201,10 @@ export const AudioScrubber = memo(function AudioScrubber({
                 reached ? 'opacity-100' : 'opacity-35'
               )}
               style={{
-                // A quarter-height floor keeps even pauses as readable bars,
-                // never two-pixel dots that read as a broken progress line.
-                height: `${Math.max(16, Math.round(peak * 100))}%`,
-                minHeight: '3px',
+                // A floor keeps even pauses as readable vertical pills, never
+                // dots that read as a broken progress line.
+                height: `${Math.max(WAVEFORM_BAR_MIN_PERCENT, Math.round(peak * 100))}%`,
+                minHeight: '4px',
               }}
             />
           );

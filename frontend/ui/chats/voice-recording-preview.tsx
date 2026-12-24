@@ -139,7 +139,7 @@ export function VoiceRecordingPreview({
         onSeek={seek}
         label={VOICE_COPY.voiceNote}
         bars={WAVE_BARS}
-        height="h-6"
+        height="h-7"
         showTime={false}
         className="flex-1"
       />
