@@ -1,11 +1,11 @@
 {
-  "versionCode": 22006,
-  "versionName": "1.20.6",
-  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.6.apk",
-  "sha256": "ff4883999f11134720fee5734715d290a07c202502674a4ec1a2f966b08e66f0",
-  "sizeBytes": 34709957,
+  "versionCode": 22007,
+  "versionName": "1.20.7",
+  "apkUrl": "https://royaraqamia.com/android/royaraqamia-1.20.7.apk",
+  "sha256": "6f97352918714ce50370f897019ff49ace1b1a5c4563f3e993bf6c3e977f5274",
+  "sizeBytes": 36322581,
   "minSupportedVersionCode": 20000,
   "rollout": 100,
-  "notes": "إصلاح: عادت رسالة تحديث التطبيق تظهر عند فتح البرنامج وعند الضغط على زر التحديث.",
-  "releasedAt": "2026-12-23"
+  "notes": "إصلاح: فتح المرفقات من صندوق الكتابة والرسائل المؤقتة والمسودات بعارض الملفات الأصلي على أندرويد",
+  "releasedAt": "2026-12-24"
 }
