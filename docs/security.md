@@ -303,18 +303,19 @@ localhost exception (ADR 0022).
    `mcp_oauth_auth_codes`, then treat the incident as a user-session compromise: rotate
    Supabase secrets, audit admin actions, notify ADMIN_EMAILS users.
 
-## GitHub dispatch token (issue automation)
+## GitHub dispatch token
 
-The pg_cron dispatcher (`public.dispatch_github_workflow`, migration
-`20261010131500_dispatch_github_workflows.sql`, ADR 0032) wakes the agent workflows by
-calling the GitHub Actions dispatch API. It authenticates with a fine-grained PAT stored in
-the Supabase Vault as `github_dispatch_token` (repo slug in `github_dispatch_repo`), never in
+The dispatcher (`public.dispatch_github_workflow`, migration
+`20261010131500_dispatch_github_workflows.sql`, ADR 0032) wakes the remaining hosted
+workflows, including the Telegram bridge and its wake-up job, by calling the GitHub
+Actions dispatch API. It authenticates with a fine-grained PAT stored
+in the Supabase Vault as `github_dispatch_token` (repo slug in `github_dispatch_repo`), never in
 an env var or the repository. If the secret is absent the function no-ops safely and the
-pipeline falls back to GitHub's own schedule plus the health monitor.
+Telegram bridge falls back to its GitHub schedule.
 
 Blast radius is bounded to **starting** workflows on this one repository: a workflow a dispatch
-starts still acts under its own scoped `GITHUB_TOKEN`, and the per-workflow day-guard and
-concurrency groups bound how much a single dispatch can do. The dispatcher holds no repository
+starts still acts under its own scoped `GITHUB_TOKEN`, and the calling workflow's permissions,
+guards and concurrency groups bound how much a single dispatch can do. The dispatcher holds no repository
 contents power of its own. The credential is ideally a **dedicated** fine-grained PAT scoped to
 this repository with only `Actions: write`; if the stored PAT is instead the repo automation
 token, a Vault compromise equals that broader token's scope — rotate to a dedicated token, and

@@ -144,7 +144,7 @@ export function statsFromText(text) {
  *
  * The binary is whatever the workflow installed, and the two generations in use
  * disagree on how to ask: `@opencode/cli` 2.x answers `stats --json`, while
- * `opencode-ai` 1.x - the binary Issue Implementer and Issue Planner run - has
+ * `opencode-ai` 1.x - still the binary the pinned GitHub action installs - has
  * no `--json` flag and prints help with exit 1 (issue #1497). The JSON forms are
  * tried first and the plain table last.
  *

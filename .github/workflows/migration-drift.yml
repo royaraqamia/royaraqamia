@@ -62,9 +62,8 @@ on:
       - 'scripts/check-migration-collisions.mjs'
       - '.github/workflows/migration-drift.yml'
   schedule:
-    # 05:23 UTC, an hour before the health heartbeat, so a drift that arrives
-    # with an overnight implementer run is visible the same morning. The schedule
-    # never applies anything; it reports.
+    # 05:23 UTC, before the health heartbeat, so a drift is visible the same
+    # morning. The schedule never applies anything; it reports.
     - cron: '23 5 * * *'
   workflow_dispatch:
     inputs:
@@ -215,8 +214,7 @@ jobs:
         run: node scripts/check-migration-drift.mjs
 
       # A pull request comments through its own check, so only the runs that have
-      # no pull request to comment on get an issue. Same single-alert channel as
-      # .github/workflows/issue-automation-health.yml. The alert path can be
+      # no pull request to comment on get an issue. The alert path can be
       # drilled without touching production: dispatch with a bogus `project-ref`
       # to open it, then dispatch again with none to close it.
       - name: Reconcile the drift alert issue

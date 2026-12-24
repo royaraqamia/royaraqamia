@@ -147,8 +147,7 @@ export class PublishError extends Error {
  *
  * A push or a pull request made with the workflow's own `GITHUB_TOKEN` starts no
  * workflow, so the checks the owner insists on before a merge would never run on
- * the bot's branch - the same reason `pr-land.yml` repairs with
- * `AGENT_PUSH_TOKEN`. Reads and the merge stay on `GITHUB_TOKEN`.
+ * the bot's branch. Reads and the merge stay on `GITHUB_TOKEN`.
  */
 function pushToken() {
   return process.env.AGENT_PUSH_TOKEN || process.env.GITHUB_TOKEN || '';
@@ -174,10 +173,9 @@ async function ensureLabel(owner, repo) {
 /**
  * Files the record of the request.
  *
- * It is labelled `telegram`, not `ready-for-agent`: the owner's rule is that
- * work the bot did itself waits for their two confirmations, while the
- * unattended pipeline keeps merging its own green pull requests (ADR 0120).
- * Handing it `ready-for-agent` would hand it to that pipeline and skip the taps.
+ * It is labelled `telegram`, not `ready-for-agent`: work the bot did itself
+ * waits for the owner's two confirmations rather than being handed to an
+ * unattended agent.
  */
 export async function fileIssue({ owner, repo, title, body }) {
   await ensureLabel(owner, repo);
