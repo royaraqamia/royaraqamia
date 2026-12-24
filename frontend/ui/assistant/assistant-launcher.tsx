@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { usePathname } from 'next/navigation';
 
+import { assistantDoorIsDrawn } from './assistant-door';
 import { assistantWasOpened } from './assistant-hint';
 import { warmUpIsAffordable } from './assistant-warm-up';
 import { doorIdleBudget } from '@/frontend/shared/idle-budget';
@@ -32,20 +33,6 @@ type PanelComponent = ComponentType<{
   onDismiss: () => void;
   launcherRef?: RefObject<HTMLButtonElement | null>;
 }>;
-
-/**
- * Where the door is not drawn.
- *
- * `/chats` already is the conversation — the floating panel over it would be a
- * second composer for the same thread — and `/auth` is a flow whose whole job is
- * to leave the page it started on, so a control that opens a member-only
- * conversation there is a door into a wall.
- */
-const HIDDEN_PREFIXES = ['/auth', '/chats'] as const;
-
-function isHidden(pathname: string): boolean {
-  return HIDDEN_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
-}
 
 /**
  * The assistant's door on every screen (ADR-0143).
@@ -110,7 +97,12 @@ export function AssistantLauncher() {
   // chunk there is downloaded for a control that can never open. The visible
   // guard below cannot cover this, because effects run after a `null` render.
   useEffect(() => {
-    if (Panel || !assistantWasOpened() || !warmUpIsAffordable() || isHidden(pathname ?? '')) {
+    if (
+      Panel ||
+      !assistantWasOpened() ||
+      !warmUpIsAffordable() ||
+      !assistantDoorIsDrawn(pathname ?? '')
+    ) {
       return;
     }
 
@@ -146,7 +138,7 @@ export function AssistantLauncher() {
     };
   }, [Panel, loadPanel, pathname]);
 
-  if (isHidden(pathname ?? '')) return null;
+  if (!assistantDoorIsDrawn(pathname ?? '')) return null;
 
   function openPanel() {
     if (Panel) {

@@ -53,6 +53,15 @@ The existing bundled product routes and their `docs/mobile/screens.json`,
 `docs/mobile/parity-plan.json` and `docs/mobile/parity.json` rows do not change. This viewer is an
 OS component, not a port of a web page.
 
+## Assistant
+
+The viewer draws no floating assistant panel and publishes no screen context: `FileViewerActivity`
+is a native Activity outside the bundled web shell, with its own renderers and no Capacitor or app
+session. The decision is recorded as a no-assistant native surface in
+`shared/contracts/native-assistant-silence.ts` (ADR-0181, ADR-0297). A member who wants نور about a
+file opens the shell and attaches it through the existing chat attachment flow; the viewer does not
+embed a second assistant.
+
 ## Shape
 
 ```
