@@ -23,11 +23,13 @@ import { formatHijriDate, timeAgoParts } from '@/frontend/shared/format';
 import { cn } from '@/frontend/shared/cn';
 import { useNotificationsPage } from '@/frontend/state/notifications/use-notifications-page';
 import { useSession } from '@/frontend/state/session-provider';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { LoadingList } from '@/frontend/ui/shared/loading-skeletons';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
 import { SignInCta } from '@/frontend/ui/shared/sign-in-cta';
 import { notificationTarget } from './notification-target';
 import { NOTIFICATIONS_COPY } from './notifications-copy';
+import { notificationsScreenScope } from './notifications-screen-scope';
 
 /**
  * What a past instant is, in the notifications surface's own words (#1391).
@@ -79,6 +81,7 @@ export function NotificationsView() {
   const { user } = useSession();
   const { list, unreadCount, markAsRead, markAllAsRead, deleteNotification, refresh } =
     useNotificationsPage();
+  useScreenScope(notificationsScreenScope());
 
   // Guests see the page too — the bell is chrome, not a member-only control — and
   // signing in returns them here.

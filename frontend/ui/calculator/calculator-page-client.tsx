@@ -10,8 +10,10 @@ import {
   type CalculatorHistoryEntry,
 } from '@/frontend/state/calculator/use-calculator';
 import { SectionTitle, SectionTitleHighlight } from '@/frontend/ui/shared/section-title';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 
 import { CALCULATOR_COPY } from './calculator-copy';
+import { calculatorScreenScope } from './calculator-screen-scope';
 import { CalculatorDisplay } from './calculator-display';
 import { CalculatorHistory } from './calculator-history';
 import { CalculatorKeypad } from './calculator-keypad';
@@ -47,6 +49,7 @@ export function CalculatorPageClient() {
     toggleScientific,
     replaceExpression,
   } = calculator;
+  useScreenScope(calculatorScreenScope(state, view));
 
   const baseId = useId();
   const modeId = state.scientific ? 'scientific' : 'standard';

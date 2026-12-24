@@ -6,6 +6,7 @@ import { CardText } from './card-text';
 import { clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
 import { SharedDeckAdd } from './shared-deck-add';
+import { SharedDeckScope } from './shared-deck-scope';
 
 interface SharedDeckPreviewProps {
   token: string;
@@ -25,6 +26,7 @@ export function SharedDeckPreview({ token, preview, sample = false }: SharedDeck
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-4 px-4 py-10">
+      <SharedDeckScope />
       <section className="rounded-3xl border border-border/60 bg-card/70 p-6 sm:p-8">
         <div className="flex items-center gap-2 text-xs font-bold text-primary">
           <Layers className="size-4" aria-hidden="true" />

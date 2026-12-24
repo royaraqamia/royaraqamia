@@ -5,11 +5,13 @@ import { toast } from 'sonner';
 
 import type { Flashcard, FlashcardGrade } from '@/shared/contracts/flashcards';
 import type { FlashcardsLocalStore } from '@/frontend/api/flashcards/local-store';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { Button } from '@/frontend/ui/primitives/button';
 import { cn } from '@/frontend/shared/cn';
 import { CardText } from './card-text';
 import { clozeAnswer, clozePrompt } from './cloze';
 import { FLASHCARDS_COPY as C } from './flashcards-copy';
+import { flashcardsReviewScope } from './flashcards-screen-scope';
 
 interface ReviewSessionProps {
   cards: Flashcard[];
@@ -71,6 +73,7 @@ export function ReviewSession({ cards, store, onExit }: ReviewSessionProps) {
   });
 
   const current = queue[index];
+  useScreenScope(flashcardsReviewScope(current?.id ?? null));
 
   const grade = async (rating: FlashcardGrade) => {
     if (!current) return;

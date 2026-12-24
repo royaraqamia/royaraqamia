@@ -3,9 +3,11 @@
 import { CloudOff, LogIn } from 'lucide-react';
 import { useBookingFlow } from '@/frontend/state/consultation/use-booking-flow';
 import { useSession } from '@/frontend/state/session-provider';
+import { useScreenScope } from '@/frontend/state/use-screen-scope';
 import { BookingSummary } from '@/frontend/ui/consultation/booking-summary';
 import { BookingWizard } from '@/frontend/ui/consultation/booking-wizard';
 import { LeadSuccessPanel } from '@/frontend/ui/shared/lead-success-panel';
+import { consultationBookingScope } from './consultation-screen-scope';
 
 /**
  * The booking page is a cached shell (#450): packages are a client read on the
@@ -16,6 +18,7 @@ import { LeadSuccessPanel } from '@/frontend/ui/shared/lead-success-panel';
 export function ConsultationBookingPage() {
   const flow = useBookingFlow();
   const { user, isLoading } = useSession();
+  useScreenScope(consultationBookingScope(flow.step, flow.selectedPackage?.id ?? null));
   const isAuthenticated = Boolean(user);
 
   if (!flow.createdBooking) {
