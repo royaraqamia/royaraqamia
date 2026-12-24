@@ -6,12 +6,7 @@ import { Play } from 'lucide-react';
 import { getChatAttachmentUrl } from '@/frontend/api/chats';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import type { ChatAttachment } from '@/shared/contracts/chat';
-import {
-  CHAT_INLINE_COPY,
-  MediaImageFallback,
-  MediaTransferOverlay,
-  type InlineTransferState,
-} from './chat-inline-actions';
+import { CHAT_INLINE_COPY, MediaImageFallback } from './chat-inline-actions';
 import { useCachedAttachmentUrl } from '@/frontend/state/chats/use-attachment-media-url';
 import { previewTypeLabel } from './chat-preview-type';
 import { formatVoiceDuration } from './voice-copy';
@@ -38,8 +33,6 @@ export function ChatVideoPreview({
   onOpen,
   resolveUrl,
   menu,
-  transferState,
-  onRetryTransfer,
 }: {
   conversationId: string;
   attachment: ChatAttachment;
@@ -48,8 +41,6 @@ export function ChatVideoPreview({
   onOpen?: (attachment: ChatAttachment) => void;
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
   menu?: ReactNode;
-  transferState?: InlineTransferState;
-  onRetryTransfer?: () => void;
 }) {
   const cachedUrl = useCachedAttachmentUrl(attachment.id);
   const [preview, setPreview] = useState<VideoPreviewData>(
@@ -105,16 +96,7 @@ export function ChatVideoPreview({
     setReloadKey((value) => value + 1);
   }
 
-  const overlays = (
-    <>
-      {menu ? <span className="absolute end-1.5 top-1.5 z-10">{menu}</span> : null}
-      {transferState ? (
-        <span className="absolute start-1.5 top-1.5 z-10">
-          <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
-        </span>
-      ) : null}
-    </>
-  );
+  const overlays = menu ? <span className="absolute end-1.5 top-1.5 z-10">{menu}</span> : null;
 
   if (failed) {
     return (

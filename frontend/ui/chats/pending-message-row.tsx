@@ -1,10 +1,8 @@
 'use client';
 
-import { CircleAlert } from 'lucide-react';
-
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import type { ChatAttachment, ChatMessage } from '@/shared/contracts/chat';
-import { CHAT_THREAD_COPY } from './chat-thread-copy';
+import { MessageDeliveryStatus } from './message-delivery-status';
 
 /**
  * A line the composer painted before the thread exists — the assistant draft's
@@ -29,9 +27,15 @@ export function PendingMessageRow({
   /** Opens one attachment in the same native/React door as a sent message. */
   onOpenAttachment?: (attachment: ChatAttachment) => void;
 }) {
+  const failure = error ?? status?.error ?? null;
+  const deliveryState: ChatMessageState | undefined =
+    status?.status === 'failed'
+      ? { status: 'failed', ...(failure ? { error: failure } : {}) }
+      : status;
+
   return (
     <div data-chat-message={message.id} className="flex w-full flex-col items-end gap-1">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md bg-selected px-3 py-2 text-sm leading-relaxed text-selected-foreground shadow-xs">
+      <div className="relative max-w-[85%] rounded-2xl rounded-br-md bg-selected px-3 pe-6 pb-4 pt-2 text-sm leading-relaxed text-selected-foreground shadow-xs">
         {message.attachments.length > 0 ? (
           <ul className="space-y-1">
             {message.attachments.map((attachment) => {
@@ -79,20 +83,8 @@ export function PendingMessageRow({
             {message.body}
           </p>
         ) : null}
+        <MessageDeliveryStatus state={deliveryState} onRetry={onRetry} />
       </div>
-      {status?.status === 'failed' ? (
-        <span className="inline-flex min-w-0 items-center gap-1 text-fluid-xs text-metadata text-destructive/80">
-          <CircleAlert size={12} className="shrink-0" aria-hidden="true" />
-          <span className="truncate">{error ?? status.error ?? CHAT_THREAD_COPY.sendFailed}</span>
-          <button
-            type="button"
-            onClick={onRetry}
-            className="shrink-0 font-bold underline-offset-2 hover:underline"
-          >
-            {CHAT_THREAD_COPY.retry}
-          </button>
-        </span>
-      ) : null}
     </div>
   );
 }

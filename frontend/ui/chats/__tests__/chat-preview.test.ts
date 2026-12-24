@@ -79,6 +79,17 @@ describe('the Chats row’s last line', () => {
     });
   });
 
+  it('keeps a recording’s automatic transcript out of the last line preview', () => {
+    expect(lastLinePreview(line({ body: 'نص التفريغ الآلي', mimeTypes: ['audio/wav'] }))).toEqual({
+      kind: 'voice',
+      text: 'رسالة صوتيَّة',
+    });
+    expect(lastLinePreview(line({ body: 'نص التفريغ الآلي', mimeTypes: ['audio/mpeg'] }))).toEqual({
+      kind: 'audio',
+      text: 'ملف صوتي',
+    });
+  });
+
   it('draws a point instead of an empty preview', () => {
     expect(lastLinePreview(line({ hasLocation: true }))).toEqual({
       kind: 'location',

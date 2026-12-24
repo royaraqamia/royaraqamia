@@ -105,7 +105,7 @@ export const AGENT_AUDIT_OUTCOME_COPY: Record<ChatAgentActionStatus, string> = {
   proposed: 'مقترح',
   confirmed: 'مؤكد',
   rejected: 'مرفوض',
-  applied: 'نُفّذ',
+  applied: 'تمَّ التَّنفيذ',
   failed: 'فشل',
   undone: 'تم التراجع',
 };

@@ -14,7 +14,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ArrowDown, Check, CircleAlert, Copy, Forward, Pencil, Trash } from 'lucide-react';
+import { ArrowDown, Check, Copy, Forward, Pencil, Trash } from 'lucide-react';
 
 import type { ChatMessageState } from '@/frontend/api/chats/local-store';
 import { pendingIsStored } from '@/frontend/state/chats/pending-turn';
@@ -25,6 +25,7 @@ import { ASSISTANT_PANEL_COPY } from '@/frontend/ui/assistant/assistant-panel-co
 import { ActionCard, type ActionCardLabels } from './chat-agent-action-card';
 import { ChatAttachmentPreview } from './chat-attachment-preview';
 import { ChatBody } from './chat-body';
+import { MessageDeliveryStatus } from './message-delivery-status';
 
 /**
  * A shared point is rare in a thread, and the card, its URL building and the
@@ -42,14 +43,13 @@ import { chatTimeAgo } from './chats-time';
 import { WebSources } from './web-sources';
 import { AssistantVisual } from './assistant-visual';
 import { AssistantMedia } from './assistant-media';
-import type { InlineTransferState } from './chat-inline-actions';
 import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { PublishArtifactAction } from '@/frontend/ui/community/publish-artifact-action';
 import { DismissThenNavigateLink } from '@/frontend/ui/shared/dismiss-then-navigate';
 import { CHAT_FORWARD_MESSAGE_COPY as CHAT_FORWARD_COPY } from './chat-forward-message-copy';
 import { readReceiptOf, type ChatReadReceipt } from './read-receipt';
 import { formatDaySeparator, isNewDay } from './thread-days';
-import { canEditChatMessage } from '@/shared/contracts/chat-constants';
+import { canEditChatMessage, chatAttachmentIsAudio } from '@/shared/contracts/chat-constants';
 import type {
   ChatAgentPhase,
   ChatAttachment,
@@ -64,6 +64,13 @@ import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import { chatMediaList } from '@/shared/contracts/chat-media-constants';
 import type { ChatMedia } from '@/shared/contracts/chat-media';
 
+/** A voice/audio bubble is the recording; its transcript stays stored, not drawn. */
+function messageHasAudio(message: ChatMessage | null | undefined): boolean {
+  return Boolean(
+    message?.attachments?.some((attachment) => chatAttachmentIsAudio(attachment.mimeType))
+  );
+}
+
 /** The proposal card's words: one copy source for the page and the app (#1182). */
 const ACTION_LABELS: ActionCardLabels = {
   confirm: ASSISTANT_PANEL_COPY.actionConfirm,
@@ -75,9 +82,6 @@ const ACTION_LABELS: ActionCardLabels = {
   failed: ASSISTANT_PANEL_COPY.actionStatusFailed,
   undone: ASSISTANT_PANEL_COPY.actionStatusUndone,
   adminMark: ASSISTANT_PANEL_COPY.actionAdminMark,
-  grant: ASSISTANT_PANEL_COPY.actionGrant,
-  granted: ASSISTANT_PANEL_COPY.actionGranted,
-  grantFailed: ASSISTANT_PANEL_COPY.actionGrantFailed,
 };
 
 /**
@@ -105,15 +109,6 @@ export interface ChatMessageListProps {
   isMine: (message: ChatMessage) => boolean;
   /** The assistant's proposals, drawn under the lines they belong to (#818). */
   actions: ChatAgentAction[];
-  /**
-   * The tier-1 tools this member may grant now, and the ones already granted
-   * (ADR-0180, decision 2). Both come from the server's own answer, so a tier-2
-   * or tier-3 card can never draw the control.
-   */
-  grantableTools?: ReadonlySet<string>;
-  grantedTools?: ReadonlySet<string>;
-  /** Grant one tool from its applied card: `null` when done, else the refusal. */
-  onGrant?: (toolId: string) => Promise<string | null>;
   /** The turn in flight: its phase and its pending question. */
   assistant: ChatAssistantState;
   /** The assistant/specialist voice this row's wording must agree with. */
@@ -191,9 +186,6 @@ export function ChatMessageList({
   messages,
   isMine,
   actions,
-  grantableTools,
-  grantedTools,
-  onGrant,
   assistant,
   assistantVoice = ASSISTANT_DEFAULT_VOICE,
   fallbackPhase = null,
@@ -442,9 +434,6 @@ export function ChatMessageList({
                       threadTitle={thread.title}
                       receipt={readReceiptOf(thread, message, mine)}
                       action={action}
-                      canGrant={Boolean(action && grantableTools?.has(action.tool))}
-                      alreadyGranted={Boolean(action && grantedTools?.has(action.tool))}
-                      onGrant={onGrant}
                       /* A line the server has not accepted yet (#1033). */
                       state={message.clientId ? pending[message.clientId] : undefined}
                       onRetry={onRetry}
@@ -480,11 +469,15 @@ export function ChatMessageList({
                 threadTitle={thread.title}
                 receipt={null}
                 action={null}
+                pendingRow
                 /* The composer's own line, until the thread's read has it. */
-                state={{
-                  status: pendingTurn.status === 'failed' ? 'failed' : 'queued',
-                  ...(assistant.error ? { error: assistant.error } : {}),
-                }}
+                state={
+                  pendingTurn.status === 'failed'
+                    ? { status: 'failed', ...(assistant.error ? { error: assistant.error } : {}) }
+                    : pendingTurn.stored
+                      ? undefined
+                      : { status: 'queued' }
+                }
                 onRetry={assistant.retryPending}
                 onResolve={async () => null}
                 onEditStart={() => {}}
@@ -589,10 +582,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   threadTitle,
   receipt,
   action,
-  canGrant = false,
-  alreadyGranted = false,
-  onGrant,
   state,
+  pendingRow = false,
   onRetry,
   onResolve,
   onEditStart,
@@ -623,11 +614,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   receipt: ChatReadReceipt | null;
   /** The assistant's proposal on this line, or `null` (#818). */
   action: ChatAgentAction | null;
-  canGrant?: boolean;
-  alreadyGranted?: boolean;
-  onGrant?: (toolId: string) => Promise<string | null>;
   /** The queue's answer for this line, or undefined once the server has it (#1033). */
   state: ChatMessageState | undefined;
+  /** A draft row the thread's read has not taken over yet: not editable or removable. */
+  pendingRow?: boolean;
   onRetry: () => void;
   onResolve: (actionId: string, answer: 'confirm' | 'reject') => Promise<string | null>;
   /** The pencil hands the settled line to the surface's composer. */
@@ -655,8 +645,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
 }) {
   const deleted = message.deletedAt !== null;
   const generated = chatMediaList(message.media);
-  const transferState: InlineTransferState | undefined =
-    state?.status === 'failed' ? 'failed' : state?.status === 'queued' ? 'uploading' : undefined;
+  const transcriptHidden = messageHasAudio(message);
   const imageAttachments = message.attachments.filter(
     (attachment) => fileViewerKind(attachment.mimeType, attachment.fileName) === 'image'
   );
@@ -666,7 +655,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
   );
   const albumImages = collage ? imageAttachments.slice(0, 4) : [];
   /** A queued line has no server row yet: nothing can be edited or deleted on it. */
-  const settled = state === undefined;
+  const settled = state === undefined && !pendingRow;
   const forwarded = message.forwarded ?? null;
   const agentContent = message.senderKind === 'agent' || forwarded?.senderKind === 'agent';
   const selectable = !readOnly && !deleted && settled && !action && message.senderKind !== 'system';
@@ -677,6 +666,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
     settled &&
     !action &&
     !forwarded &&
+    !transcriptHidden &&
     canEditChatMessage(message.createdAt);
   /** A one-to-one thread lets either side remove any settled line (ADR-0113). */
   const deletable = !readOnly && !deleted && settled && !action && (mine || canDeleteOthers);
@@ -685,7 +675,8 @@ export const ChatMessageRow = memo(function ChatMessageRow({
    * wrote it: a member's own line or نور's answer. A card draws its own sentence
    * instead of the bubble, so it is not copied from here.
    */
-  const copyable = !deleted && settled && !action && (message.body?.trim().length ?? 0) > 0;
+  const copyable =
+    !deleted && settled && !action && !transcriptHidden && (message.body?.trim().length ?? 0) > 0;
 
   const [copied, setCopied] = useState(false);
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -784,7 +775,10 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       {forwarded ? (
         <ForwardedHeader forwarded={forwarded} dismissOnNavigate={dismissOnNavigate} />
       ) : null}
-      {message.replyTo && !message.replyTo.deletedAt && message.replyTo.body ? (
+      {message.replyTo &&
+      !message.replyTo.deletedAt &&
+      message.replyTo.body &&
+      !messageHasAudio(message.replyTo) ? (
         <p
           dir="auto"
           className="bidi-lines max-w-[85%] truncate rounded-lg bg-muted/60 px-2 py-1 text-[11px] text-muted-foreground"
@@ -794,20 +788,13 @@ export const ChatMessageRow = memo(function ChatMessageRow({
       ) : null}
 
       {action ? (
-        <ActionCard
-          action={action}
-          labels={ACTION_LABELS}
-          onResolve={onResolve}
-          canGrant={canGrant}
-          alreadyGranted={alreadyGranted}
-          onGrant={onGrant}
-        />
+        <ActionCard action={action} labels={ACTION_LABELS} onResolve={onResolve} />
       ) : (
         <div
           className={cn(
-            'max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed shadow-xs',
+            'relative max-w-[85%] rounded-2xl px-3 py-2 text-sm leading-relaxed shadow-xs',
             mine
-              ? 'rounded-br-md bg-selected text-selected-foreground'
+              ? 'rounded-br-md bg-selected pe-6 pb-4 text-selected-foreground'
               : 'rounded-bl-md bg-muted text-foreground dark:bg-muted/70'
           )}
         >
@@ -849,8 +836,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                               onJump={
                                 onJumpToMessage ? () => onJumpToMessage(message.id) : undefined
                               }
-                              transferState={transferState}
-                              onRetryTransfer={onRetry}
                             />
                             {albumIndex === 3 && imageAttachments.length > 4 ? (
                               <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-black/50 text-sm font-bold text-white">
@@ -889,8 +874,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                               onForwardMessage ? () => onForwardMessage(message) : undefined
                             }
                             onJump={onJumpToMessage ? () => onJumpToMessage(message.id) : undefined}
-                            transferState={transferState}
-                            onRetryTransfer={onRetry}
                           />
                         </li>
                       );
@@ -898,7 +881,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                   </ul>
                 </div>
               ) : null}
-              {message.body ? (
+              {message.body && !transcriptHidden ? (
                 <p dir="auto" className="mt-2 whitespace-pre-wrap wrap-anywhere bidi-lines">
                   <ChatBody
                     text={message.body}
@@ -907,7 +890,7 @@ export const ChatMessageRow = memo(function ChatMessageRow({
                     dismissOnNavigate={dismissOnNavigate}
                   />
                 </p>
-              ) : !message.location && !agentOutput && attachmentOnlyLabel ? (
+              ) : !message.body && !message.location && !agentOutput && attachmentOnlyLabel ? (
                 <p className="mt-2 text-xs italic opacity-70">{attachmentOnlyLabel}</p>
               ) : null}
               {agentContent ? (
@@ -976,10 +959,9 @@ export const ChatMessageRow = memo(function ChatMessageRow({
               onDownloadMedia={onDownloadMedia}
               onForward={onForwardMessage ? () => onForwardMessage(message) : undefined}
               onJump={onJumpToMessage ? () => onJumpToMessage(message.id) : undefined}
-              transferState={transferState}
-              onRetryTransfer={onRetry}
             />
           ) : null}
+          {mine ? <MessageDeliveryStatus state={state} onRetry={onRetry} /> : null}
         </div>
       )}
 
@@ -1009,19 +991,6 @@ export const ChatMessageRow = memo(function ChatMessageRow({
           </button>
         )}
         <span>{chatTimeAgo(message.createdAt)}</span>
-        {state?.status === 'failed' && (
-          <span className="inline-flex min-w-0 items-center gap-1 text-destructive/80">
-            <CircleAlert size={12} className="shrink-0" aria-hidden="true" />
-            <span className="truncate">{state.error ?? CHAT_THREAD_COPY.sendFailed}</span>
-            <button
-              type="button"
-              onClick={onRetry}
-              className="shrink-0 font-bold underline-offset-2 hover:underline"
-            >
-              {CHAT_THREAD_COPY.retry}
-            </button>
-          </span>
-        )}
         {message.editedAt && !deleted && <span>· {CHAT_THREAD_COPY.edited}</span>}
         {receipt && <span>· {CHAT_THREAD_COPY.readReceipt}</span>}
         {/* An answer is text the member already has; the community door turns it

@@ -2,11 +2,9 @@
 
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import {
-  CircleAlert,
   Download,
   Forward,
   ImageOff,
-  Loader2,
   MessageSquare,
   MoreHorizontal,
   RefreshCw,
@@ -20,15 +18,11 @@ export const CHAT_INLINE_COPY = {
   save: 'حفظ',
   forward: 'إرسال إلى محادثة',
   jump: 'الانتقال إلى الرسالة',
-  uploading: 'جاري الإرسال',
-  uploadFailed: 'تعذّر الإرسال',
   downloadFailed: 'تعذّر تجهيز الملف',
   imageFailed: 'تعذّر تحميل الصورة',
   videoFailed: 'تعذّر تحميل الفيديو',
   retry: 'إعادة المحاولة',
 } as const;
-
-export type InlineTransferState = 'uploading' | 'failed';
 
 /** One extra row in the shared inline menu, owned by the card. */
 export interface ChatMenuAction {
@@ -163,63 +157,6 @@ export function ChatInlineMenu({
         </div>
       ) : null}
     </div>
-  );
-}
-
-/**
- * A row's own transfer state: the queued line's upload spinner, or the failed
- * row's inline retry. It sits over image/video tiles and inside audio/file
- * cards so a member never has to look at the message footer to learn a file
- * is still on its way.
- */
-export function MediaTransferOverlay({
-  state,
-  onRetry,
-  className,
-}: {
-  state?: InlineTransferState;
-  onRetry?: () => void;
-  className?: string;
-}) {
-  if (!state) return null;
-  if (state === 'uploading') {
-    return (
-      <span
-        role="status"
-        className={cn(
-          'pointer-events-none inline-flex items-center gap-1 rounded-full border border-border/60 bg-background/90 px-2 py-0.5 text-[10px] text-foreground shadow-sm',
-          className
-        )}
-      >
-        <Loader2 size={11} className="animate-spin" aria-hidden="true" />
-        {CHAT_INLINE_COPY.uploading}
-      </span>
-    );
-  }
-  return (
-    <span
-      role="alert"
-      className={cn(
-        'inline-flex items-center gap-1 rounded-full border border-destructive/40 bg-background/95 px-2 py-0.5 text-[10px] text-destructive shadow-sm',
-        className
-      )}
-    >
-      <CircleAlert size={11} aria-hidden="true" />
-      {CHAT_INLINE_COPY.uploadFailed}
-      {onRetry ? (
-        <button
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onRetry();
-          }}
-          aria-label={CHAT_INLINE_COPY.retry}
-          className="rounded font-bold underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-        >
-          {CHAT_INLINE_COPY.retry}
-        </button>
-      ) : null}
-    </span>
   );
 }
 

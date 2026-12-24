@@ -6,11 +6,7 @@ import { useCachedAttachmentUrl } from '@/frontend/state/chats/use-attachment-me
 import type { ChatAttachment } from '@/shared/contracts/chat';
 import { FILE_VIEWER_INLINE_COPY } from '@/frontend/ui/viewer/file-viewer-inline-copy';
 import { AttachmentChip } from './attachment-chip';
-import {
-  MediaImageFallback,
-  MediaTransferOverlay,
-  type InlineTransferState,
-} from './chat-inline-actions';
+import { MediaImageFallback } from './chat-inline-actions';
 
 /**
  * A picture, drawn where it sits (ADR-0139).
@@ -47,8 +43,6 @@ export function ChatImage({
   onOpen,
   resolveUrl,
   menu,
-  transferState,
-  onRetryTransfer,
   compact = false,
 }: {
   conversationId: string;
@@ -62,8 +56,6 @@ export function ChatImage({
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
   /** The shared inline action menu, supplied by the row. */
   menu?: ReactNode;
-  transferState?: InlineTransferState;
-  onRetryTransfer?: () => void;
   /** A square collage tile instead of the natural-ratio bubble image. */
   compact?: boolean;
 }) {
@@ -145,16 +137,7 @@ export function ChatImage({
     setReloadKey((value) => value + 1);
   }
 
-  const overlays = (
-    <>
-      {menu ? <span className="absolute end-1.5 top-1.5 z-10">{menu}</span> : null}
-      {transferState ? (
-        <span className="absolute start-1.5 top-1.5 z-10">
-          <MediaTransferOverlay state={transferState} onRetry={onRetryTransfer} />
-        </span>
-      ) : null}
-    </>
-  );
+  const overlays = menu ? <span className="absolute end-1.5 top-1.5 z-10">{menu}</span> : null;
 
   if (failed) {
     return (

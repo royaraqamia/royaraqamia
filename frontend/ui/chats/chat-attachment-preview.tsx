@@ -6,7 +6,7 @@ import { fileViewerKind } from '@/shared/contracts/file-viewer';
 import { ChatAudioCard } from './chat-audio-card';
 import { ChatFormatCard } from './chat-format-card';
 import { ChatImage } from './chat-image';
-import { ChatInlineMenu, type InlineTransferState } from './chat-inline-actions';
+import { ChatInlineMenu } from './chat-inline-actions';
 import { ChatVideoPreview } from './chat-video-preview';
 import { VoiceNotePlayer } from './voice-note-player';
 
@@ -29,8 +29,6 @@ export function ChatAttachmentPreview({
   resolveUrl,
   onForward,
   onJump,
-  transferState,
-  onRetryTransfer,
   compact = false,
 }: {
   conversationId: string;
@@ -46,8 +44,6 @@ export function ChatAttachmentPreview({
   resolveUrl?: (attachment: ChatAttachment) => Promise<string | null>;
   onForward?: (attachment: ChatAttachment) => void;
   onJump?: () => void;
-  transferState?: InlineTransferState;
-  onRetryTransfer?: () => void;
   /** Square collage tile for a multi-image album. */
   compact?: boolean;
 }) {
@@ -72,8 +68,6 @@ export function ChatAttachmentPreview({
         onOpen={onOpen}
         resolveUrl={resolveUrl}
         menu={menu}
-        transferState={transferState}
-        onRetryTransfer={onRetryTransfer}
         compact={compact}
       />
     );
@@ -96,8 +90,6 @@ export function ChatAttachmentPreview({
         onOpen={open}
         onForward={forward}
         onJump={jump}
-        transferState={transferState}
-        onRetryTransfer={onRetryTransfer}
       />
     ) : (
       <ChatAudioCard
@@ -111,8 +103,6 @@ export function ChatAttachmentPreview({
         onOpen={open}
         onForward={forward}
         onJump={jump}
-        transferState={transferState}
-        onRetryTransfer={onRetryTransfer}
       />
     );
   }
@@ -127,8 +117,6 @@ export function ChatAttachmentPreview({
         onOpen={onOpen}
         resolveUrl={resolveUrl}
         menu={menu}
-        transferState={transferState}
-        onRetryTransfer={onRetryTransfer}
       />
     );
   }
@@ -141,8 +129,6 @@ export function ChatAttachmentPreview({
       onDownload={onDownload}
       onOpen={onOpen}
       menu={menu}
-      transferState={transferState}
-      onRetryTransfer={onRetryTransfer}
     />
   );
 }

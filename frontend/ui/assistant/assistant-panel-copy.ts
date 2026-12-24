@@ -36,14 +36,11 @@ export const ASSISTANT_PANEL_COPY = {
   actionReject: 'إلغاء',
   actionStatusProposed: 'بانتظار تأكيدك',
   actionStatusConfirmed: 'قيد التنفيذ',
-  actionStatusRejected: 'أُلغي',
-  actionStatusApplied: 'نُفِّذ',
+  actionStatusRejected: 'تمَّ الإلغاء',
+  actionStatusApplied: 'تمَّ التَّنفيذ',
   actionStatusFailed: 'لم يُنفَّذ',
   actionStatusUndone: 'تم التراجع',
   actionAdminMark: 'إدارة',
-  actionGrant: 'اسمح دائماً',
-  actionGranted: 'تمّ منح الإذن: ستعمل هذه الأداة دون تأكيد في كل مرة.',
-  actionGrantFailed: 'تعذّر منح الإذن.',
 } as const;
 
 export type AssistantPanelCopyStrings = typeof ASSISTANT_PANEL_COPY;

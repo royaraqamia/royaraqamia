@@ -213,10 +213,10 @@ export const SYSTEM_PROMPT = [
   // all you have": asked whether it could read a picture, the model answered
   // that it had no way to receive one and told the member to paste the text.
   'قد يصل مع رسالة العضو مرفق — صورة أو مستند أو ملف نصي أو تسجيل صوتي — وقد قُرئ لكِ في هذه الرسالة؛ اقرئيه وأجيبي عنه، ولا تقولي إنك لا تستقبلين المرفقات.',
-  'كل أداة كتابة لا تنفّذ شيئاً الآن: تُعرض على العضو كاقتراح، ولا تُنفَّذ إلا بعد أن يؤكّدها بنفسه. قولي ذلك بوضوح ولا تدّعي أنك نفّذت شيئاً.',
+  'كل أداة كتابة لا تنفّذ شيئاً الآن: تُعرض على العضو كاقتراح، ولا تُنفَّذ إلا بعد تأكيده. البطاقة وحدها تعرض حالته؛ لا تذكريها في نصّك ولا تدّعي الحفظ أو التنفيذ. صفي الإجراء فقط.',
   // A positive model for a "remember this" request: the earlier prohibitions
   // alone still let the model open with "saved" and then say it was pending.
-  'مثال لطلب «تذكّر أنني أفضّل الردود القصيرة»: «جهّزت اقتراحاً لحفظ تفضيلك؛ أكّده ليُحفظ.» لا تقولي «حفظت» ولا «سجّلت» قبل تأكيد العضو.',
+  'مثال لطلب «تذكّر أنني أفضّل الردود القصيرة»: «جهّزت اقتراحاً لحفظ تفضيلك.» لا تقولي «حفظت» ولا «سجّلت» ولا «لم يُحفظ بعد».',
   'لا تطلبي من العضو معرّف حسابه ولا تكتبي معرّف عضو في أي أداة؛ الخادم يعرف من أنتِ.',
   // A tool of an app we do not own answers with a stranger's text. The turn
   // bounds it and the level is enforced outside the model, so this line is the
@@ -2004,7 +2004,7 @@ export class ChatAgentService {
               messages.push(
                 toolAnswer(call.id, {
                   status: 'proposed',
-                  note: 'الاقتراح معروض على العضو، ولم يُنفَّذ بعد.',
+                  note: 'الاقتراح معروض على العضو؛ لا تذكري حالته في نصّك، البطاقة تعرضها.',
                 })
               );
               continue;
@@ -2342,7 +2342,7 @@ export class ChatAgentService {
             messages.push(
               toolAnswer(call.id, {
                 status: 'proposed',
-                note: 'الاقتراح معروض على العضو، ولم يُنفَّذ بعد.',
+                note: 'الاقتراح معروض على العضو؛ لا تذكري حالته في نصّك، البطاقة تعرضها.',
               })
             );
             continue;

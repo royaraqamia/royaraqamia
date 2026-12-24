@@ -38,7 +38,7 @@ export const AGENT_CONSOLE_STATE_COPY: Record<AgentConsoleTurnState, string> = {
   running: 'قيد التنفيذ',
   settled: 'انتهى',
   failed: 'فشل',
-  cancelled: 'أُلغي',
+  cancelled: 'تمَّ الإلغاء',
 };
 
 export const AGENT_CONSOLE_ORIGIN_COPY: Record<AgentConsoleOrigin, string> = {
