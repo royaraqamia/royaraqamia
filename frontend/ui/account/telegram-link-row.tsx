@@ -3,12 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Send } from 'lucide-react';
 
-import {
-  getTelegramLink,
-  setTelegramDelivery,
-  startTelegramLink,
-  unlinkTelegram,
-} from '@/frontend/api/telegram-link';
+import { getTelegramLink, startTelegramLink, unlinkTelegram } from '@/frontend/api/telegram-link';
 import { cn } from '@/frontend/shared/cn';
 import { Switch } from '@/frontend/ui/primitives/switch';
 import { ConfirmDialog } from '@/frontend/ui/shared/confirm-dialog';
@@ -25,10 +20,12 @@ function minutesLeft(expiresAt: string | undefined): number {
 }
 
 /**
- * The account's Telegram link row (ADR 0301). A switch draws the link state,
- * but the state itself is the server's link row: it stays off until the bot
- * receives a valid `/start`, a pending deep link is shown with its expiry and
- * a way to regenerate it, and unlinking asks first and takes effect at once.
+ * The account's Telegram link row (ADR 0301). A switch draws whether the
+ * account is linked, but the state itself is the server's link row: it stays
+ * off until the bot receives a valid `/start`, a pending deep link is shown
+ * with its expiry and a way to regenerate it, and unlinking asks first and
+ * takes effect at once. A linked chat receives reminders and scheduled results
+ * with no separate preference (ADR 0308).
  */
 export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
   const [status, setStatus] = useState<TelegramLinkStatus | null>(null);
@@ -78,20 +75,6 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
     } catch (error) {
       setFailed(
         error instanceof Error && error.message ? error.message : TELEGRAM_LINK_COPY.telegramError
-      );
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateDelivery(next: boolean) {
-    setBusy(true);
-    setFailed(null);
-    try {
-      setStatus(await setTelegramDelivery(next));
-    } catch (error) {
-      setFailed(
-        error instanceof Error && error.message ? error.message : TELEGRAM_LINK_COPY.deliveryError
       );
     } finally {
       setBusy(false);
@@ -172,18 +155,6 @@ export function TelegramLinkRow({ signedIn }: { signedIn: boolean }) {
             >
               {TELEGRAM_LINK_COPY.telegramRegenerate}
             </button>
-          </span>
-        )}
-
-        {status?.state === 'linked' && (
-          <span className="flex w-full items-center justify-between gap-2 pt-1 text-xs text-muted-foreground">
-            <span>{TELEGRAM_LINK_COPY.deliverReminders}</span>
-            <Switch
-              checked={status.deliverReminders !== false}
-              label={TELEGRAM_LINK_COPY.deliverReminders}
-              onChange={(next) => void updateDelivery(next)}
-              disabled={busy}
-            />
           </span>
         )}
 

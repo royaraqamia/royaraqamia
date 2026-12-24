@@ -518,12 +518,12 @@ export class TelegramDoorService {
     await this.wake();
   }
 
-  /** Opt-in delivery of a reminder or scheduled result to the linked chat. */
+  /** Delivery of a reminder or scheduled result to the linked chat. */
   async notifyUser(userId: string, body: string): Promise<boolean> {
     const text = body.trim();
     if (!text) return false;
     const link = await this.deps.repo.findLinkByUser(userId);
-    if (!link || !link.deliverReminders) return false;
+    if (!link) return false;
     await this.deps.repo.enqueueOutbox(link.chatId, text);
     await this.wake();
     return true;

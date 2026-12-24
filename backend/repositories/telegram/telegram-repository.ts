@@ -17,7 +17,6 @@ export interface TelegramLinkRecord {
   telegramUserId: number;
   chatId: number;
   username: string | null;
-  deliverReminders: boolean;
   linkedAt: string;
 }
 
@@ -73,7 +72,6 @@ function toLink(row: LinkRow): TelegramLinkRecord {
     telegramUserId: Number(row.telegram_user_id),
     chatId: Number(row.chat_id),
     username: row.username,
-    deliverReminders: row.deliver_reminders,
     linkedAt: row.linked_at,
   };
 }
@@ -143,7 +141,6 @@ export interface TelegramRepository {
     username: string | null;
     nowIso: string;
   }): Promise<RedeemResult>;
-  setDeliverReminders(userId: string, enabled: boolean): Promise<boolean>;
   deleteLink(userId: string): Promise<void>;
   claimUpdate(): Promise<TelegramUpdateRecord | null>;
   setUpdateTurn(updateId: number, turnId: string): Promise<void>;
@@ -299,17 +296,6 @@ export function createSupabaseTelegramRepository(
       if (consumeError) throw repositoryFailure('telegram.redeemCode.consume', consumeError);
 
       return { ok: true, userId: row.user_id };
-    },
-
-    async setDeliverReminders(userId, enabled) {
-      const { data, error } = await supabase
-        .from('telegram_links')
-        .update({ deliver_reminders: enabled })
-        .eq('user_id', userId)
-        .select('user_id')
-        .maybeSingle();
-      if (error) throw repositoryFailure('telegram.setDeliverReminders', error);
-      return Boolean(data);
     },
 
     async deleteLink(userId) {

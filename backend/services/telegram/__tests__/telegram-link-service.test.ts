@@ -11,12 +11,7 @@ import {
 
 type Repo = Pick<
   TelegramRepository,
-  | 'findLinkByUser'
-  | 'pendingCodeExpiry'
-  | 'replaceCode'
-  | 'redeemCode'
-  | 'setDeliverReminders'
-  | 'deleteLink'
+  'findLinkByUser' | 'pendingCodeExpiry' | 'replaceCode' | 'redeemCode' | 'deleteLink'
 >;
 
 function makeRepo(overrides: Partial<Repo> = {}): Repo {
@@ -25,7 +20,6 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
     pendingCodeExpiry: vi.fn(async () => null),
     replaceCode: vi.fn(async () => undefined),
     redeemCode: vi.fn(async () => ({ ok: true as const, userId: 'user-1' })),
-    setDeliverReminders: vi.fn(async () => true),
     deleteLink: vi.fn(async () => undefined),
     ...overrides,
   };
@@ -60,7 +54,6 @@ describe('TelegramLinkService', () => {
           telegramUserId: 42,
           chatId: 42,
           username: 'member',
-          deliverReminders: true,
           linkedAt: NOW.toISOString(),
         })),
       }),
@@ -70,7 +63,6 @@ describe('TelegramLinkService', () => {
       state: 'linked',
       username: 'member',
       linkedAt: NOW.toISOString(),
-      deliverReminders: true,
     });
   });
 
@@ -115,7 +107,6 @@ describe('TelegramLinkService', () => {
         telegramUserId: 42,
         chatId: 42,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -152,33 +143,5 @@ describe('TelegramLinkService', () => {
     const error = new TelegramLinkError(503, 'not_configured', 'off');
     expect(error.status).toBe(503);
     expect(error.code).toBe('not_configured');
-  });
-});
-
-describe('TelegramLinkService delivery preference', () => {
-  it('updates reminder delivery and returns the new linked status', async () => {
-    const repo = makeRepo({
-      findLinkByUser: vi.fn(async () => ({
-        userId: 'user-1',
-        telegramUserId: 42,
-        chatId: 42,
-        username: 'member',
-        deliverReminders: false,
-        linkedAt: NOW.toISOString(),
-      })),
-    });
-    const service = new TelegramLinkService({ repo });
-    const status = await service.setDelivery('user-1', false);
-    expect(repo.setDeliverReminders).toHaveBeenCalledWith('user-1', false);
-    expect(status).toMatchObject({ state: 'linked', deliverReminders: false });
-  });
-
-  it('refuses to set delivery when there is no active link', async () => {
-    const repo = makeRepo({ setDeliverReminders: vi.fn(async () => false) });
-    const service = new TelegramLinkService({ repo });
-    await expect(service.setDelivery('user-1', true)).rejects.toMatchObject({
-      status: 409,
-      code: 'not_linked',
-    });
   });
 });

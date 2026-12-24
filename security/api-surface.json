@@ -126,7 +126,7 @@
       "who": "member",
       "whoAt": "backend/transport/route.ts",
       "limiter": "none",
-      "body": "json",
+      "body": "none",
       "telemetry": "none"
     },
     "app/api/admin/agent/console/grants/[id]/route.ts": {

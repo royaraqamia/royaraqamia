@@ -205,7 +205,6 @@ describe('TelegramDoorService updates', () => {
         telegramUserId: 500,
         chatId: 500,
         username: 'member',
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -222,7 +221,6 @@ describe('TelegramDoorService updates', () => {
       telegramUserId: 500,
       chatId: 500,
       username: 'member',
-      deliverReminders: true,
       linkedAt: NOW.toISOString(),
     };
     const repo = fakeRepo({
@@ -263,7 +261,6 @@ describe('TelegramDoorService updates', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -287,7 +284,6 @@ describe('TelegramDoorService updates', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -304,7 +300,6 @@ describe('TelegramDoorService updates', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -319,7 +314,6 @@ describe('TelegramDoorService updates', () => {
       telegramUserId: 500,
       chatId: 500,
       username: null,
-      deliverReminders: true,
       linkedAt: NOW.toISOString(),
     };
     for (const stopped of [true, false]) {
@@ -386,26 +380,12 @@ describe('TelegramDoorService replies and delivery', () => {
     }
   });
 
-  it('notifies only a linked chat that opted into reminders', async () => {
+  it('notifies only a linked chat', async () => {
     const unlinked = fakeRepo();
     await expect(
       makeService({ repo: unlinked }).service.notifyUser('user-1', 'تذكير')
     ).resolves.toBe(false);
-
-    const optedOut = fakeRepo({
-      findLinkByUser: vi.fn(async () => ({
-        userId: 'user-1',
-        telegramUserId: 500,
-        chatId: 500,
-        username: null,
-        deliverReminders: false,
-        linkedAt: NOW.toISOString(),
-      })),
-    });
-    await expect(
-      makeService({ repo: optedOut }).service.notifyUser('user-1', 'تذكير')
-    ).resolves.toBe(false);
-    expect(optedOut.enqueueOutbox).not.toHaveBeenCalled();
+    expect(unlinked.enqueueOutbox).not.toHaveBeenCalled();
 
     const linked = fakeRepo({
       findLinkByUser: vi.fn(async () => ({
@@ -413,7 +393,6 @@ describe('TelegramDoorService replies and delivery', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -535,7 +514,6 @@ describe('TelegramDoorService confirmations', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
       findActionConversation: vi.fn(async () => ({
@@ -572,7 +550,6 @@ describe('TelegramDoorService confirmations', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
       findActionConversation: vi.fn(async () => ({
@@ -620,7 +597,6 @@ describe('TelegramDoorService confirmations', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
       findActionConversation: vi.fn(async () => ({
@@ -649,7 +625,6 @@ describe('TelegramDoorService confirmations', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
       findActionConversation: vi.fn(async () => ({
@@ -725,7 +700,6 @@ describe('TelegramDoorService media', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -775,7 +749,6 @@ describe('TelegramDoorService media', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
     });
@@ -875,7 +848,6 @@ describe('TelegramDoorService media', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
       findActionConversation: vi.fn(async () => ({
@@ -934,7 +906,6 @@ describe('TelegramDoorService MCP connect links', () => {
         telegramUserId: 500,
         chatId: 500,
         username: null,
-        deliverReminders: true,
         linkedAt: NOW.toISOString(),
       })),
       findActionConversation: vi.fn(async () => ({
