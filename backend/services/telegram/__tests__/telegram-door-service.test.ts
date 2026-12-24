@@ -767,9 +767,9 @@ describe('TelegramDoorService media', () => {
     expect(repo.setUpdateTurn).toHaveBeenCalledWith(100, 'turn-1');
   });
 
-  it('answers a voice note longer than a minute without opening a turn', async () => {
+  it('answers a voice note longer than ten minutes without opening a turn', async () => {
     const repo = fakeRepo({
-      claimUpdate: vi.fn(async () => voiceUpdateWithDuration(61)),
+      claimUpdate: vi.fn(async () => voiceUpdateWithDuration(601)),
       findLinkByChat: vi.fn(async () => ({
         userId: 'user-1',
         telegramUserId: 500,

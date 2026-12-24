@@ -54,6 +54,7 @@ import { UsageLimitReachedError } from '@/backend/services/plans/usage-service';
 import type { ChatAgentAction } from '@/shared/contracts/chat-agent-actions';
 import {
   CHAT_APP_CALLS_SPENT,
+  CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
   allowanceSpentSentence,
   type ChatAgentAllowance,
   type ChatAgentEvent,
@@ -896,7 +897,7 @@ describe('the assistant turn', () => {
     );
   });
 
-  it('refuses an audio file too long for the transcriber without reading it', async () => {
+  it('refuses an audio file over the ten-minute ceiling without reading it', async () => {
     const transcribe = vi.fn(async () => 'لن تُقرأ');
     const { service, chats, attachments, release } = makeService({
       client: {
@@ -914,7 +915,7 @@ describe('the assistant turn', () => {
       storagePath: 'conversation-1/voice/song.mp3',
       fileName: 'song.mp3',
       mimeType: 'audio/mpeg',
-      byteSize: 4_000_000,
+      byteSize: CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES + 1,
     };
 
     await expect(
@@ -928,6 +929,96 @@ describe('the assistant turn', () => {
     expect(attachments.download).not.toHaveBeenCalled();
     expect(chats.sendMessage).not.toHaveBeenCalled();
     expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it('transcribes a voice note longer than a minute within the ten-minute ceiling', async () => {
+    const client = scriptedClient([textStream('تم.')]);
+    const transcribe = vi.fn(async () => 'نص طويل');
+    client.transcribe = vi.fn(async () => null);
+    const { service, chats } = makeService({ client, speech: { transcribe } });
+    const longNote = {
+      storagePath: 'conversation-1/voice/long.wav',
+      fileName: 'voice-note.wav',
+      mimeType: 'audio/wav',
+      byteSize: 3_000_000,
+    };
+
+    await collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [longNote]));
+
+    expect(transcribe).toHaveBeenCalledWith(expect.any(Uint8Array), 'audio/wav');
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      body: 'نص طويل',
+      attachments: [longNote],
+    });
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [{ type: 'text', text: '[تسجيل صوتي] نص طويل' }],
+    });
+  });
+
+  it('answers a general audio attachment through audio understanding, not transcription', async () => {
+    const client = scriptedClient([textStream('تم.')]);
+    const transcribe = vi.fn(async () => null);
+    const understand = vi.fn(async () => 'موسيقى هادئة بلا كلام');
+    const { service, chats } = makeService({
+      client,
+      speech: { transcribe, understand },
+    });
+    const song = {
+      storagePath: 'conversation-1/audio/song.mp3',
+      fileName: 'song.mp3',
+      mimeType: 'audio/mpeg',
+      byteSize: 4_000_000,
+    };
+
+    const events = await collect(
+      service.turn('user-1', 'conversation-1', 'ما هذا؟', TURN_CONTEXT, [song])
+    );
+
+    expect(understand).toHaveBeenCalledWith(expect.any(Uint8Array), 'audio/mpeg');
+    expect(transcribe).not.toHaveBeenCalled();
+    expect(chats.sendMessage).toHaveBeenCalledWith('user-1', 'conversation-1', {
+      body: 'ما هذا؟\nموسيقى هادئة بلا كلام',
+      attachments: [song],
+    });
+    expect(client.calls[0]?.at(-1)).toEqual({
+      role: 'user',
+      content: [
+        { type: 'text', text: 'ما هذا؟' },
+        { type: 'text', text: '[ملف صوتي] موسيقى هادئة بلا كلام' },
+      ],
+    });
+    expect(
+      client.calls[0]?.some((message) => String(message.content).includes('نموذج يسمعه'))
+    ).toBe(true);
+    expect(events.at(-1)?.type).toBe('done');
+  });
+
+  it('refuses a general audio reading that reached no model instead of guessing', async () => {
+    const client = scriptedClient([]);
+    const understand = vi.fn(async () => null);
+    const { service, chats, release, agent } = makeService({
+      client,
+      speech: { transcribe: vi.fn(async () => null), understand },
+    });
+    const song = {
+      storagePath: 'conversation-1/audio/song.mp3',
+      fileName: 'song.mp3',
+      mimeType: 'audio/mpeg',
+      byteSize: 4_000_000,
+    };
+
+    await expect(
+      collect(service.turn('user-1', 'conversation-1', '', TURN_CONTEXT, [song]))
+    ).rejects.toMatchObject({ status: 422, message: FAILURE_SENTENCES.transcription });
+
+    expect(understand).toHaveBeenCalledTimes(1);
+    expect(chats.sendMessage).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(agent.failTurn).toHaveBeenCalledWith(
+      'turn-1',
+      expect.objectContaining({ error: FAILURE_SENTENCES.transcription })
+    );
   });
 
   it('writes a voice note transcript into the stored question without losing its caption', async () => {

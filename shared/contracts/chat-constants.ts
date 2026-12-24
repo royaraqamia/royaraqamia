@@ -85,8 +85,13 @@ export const CHAT_VOICE_NOTE_MIN_MS = 1_000;
 /** Remote app calls one assistant turn may make, across both app directions. */
 export const CHAT_APP_CALLS_PER_TURN = 5;
 
-/** One Mimo input is at most a minute, on both the client and the server. */
-export const CHAT_VOICE_NOTE_MAX_MS = 60 * 1_000;
+/**
+ * The recorder's safety ceiling: ten minutes at 16 kHz mono is about 19.2 MB,
+ * inside the 25 MB per-file maximum. The real bound is the member's per-file
+ * allowance (`chatVoiceNoteMaxMs`), and a note over this ceiling is refused
+ * without a provider call.
+ */
+export const CHAT_VOICE_NOTE_MAX_MS = 10 * 60 * 1_000;
 /**
  * The clip's sample rate and the bytes a recorded second costs live in
  * `chat-audio.ts`, away from the schemas, because the shell's chat player reads
@@ -105,8 +110,8 @@ export const CHAT_VOICE_NOTE_MAX_BYTES =
 /**
  * What an upload may weigh: the same clip plus one second. The recorder stops on
  * a 100 ms tick and the encoder rounds the frame count up, so a note that was
- * held for sixty seconds can be a few milliseconds longer than the exact bound.
- * The extra second is that tolerance; it is not a second minute of speech.
+ * held for ten minutes can be a few milliseconds longer than the exact bound.
+ * The extra second is that tolerance; it is not an eleventh minute.
  */
 export const CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES =
   CHAT_VOICE_NOTE_MAX_BYTES + CHAT_VOICE_NOTE_BYTES_PER_SECOND;
@@ -260,8 +265,8 @@ export const CHAT_TYPING_TIMEOUT_MS = 5_000;
 /**
  * A recording is a longer state than a keystroke, so it is re-announced while it
  * runs and expires after a window wider than the heartbeat. A member who locks
- * the recorder hands-free can hold it for a minute; the contract's own ceiling
- * is the bound (`CHAT_VOICE_NOTE_MAX_MS`).
+ * the recorder hands-free can hold it for the contract's own ceiling
+ * (`CHAT_VOICE_NOTE_MAX_MS`), or the allowance's lower bound.
  */
 export const CHAT_RECORDING_HEARTBEAT_MS = 4_000;
 

@@ -113,6 +113,8 @@ import { getAdminSupabase } from '@/backend/config/supabase';
 import { createAiChatClient, createJudgeAiChatClient } from '@/backend/clients/ai-chat';
 import {
   CLOUDFLARE_SPEECH_DAILY_CLIPS,
+  GEMINI_AUDIO_DAILY_CALLS,
+  GEMINI_AUDIO_MINUTE_CALLS,
   GEMINI_SPEECH_DAILY_CLIPS,
   GEMINI_SPEECH_MINUTE_CLIPS,
   createAiSpeechClient,
@@ -447,11 +449,13 @@ export function createSupabaseChatAgentService(
   // extraction behind the turn answers with it, so the deployment has one key,
   // one model and one place to change either.
   const client = createAiChatClient();
-  // Voice notes try Gemini Transcribe 1's free tier first when a key is set
-  // (ADR-0303), then Cloudflare Workers AI's Whisper on the account the
-  // embeddings already use (ADR-0302), then the gateway's transcriber. Each
-  // cap is in one-minute clips, so the free allowances cannot overrun; a
-  // missing credential, spent cap or refusal steps down to the next rung.
+  // Voice notes and long audio try Gemini Transcribe 1's free tier first when
+  // a key is set (ADR-0303), then Cloudflare Workers AI's Whisper on the
+  // account the embeddings already use (ADR-0302), then the gateway's
+  // transcriber. Each cap is in one-minute clips, so the free allowances cannot
+  // overrun; a missing credential, spent cap or refusal steps down to the next
+  // rung. Non-speech audio uses Gemini Helium on the same free key with its own
+  // conservative 5/minute and 20/day cap.
   const speech = createAiSpeechClient({
     fallback: client,
     reserveGemini: async () => {
@@ -465,6 +469,21 @@ export function createSupabaseChatAgentService(
       return checkRateLimit(
         'speech:gemini:daily',
         GEMINI_SPEECH_DAILY_CLIPS,
+        24 * 60 * 60 * 1_000,
+        { failClosed: true }
+      );
+    },
+    reserveGeminiAudio: async () => {
+      const minute = await checkRateLimit(
+        'speech:gemini:audio:minute',
+        GEMINI_AUDIO_MINUTE_CALLS,
+        60 * 1_000,
+        { failClosed: true }
+      );
+      if (!minute) return false;
+      return checkRateLimit(
+        'speech:gemini:audio:daily',
+        GEMINI_AUDIO_DAILY_CALLS,
         24 * 60 * 60 * 1_000,
         { failClosed: true }
       );

@@ -1499,7 +1499,7 @@ describe('ChatService.sendMessage attachments', () => {
     expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');
   });
 
-  it('refuses a voice note the stored object says is over a minute', async () => {
+  it('refuses a voice note the stored object says is over ten minutes', async () => {
     const { service, repository } = makeRepository({
       insertMessage: vi.fn(async () => ({
         record: {
@@ -1515,7 +1515,7 @@ describe('ChatService.sendMessage attachments', () => {
           clientId: null,
         },
         // The declared size can lie; the trigger measured the object. The
-        // one-minute bound is the recorder's, enforced on the WAV itself.
+        // ten-minute bound is the recorder's, enforced on the WAV itself.
         attachmentFailure: { code: '53400', message: 'chat voice note is too long' },
       })),
     });
@@ -1533,7 +1533,7 @@ describe('ChatService.sendMessage attachments', () => {
       })
     ).rejects.toMatchObject({
       status: 422,
-      message: 'الرسالة الصوتية تتجاوز 60 ثانية',
+      message: 'الرسالة الصوتية تتجاوز 10 دقائق',
     });
 
     expect(repository.tombstoneMessage).toHaveBeenCalledWith('m-9');

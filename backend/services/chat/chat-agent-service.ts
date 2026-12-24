@@ -90,13 +90,14 @@ import {
   CHAT_AGENT_TURN_TIMEOUT_MS,
   CHAT_APP_CALLS_PER_TURN,
   CHAT_APP_CALLS_SPENT,
-  CHAT_VOICE_NOTE_MAX_BYTES,
+  CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES,
   allowanceSpentSentence,
   chatAttachmentIsAudio,
   chatAttachmentIsDocument,
   chatAttachmentIsInlineImage,
   chatAttachmentIsPdf,
   chatAttachmentIsReadableText,
+  chatAttachmentIsVoiceNote,
   normalizeChatBody,
   type ChatAgentAllowance,
   type ChatAgentAppMeter,
@@ -296,6 +297,16 @@ const DOCUMENT_FRAME = 'هذا نصّ المستند الذي أرفقه الع�
 const DOCUMENT_CUT = 'أخبر العضو أنك لم تقرأ المستند كله.';
 /** The label a transcript carries inside the turn, so the model sees its origin. */
 const SPOKEN_LABEL = 'تسجيل صوتي';
+/** The label an audio-message reading carries, whether speech, music or sound. */
+const AUDIO_LABEL = 'ملف صوتي';
+/**
+ * The model hears a description of a general audio file, not the file itself.
+ * The note tells it the description is a reading, not words the member typed.
+ */
+const HEARD_NOTE = [
+  'مرفق الصوت وصل إلى نموذج يسمعه ووصفه لك؛ قد يكون كلاماً أو موسيقى أو أصواتاً.',
+  'تعامل مع الوصف كقراءة للمرفق لا كنصّ كتبه العضو.',
+].join(' ');
 /** A text file's ceiling in the turn: enough for a long note, not a whole book. */
 const ATTACHMENT_TEXT_MAX = 20_000;
 /** An image's ceiling in a turn, because base64 rides inside the request body. */
@@ -479,7 +490,8 @@ export interface ChatAgentServiceDeps {
    * Absent keeps the gateway's own transcriber, which is what every existing
    * test and a deployment without Cloudflare credentials expects.
    */
-  speech?: Pick<AiSpeechClient, 'transcribe'> | null;
+  speech?:
+    (Pick<AiSpeechClient, 'transcribe'> & Partial<Pick<AiSpeechClient, 'understand'>>) | null;
   /**
    * The second model, which scores a finished draft before it is revealed
    * (ADR-0213). Absent in a test and when `AI_CHAT_JUDGE_MODEL=off`, and the turn
@@ -1151,6 +1163,7 @@ export class ChatAgentService {
           ...assistantBlock,
           ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
+          ...(read.heard ? [{ role: 'system' as const, content: HEARD_NOTE }] : []),
           // The line just stored is replaced by its own reading, so an image or a
           // file reaches the model as a part rather than as an empty body.
           ...trimHistory(
@@ -1190,6 +1203,32 @@ export class ChatAgentService {
   }
 
   /**
+   * A general audio file's reading (music, ambient sound, a forwarded
+   * recording). Gemini's multimodal model hears it when configured; without it
+   * the speech transcriber is the only path left. `null` means no model could
+   * read it, never a guess.
+   */
+  private async heardQuestion(
+    attachment: ChatAttachmentInput
+  ): Promise<{ text: string; spoken: boolean } | null> {
+    const audio = await this.deps.attachments.download(attachment.storagePath);
+    if (!audio) return null;
+
+    const speech = this.deps.speech;
+    if (speech?.understand) {
+      const heard = await speech.understand(audio, attachment.mimeType);
+      const words = heard ? normalizeChatBody(heard) : '';
+      return words ? { text: words, spoken: false } : null;
+    }
+
+    const transcriber = speech ?? this.deps.client;
+    if (!transcriber) throw new ChatAgentError(503, UNAVAILABLE);
+    const transcript = await transcriber.transcribe(audio, attachment.mimeType);
+    const words = transcript ? normalizeChatBody(transcript) : '';
+    return words ? { text: words, spoken: true } : null;
+  }
+
+  /**
    * Everything the turn's files say, in the form the model reads (ADR-0127).
    *
    * Audio is transcribed into words — the recording itself is never sent to the
@@ -1208,25 +1247,37 @@ export class ChatAgentService {
     words: string;
     /** The turn's content parts, in the order the files were staged. */
     parts: AiChatContentPart[];
-    /** Whether at least one file was a recording. */
+    /** Whether at least one file was a voice note read by transcription. */
     spoken: boolean;
+    /** Whether at least one file was a general audio message read by a model. */
+    heard: boolean;
   }> {
     const words: string[] = [];
     const parts: AiChatContentPart[] = [];
     let spoken = false;
+    let heard = false;
 
     for (const attachment of attachments) {
       if (chatAttachmentIsAudio(attachment.mimeType)) {
-        // The transcriber takes a one-minute input; a longer audio message is
-        // not passed to the model as if it had been heard.
-        const transcript =
-          attachment.byteSize <= CHAT_VOICE_NOTE_MAX_BYTES
-            ? await this.spokenQuestion(attachment)
-            : null;
-        if (!transcript) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
-        words.push(transcript);
-        parts.push({ type: 'text', text: `[${SPOKEN_LABEL}] ${transcript}` });
-        spoken = true;
+        // Every audio file is bounded to the same ten-minute-equivalent ceiling
+        // before a byte is downloaded or a provider is called.
+        if (attachment.byteSize > CHAT_VOICE_NOTE_MAX_UPLOAD_BYTES) {
+          throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
+        }
+        if (chatAttachmentIsVoiceNote(attachment.mimeType, attachment.fileName)) {
+          const transcript = await this.spokenQuestion(attachment);
+          if (!transcript) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
+          words.push(transcript);
+          parts.push({ type: 'text', text: `[${SPOKEN_LABEL}] ${transcript}` });
+          spoken = true;
+          continue;
+        }
+        const reading = await this.heardQuestion(attachment);
+        if (!reading) throw new ChatAgentError(422, FAILURE_SENTENCES.transcription);
+        words.push(reading.text);
+        parts.push({ type: 'text', text: `[${AUDIO_LABEL}] ${reading.text}` });
+        if (reading.spoken) spoken = true;
+        else heard = true;
         continue;
       }
 
@@ -1277,7 +1328,7 @@ export class ChatAgentService {
       throw new ChatAgentError(422, UNREADABLE_FILE);
     }
 
-    return { words: words.join('\n'), parts, spoken };
+    return { words: words.join('\n'), parts, spoken, heard };
   }
 
   /**
@@ -1344,7 +1395,12 @@ export class ChatAgentService {
     // screenshot or a voice note is not lost just because the tab closed
     // (ADR-0233 decision 7). A failed read is a sentence to the member and a
     // returned allowance, never an empty prompt the model answers by guessing.
-    let read: { words: string; parts: AiChatContentPart[]; spoken: boolean };
+    let read: {
+      words: string;
+      parts: AiChatContentPart[];
+      spoken: boolean;
+      heard: boolean;
+    };
     try {
       read = await this.readAttachments(
         turn.attachments ?? [],
@@ -1461,6 +1517,7 @@ export class ChatAgentService {
           ...assistantBlock,
           ...specialistBlock,
           ...(read.spoken ? [{ role: 'system' as const, content: SPOKEN_NOTE }] : []),
+          ...(read.heard ? [{ role: 'system' as const, content: HEARD_NOTE }] : []),
           ...trimHistory(
             page.messages.filter((message) => message.id !== sent?.id),
             CHAT_AGENT_HISTORY_MAX,
